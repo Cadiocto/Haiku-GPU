@@ -515,7 +515,7 @@ def verify_iso(raw, candidate, payload, manifest):
     check_routes(tree, owners)
     if direct_live.present(payload):
         direct_live.routes(tree, owners, sys.modules[__name__])
-        suite_live.verify(suite, candidate, tree, sys.modules[__name__])
+        suite_live.verify(suite, candidate, tree, sys.modules[__name__], received)
     else:
         require(not suite, 'test suite in non-desktop ISO')
     check_stream(tree, required=copyback)

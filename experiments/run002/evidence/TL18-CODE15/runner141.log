@@ -1,0 +1,21 @@
+Intermediate #141 at 2aefc98c. Later code excluded.
+BUILD_SOURCE_SHA=2aefc98c292c5aabaf1c5e72c801e675a4d3a281
+BUILD_SOURCE_PARENT=780ba28f219f0910ce992c2f64a119aa5d535298
+RENKUOS_SOURCE_SHA=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+CROSS_COMPILER_IMAGE=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
+RUN_ID=52684232503
+RUN_NUMBER=141
+RUN_ATTEMPT=1
+SOURCE_TREE=39fdd8ffdaf74ef219412665a5d3c0c724086e80
+NATIVE_TARGETS=11
+IMAGE_TARGET=@minimum-anyboot
+LIVE_PORTS=PASS v7_bytes=120 media_v1_bytes=48 FILE_POLICY=EXTERNAL GPU=NOT_RUN
+PASS desktop ELF v1 ledger registered, start_once=NULL, report present, v7/VCS/M2 retained
+PLATFORM_REGISTRY=PASS SLOTS=4,5,6 REGISTERED=3 DELEGATION=NOT_TESTED
+QEMU_CPU_CLIPS=7 pictures=60 show_existing=4 NV12=34 P010=26 GPU=NOT_RUN
+EVIDENCE=PASS build=2aefc98c292c5aabaf1c5e72c801e675a4d3a281 run=141 ISO=NOT_CHECKED SHA256=3b4234f5d181e849ffea9a3427e7795cc1f833adf7be9f2eed63b8b8ba13c638 OVMF=2 GPU=NOT_RUN
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 independent_contexts=4 images=8 formats=R8UI,RG8UI,R16UI,RG16UI exact_bytes=6534 updates=4 after_destroy=8 rejected=24 cpu_upload=1 cpu_readback=1 rcs_receipts=NOT_RUN scanout=NOT_RUN
+TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED

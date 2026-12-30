@@ -108,7 +108,9 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     require_string n150_offscreen_review 'generic/n150_offscreen_review/iris_authority/v1'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/media_authority/v1'
     require_string n150_offscreen_review 'generic/n150_offscreen_review/vcs_avc_idr/v3'
-    for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' 'renku/n150/vcs-grant/v1'; do
+    for marker in 'N150_RCS_DRAW rc=' 'N150_VCS_IDR rc=' 'renku/n150/rcs-grant/v1' \
+        'renku/n150/vcs-grant/v1' 'N150_BOARD_BIND gen=' 'N150_IRIS_FILE gen=' \
+        'N150_RCS_IRIS gen=' 'N150_IRIS_RETURN gen=' 'N150_VCS_SAMPLE gen='; do
       require_string n150_offscreen_review "$marker"
     done
     for target in n150_offscreen_review n150_platform_46d4_contract; do

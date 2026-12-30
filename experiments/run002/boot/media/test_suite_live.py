@@ -29,18 +29,31 @@ with tempfile.TemporaryDirectory() as work:
         assert (src/'n150_va_check'/name).read_bytes() == (s.APP/name).read_bytes()
     staged = {f.name: f.read_bytes() for f in (root/'data/system/data/n150-test-files').iterdir()}
     key = s.BASE+s.HELPER
-    staged[s.HELPER] = b'N150_STATS\0/boot/home/Desktop/N150-Results.zip\0'
+    staged[s.HELPER] = b'\0'.join(s.REPORT)
+    binaries = {name: b'\0'.join(markers) for name, markers in s.MANUAL.items()}
     tree = SimpleNamespace(images={key: SimpleNamespace(soname='_APP_', needed=[v.ROOT])},
-                           files={key: 0o755}, resolve=lambda path: path)
-    for path in s.COMMANDS:
+                           files={key: 0o755}, resolve=lambda path: path.removeprefix('/boot/system/')
+                           if path.removeprefix('/boot/system/') in binaries else path)
+    for path in (*s.COMMANDS, *binaries):
         tree.images[path] = SimpleNamespace()
         tree.files[path] = 0o755
-    s.verify(staged, sha, tree, v)
-    for missing in ('/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon',
+    s.verify(staged, sha, tree, v, binaries)
+    def refuse(files, apps):
+        try:
+            s.verify(files, sha, tree, v, apps)
+        except (ValueError, AssertionError, RuntimeError):
+            return
+        raise AssertionError('accepted missing native test markers')
+    for path, markers in s.MANUAL.items():
+        for marker in markers:
+            refuse(staged, {**binaries, path: binaries[path].replace(marker, b'')})
+    for marker in s.REPORT:
+        refuse({**staged, s.HELPER: staged[s.HELPER].replace(marker, b'')}, binaries)
+    for missing in (*binaries, '/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon',
                     '/boot/system/preferences/Screen'):
         tree.files[missing] = 0o644
         try:
-            s.verify(staged, sha, tree, v)
+            s.verify(staged, sha, tree, v, binaries)
         except (ValueError, AssertionError, RuntimeError) as exc:
             assert missing in str(exc)
         else:
@@ -48,8 +61,9 @@ with tempfile.TemporaryDirectory() as work:
         tree.files[missing] = 0o755
     for name in ('N150-Run.sh', 'av1-10.nvp', 'BUILD.txt', 'run.sh', s.HELPER):
         try:
-            s.verify({**staged, name: b'wrong'}, sha, tree, v)
+            s.verify({**staged, name: b'wrong'}, sha, tree, v, binaries)
         except (ValueError, AssertionError, RuntimeError):
             continue
         raise AssertionError('accepted changed member '+name)
-    print('HOST_SUITE_STAGE=PASS corruption_refused=5 target=NOT_RUN')
+    print('HOST_SUITE_STAGE=PASS corruption_refused=5 markers_refused=%d target=NOT_RUN'
+          % (len(s.REPORT)+sum(map(len, s.MANUAL.values()))))

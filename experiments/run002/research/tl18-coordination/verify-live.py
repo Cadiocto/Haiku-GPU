@@ -125,6 +125,10 @@ def verify(d, sha, number, run, iso):
         window = (hpkg/'DESKTOP-ELF.txt').read_text().splitlines()
         require(window.count('WINDOW_BUFFER_ELF=PASS CALL=FrameClient::submit EXECUTED=0') == 1,
                 'missing or duplicated WindowBuffer ELF confirmation')
+    if contains('kernel/NativeLiveQualification.h'):
+        bound = (native/'n150_offscreen_review').read_bytes()
+        for event in ('BOARD_BIND', 'IRIS_FILE', 'RCS_IRIS', 'IRIS_RETURN', 'VCS_SAMPLE'):
+            require(('N150_'+event+' gen=').encode() in bound, 'missing native trace '+event)
     if contains('kernel/NativeBoardAuthorities.h'):
         subprocess.run(['python3', '-B', str(Path(__file__).resolve().parents[2]/'boot/check-desktop-ledger.py'),
                         native/'n150_offscreen_review', native/'n150_platform_46d4_contract'], check=True)

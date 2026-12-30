@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №141 прошёл. Подготовлен общий нативный кандидат
+
+Для №141 загружены и сверены N150-native-components-141 и CP37D-BCS0-offline-evidence-141, SHA-256 архива доказательств 9422131491a5c5185b992073f3e43222068764773e4091926bbb23650dd30a97. verify-live.py по записям №141 rc=0, см. experiments/run002/evidence/TL18-CODE15/runner141.log. Подтверждён вызов FrameClient::submit в целевом ELF, исполнение на физической плате этим не установлено. Для нового кандидата python3 -B experiments/run002/boot/media/test_suite_live.py <OS> rc=0, g++ -O2 N150SuiteReport.cpp содержит все девять маркеров. Пять событий найдены в Linux-сборке модуля с заголовками RenkuOS. Дерево до записи журналов и файла runner141.log a7af336753d85b61d08de98289b224c76dd17fc3, семь целевых проверок и BCS rc=0.
+
+[Входной SHA b6b87bd2](https://github.com/Cadiocto/Haiku-GPU/commit/b6b87bd2008b44e3d43e07c2c7391e749690cb9c)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Штатные классы MediaPlayer и независимые проверки после отказа GL
 
 Ранее отказ при разборе запроса рисования мог оборвать испытание всех семи потоков, даже после освобождения контекста. Теперь разрешено продолжение только с подтверждённым завершением либо без открытия. Тесты отказа, устаревшей последовательности, неверного файла, потери завершения и ошибки привязки входят в 94 сценария suite-system.py. Первое ожидание в новом тесте неверно сравнивало пунктуацию сообщения, исправлено после просмотра сводки. Повтор rc=0. ASan/UBSan check-direct-native.sh и check-media-ffmpeg.sh, N150_HCP_ENDURANCE=1 bash tests/run002-hcp-file/check.sh <FFmpeg6> <libva>, test-mixed.py и test-review-suite.py вернули 0. Выдержки в experiments/run002/evidence/TL18-CODE15/player-host.log.
