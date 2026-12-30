@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Observe the alternate GPU-ordered GL queue. Does not report frame completion."""
+from pathlib import Path
+import sys
+
+
+def replace(text, old, new):
+    if text.count(old)!=1:
+        raise ValueError('client drift at '+old[:60])
+    return text.replace(old, new)
+
+
+src = Path(sys.argv[1])
+# Use a private header for the reference program, never stage it as
+# RcsGlExchange.h in an OS image. The PBO is overwritten only on the
+# reader's own ordered GL stream. There is deliberately no CPU map.
+header = (src/'RcsGlExchange.h').read_text()
+start = header.index('const auto result=glClientWaitSync(fConsumed,0,0);')
+end = header.index('glDeleteSync(fProduced);',start)
+header = header[:start]+'''glWaitSync(fConsumed,0,GL_TIMEOUT_IGNORED);
+		if (glGetError()!=GL_NO_ERROR) return lost();
+		'''+header[end:]
+Path('SeriesExchange.h').write_text(header)
+text = replace(Path('series-source.cpp').read_text(), '#include "RcsGlExchange.h"',
+               '#include "SeriesExchange.h"')
+a = text.index('const auto arrived=glClientWaitSync(ready,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ULL);')
+b = text.index('glDeleteSync(ready);',a)
+text = text[:a]+'glFlush();\n    '+text[b:]
+text = replace(text, 'SERIES_SOURCE workload=%s first=%u frames=5 wait=shim',
+               'SERVER_SOURCE workload=%s first=%u enqueued=5 wait=server')
+if text.count('SERIES_FRAME seq=')!=2:
+    raise ValueError('expected two submit loops')
+text = text.replace('SERIES_FRAME seq=', 'SERVER_ENQUEUED seq=')
+Path('server-source.cpp').write_text(text)

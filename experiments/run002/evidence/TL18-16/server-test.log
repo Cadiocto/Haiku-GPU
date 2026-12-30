@@ -1,0 +1,6 @@
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=561.98 cpu_pct=107.27 p95_us=11427 p99_us=18037 over_16667us=1 repeated=0
+PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=71.21 cpu_pct=100.01 p95_us=18370 p99_us=19482 over_16667us=2 repeated=0
+PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN

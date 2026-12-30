@@ -41,12 +41,13 @@ def generate(source, path):
     path.write_text(text)
 
 
-def observe(trace, folder):
+def observe(trace, folder, server):
     lines = trace.read_text().splitlines()
     jobs = list(reader['reader']['paired'](lines))
     require(5 <= len(jobs) <= 16, 'job count')
     require([j[1] for j in jobs[:2]] == [448, 360] and jobs[3][1] == 360, 'setup drift')
-    seqs = [int(s.split()[1].split('=')[1]) for s in lines if s.startswith('SERIES_FRAME ')]
+    frame = 'SERVER_ENQUEUED ' if server else 'SERIES_FRAME '
+    seqs = [int(s.split()[1].split('=')[1]) for s in lines if s.startswith(frame)]
     require(len(seqs) == 5 and seqs[0] in (1,17) and seqs == list(range(seqs[0],seqs[0]+5)), 'frame identity')
     for index,(info,length,fence) in enumerate(jobs):
         data = (folder/f'triangle{index}').read_bytes()
@@ -54,7 +55,8 @@ def observe(trace, folder):
         print('CONTEXT', info[1], info[0], length, info[2], 'fine', *fence)
         print('PRIMARY', index, sha256(data).hexdigest())
         reader['constants'](folder, lines, jobs, index)
-    print('SERIES_METADATA frames=5 jobs='+str(len(jobs))+' GPU=NOT_RUN scanout=UNMEASURED')
+    result = 'SERVER_METADATA enqueued=5' if server else 'SERIES_METADATA frames=5'
+    print(result+' jobs='+str(len(jobs))+' GPU=NOT_RUN scanout=UNMEASURED')
 
 
 if __name__ == '__main__':
@@ -62,7 +64,7 @@ if __name__ == '__main__':
     require(not device.exists() and not device.is_symlink(), 'CPU-only fixture required')
     if sys.argv[1] == 'generate':
         generate(Path(sys.argv[2]), Path(sys.argv[3]))
-    elif sys.argv[1] == 'observe':
-        observe(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif sys.argv[1] in ('observe','server'):
+        observe(Path(sys.argv[2]), Path(sys.argv[3]),sys.argv[1]=='server')
     else:
         raise ValueError('unknown mode')

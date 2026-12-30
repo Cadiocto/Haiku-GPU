@@ -187,4 +187,5 @@ for workload in draw texture; do
         rm -f triangle[0-9]* state/[0-9]*-[0-9]*
     done
 done
+source "$here/server-series.sh"
 rm -f series-source.cpp series-source
