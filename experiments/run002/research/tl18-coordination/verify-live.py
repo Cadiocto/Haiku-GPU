@@ -76,14 +76,18 @@ def verify(d, sha, number, run, iso):
     script = subprocess.check_output(['git', 'show', sha+':experiments/run002/boot/media/guest_probes.py'])
     cpu_suite = b'--verify-cpu-corpus' in script
     cold_gl = b'--blend-software' in script
-    codes = ','.join(['0']*(12 if cold_gl else 10 if cpu_suite else 9))
+    depth = b'--depth-software' in script
+    codes = ','.join(['0']*(13 if depth else 12 if cold_gl else 10 if cpu_suite else 9))
     prefix = f'QEMU_PROBES=PASS build={sha} rc={codes} DIRECT_LOADERS=PASS VCS=NOT_RUN GPU=NOT_RUN REPORT_SHA256='
     require(len(probes) == 1 and re.fullmatch(re.escape(prefix)+'[a-f0-9]{64}', probes[0]), 'second boot probes')
     probes_path = d/'USER-QEMU-PROBES.txt'
     require(probes[0] == prefix+digest(probes_path), 'QEMU report digest')
     raw = probes_path.read_text()
     if cold_gl:
-        for workload in ('triangles=2 exact_pixels=2048', 'blends=2 exact_pixels=32768 turns=1,3'):
+        workloads = ['triangles=2 exact_pixels=2048', 'blends=2 exact_pixels=32768 turns=1,3']
+        if depth:
+            workloads.append('views=32 draws=2 exact_pixels=32768 depth=24')
+        for workload in workloads:
             expected = ('PASS adapter=softpipe cycles=2 contexts=2 '+workload
                         +' stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN')
             require(raw.splitlines().count(expected) == 1, 'QEMU cold GL '+workload)

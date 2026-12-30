@@ -152,8 +152,9 @@ int main()
 	Listener listener;
 	NativeRcsIrisPort<Guard> port;
 	assert(port.reserve([](unsigned){}));
-	RcsIrisPeerPolicy grants[6]{};
-	for (unsigned i=0;i<6;++i) {
+	constexpr unsigned clients=2*6; // compute, draw, texture, triangle, blend, depth
+	RcsIrisPeerPolicy grants[clients]{};
+	for (unsigned i=0;i<clients;++i) {
 		if (!i) for (unsigned mutation=1;mutation<=7;++mutation) {
 			const auto child=fork();
 			assert(child>=0);
@@ -186,7 +187,7 @@ int main()
 		expected.serial+=2;
 		++expected.team;
 	}
-	assert(measure()==B_NOT_SUPPORTED && spaced==12 && owner.samples==12);
+	assert(measure()==B_NOT_SUPPORTED && spaced==2*clients && owner.samples==2*clients);
 	assert(table.info.ops(B_MODULE_UNINIT)==B_OK);
-	puts("PASS Iris bootstrap 6 mixed-team opens, 18 clock readings, 7 injected faults, RAM only GPU=NOT_RUN");
+	puts("PASS Iris bootstrap 12 mixed-team opens, 36 clock readings, 7 injected faults, RAM only GPU=NOT_RUN");
 }

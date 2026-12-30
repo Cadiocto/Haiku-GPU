@@ -220,7 +220,10 @@ private:
 		return B_OK;
 	}
 #ifdef N150_DESKTOP_LIVE_PORTS
-	static constexpr unsigned kFiles=6; // two compute, draw and texture opens each
+	// Separate permanent observations for two opens of each independent
+	// compute, shared draw, shared texture, triangle, blend and depth workload.
+	// The port still binds one client at a time, with no reuse on failure.
+	static constexpr unsigned kFiles=2*6;
 	struct Slot {
 		CandidateEngineOwner* owner;
 		void* executor;

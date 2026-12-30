@@ -66,6 +66,9 @@ NO_REGISTRAR = 'FATAL: be_roster is not valid. Is the registrar running?'
 
 # Software-only controls, staged on the disposable corpus copy only.
 COLD_GL = (
+    (probes.IRIS, ('--depth-software',), 0,
+     ('PASS adapter=softpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 '
+      'depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN',)),
     (probes.IRIS, ('--triangle-software',), 0,
      ('PASS adapter=softpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 '
       'stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN',)),

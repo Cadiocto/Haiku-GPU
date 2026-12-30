@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Лимит открытий Iris и проверка седьмого клиента
+
+tests/run002-iris/check-measurements.sh до исправления rc=134 на bootstrap.cpp:173. После исправления PASS с UBSan и с PCI.h 1bc93cc8 и ASan+UBSan. 12 клиентов разных команд, 36 замеров часов, 7 отказов, 43 отрицательные проверки, 4 частоты, 32 контекста. test_guest_probes.py, test_private_mesa.py и tests/run002-bview/check.sh PASS. Компоненты №144 f219c641ee5e40af642f22a834b2b48adaf14df6eac3a3c4287d88336d78661c получены из Actions, private_va.py inspect на 766f9a2f прошёл.
+
+[Входной SHA 9ae7f51a](https://github.com/Cadiocto/Haiku-GPU/commit/9ae7f51a3e7403419a01e7b8e02346ba7de10bc0)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Трасса глубины и автоматическая сверка неизменяемых входов
 
 Полная локальная замороженная копия №144 766f9a2f прошла 9 из 9 проверок tools/host.sh --full, включая desktop, scroll, review, stage и BCS. ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=32. На новой версии client-source.py g++ PASS, отказ без shim rc=77. Из архива №30 побайтно воспроизведены обе таблицы. test-draw-objects.py PASS 16+3.
