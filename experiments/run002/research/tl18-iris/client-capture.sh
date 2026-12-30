@@ -67,9 +67,19 @@ for workload in draw texture; do
     client_run "$workload" 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1
     cmp "$out/$workload-layout-1.txt" "$out/$workload-layout-17.txt"
 done
-client_run triangle 1 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1
-client_run triangle 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1
-cmp "$out/triangle-layout-1.txt" "$out/triangle-layout-17.txt"
+# Same environment as iris-client --triangle-iris, before Mesa init.
+for pass in 1 2; do
+    client_run triangle 1 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 INTEL_DEBUG=noccs,nofc
+    client_run triangle 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1 INTEL_DEBUG=noccs,nofc
+    cmp "$out/triangle-layout-1.txt" "$out/triangle-layout-17.txt"
+    for id in 1 17; do
+        for kind in reference objects; do
+            file="$out/triangle-$kind-$id.txt"
+            if [[ $pass == 1 ]]; then cp "$file" "$file.first"; else cmp "$file" "$file.first"; fi
+        done
+    done
+done
+printf 'IRIS_SINGLE_CONTEXT=REPRODUCED iterations=2 first=1,17 ccs=0 fast_clear=0 gpu=NOT_RUN\n'     | tee "$out/triangle.txt"
 python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'
 # Independent continuation of each writer up to glReadPixels and the
