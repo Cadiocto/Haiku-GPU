@@ -1,3 +1,11 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
+
+№147: native base/Mesa/desktop PASS, Direct native link/package PASS; Iris client host FAIL (missing pinned resource), Direct closure FAIL (missing Iris manifest), Live SKIPPED. Исправление: 22 точных Git blobs, полноценная host regression PASS (6144 guard cases, loader/UAPI/draw/depth/blend/texture/compute, CPU only). Native client/direct closure и аппаратная квалификация NOT_RUN.
+
+System suite: 146 PASS, HOST_FIXTURE=1 GPU=NOT_RUN.
+
+[Вход 31a2682](https://github.com/Cadiocto/Haiku-GPU/commit/31a26824adf786c8057ba094a71e7b5d9a916179) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [разбор и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-NATIVE147-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
 
 FF6/FF7 check-av-fixtures 4 profiles and PCM seek PASS; FF6/Intel DPB 1950 descriptors/409500 corrupted refusals, VA=MODEL. DIRECT_CODEC_MATRIX=PASS profiles=7 frames=112 explicit_crop_frames=16 SYNTHETIC=1 VCS=NOT_RUN SCANOUT=NOT_RUN, baseline crop observed 1088 expected 1080 refused. VCS owner long host PASS. #40 SHA 6518c932… verified 159 and storage comparison same #39; #33 SHA a3e84f2… 7 sums, CPU overlays 112. #147 native in progress. No physical or native result for subsequent code.

@@ -211,6 +211,11 @@ if os.environ.get('KHRONOS_HEADERS'):
             if path.startswith(('src/', 'include/drm-uapi/')):
                 (mesa/path).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(checkout/path, mesa/path)
+        # This production allocation source is required by full staging.
+        # Exercise its exact pinned guard in the same client job.
+        resource = 'src/gallium/drivers/iris/iris_resource.c'
+        sp.run([sys.executable, '-B', Path(__file__).with_name('check-image-storage.py'),
+                mesa/resource], check=True)
         (mesa/'meson.build').touch()
         sp.run([sys.executable, '-B', src/'stage-iris.py', mesa], check=True)
         # The client job runs this before fetching the full Mesa tree. Check

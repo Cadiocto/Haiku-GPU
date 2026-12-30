@@ -1,3 +1,11 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
+
+№147 f7772b6: base/Mesa/desktop native PASS; EGL client host fixture FAIL до target compile из-за отсутствующего iris_resource.c; Direct линковка/HPKG PASS, затем FAIL runtime closure (нет IRIS.sha256). Артефакт скачан, SHA и 17+23+1 записей проверены. Исправлен список исходных blob и добавлен автоматический guard replay в клиентской проверке. Полный tests/run002-iris/check.sh с точными исходниками PASS, GPU=NOT_RUN.
+
+System suite: 146 PASS, HOST_FIXTURE=1 GPU=NOT_RUN.
+
+[Вход 31a2682](https://github.com/Cadiocto/Haiku-GPU/commit/31a26824adf786c8057ba094a71e7b5d9a916179) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [разбор и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-NATIVE147-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
 
 FFmpeg 6.1.5 a44ab442 с двумя проектными патчами, libva 2.22, CONFIG_VAAPI/HAVE_VAAPI_RENKU=1, minimal H264/PCM собраны на Linux. Ошибка check-av-fixtures.py: при CONFIG_LIBDAV1D_DECODER=0 требует pkg-config dav1d; теперь точный конфиг, необходимая зависимость при 1 сохранена, отсутствующий/противоречивый конфиг отвергнут. FF6 и FF7 4 ролика 1080p24/25/30/60, 1560/600/1950/3900 меток, проверены PCM и частичный seek; FF6 Intel DPB 1950/409500/1950, 2029 CPU labels и 80/80. Добавлен воспроизводимый direct-matrix host-worker с 7 профилями, 112 кадров плюс 16 кадров coded 1088→visible1080, baseline ожидаемо неверный 1088, фикс PASS. Отдельно VCS owner ASan/UBSan + длинный сценарий rc=0, VCS=NOT_RUN. #40 артефакт 18266451843, SHA256 6518c932990b7a16e1da0eb49a8bf52e5029223dce541b5d7fc391f369c9a3a2, 159 записей; повтор pinned state/storage совпал с #39. #33 SHA a3e84f2a6043680d65ca97be1df7c1b6b818e804d6712c140069c874913e0215, 7 записей, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs, 224 RAM rotations. Оба CPU only. #147 native CI работает, не дублировать.

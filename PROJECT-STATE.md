@@ -1,3 +1,11 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
+
+Native Mesa/libdrm, retained desktop и линковка Direct действительно прошли №147, но клиент Iris не собран из-за неполного списка исходников. Исправление проверено полным CPU Iris replay. Свежий объединённый Live ещё не собран. Физическая работа RCS/VCS/scanout не подтверждена; RC2 сохранён, HOLD.
+
+System suite: 146 PASS, HOST_FIXTURE=1 GPU=NOT_RUN.
+
+[Вход 31a2682](https://github.com/Cadiocto/Haiku-GPU/commit/31a26824adf786c8057ba094a71e7b5d9a916179) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [разбор и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-NATIVE147-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
 
 Пользовательская Direct цепочка проверена на синтетических VA-поверхностях всех 7 профилей (112 кадров) с правильной геометрией и PCM CPU 24/25/30/60. Это не аппаратное декодирование. Новые эталоны №40 Iris и №33 window CPU PASS; №147 нативно строится. Установленный RC2 не изменён, аппаратный результат по-прежнему не принят.

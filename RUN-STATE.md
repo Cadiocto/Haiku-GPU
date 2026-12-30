@@ -1,3 +1,11 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
+
+№147 завершён FAIL, Live skipped. Первый блокер устранён: обязательный исходник iris_resource.c добавлен в manifest; весь CPU Iris client replay PASS. Direct runtime зависит от отсутствовавшего IRIS.sha256; проверка сохранена. Следующий согласованный [desktop session] с этим исправлением включает ранее не собранные 3d94e76/31a2682. Native/Live и физическая приёмка остаются открытыми.
+
+System suite: 146 PASS, HOST_FIXTURE=1 GPU=NOT_RUN.
+
+[Вход 31a2682](https://github.com/Cadiocto/Haiku-GPU/commit/31a26824adf786c8057ba094a71e7b5d9a916179) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [разбор и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-NATIVE147-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
 
 Сохранены воспроизводимые Direct codec matrix и FF6 fixture fix. Локальные FF6/7 и Intel replay PASS, 7-profile synthetic host Direct IPC PASS, старый crop FAIL воспроизведён. Iris #40 и window #33 завершены, SHA проверены и replay совпадает. №147 f7772b6 ещё собирает native; не включает 3d94e76 и текущую проверку. После фактического завершения согласовать один новый Live из текущих исходников; продолжить production задачи, не включать неподтверждённые аппаратные маршруты. Повторять проверку на физическом GPU только после независимой приёмки.
