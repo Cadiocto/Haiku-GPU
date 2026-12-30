@@ -1,0 +1,66 @@
+GitHub Actions #142. Rechecked locally from the downloaded artifacts.
+BUILD_SOURCE_SHA=299f56b47f4bbfd1f05661b79519e3eb1ed6eac5
+BUILD_SOURCE_PARENT=b6b87bd2008b44e3d43e07c2c7391e749690cb9c
+RENKUOS_SOURCE_SHA=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+CROSS_COMPILER_IMAGE=ghcr.io/renkuos/cross-compiler@sha256:15816339daf3d6207da8e38fbce1380d382eb3c2726af31a27780e32ec1fb767
+RUN_ID=52694197211
+RUN_NUMBER=142
+RUN_ATTEMPT=1
+SOURCE_TREE=8604eaf4277f6df71bf65c1fa589e9dde9508848
+NATIVE_TARGETS=11
+IMAGE_TARGET=@minimum-anyboot
+CP37D_BCS0_HOST_EXIT_CODE=0
+CP37D_BCS0_HOST=PASS
+CXX_UBSAN=PASS
+PYTHON_REGRESSIONS=PASS
+CP35_BASELINE_REPLAY_EXIT_CODE=0
+CP35_BASELINE_REPLAY=PASS
+FULL_PROJECT_HOST_EXIT_CODE=0
+FULL_PROJECT_HOST=PASS
+NATIVE_OUTPUT_RC2_EXIT_CODE=0
+NATIVE_OUTPUT_RC2=PASS
+ELF64_X86_64=11/11
+RC2_ACCELERANTS=2/2
+NATIVE_BCS0_STACK_AUDIT=PASS
+SHA256SUMS members=162 matched=162 missing=0
+LIVE_PORTS=PASS v7_bytes=120 media_v1_bytes=48 FILE_POLICY=EXTERNAL GPU=NOT_RUN
+PASS desktop ELF v1 ledger registered, start_once=NULL, report present, v7/VCS/M2 retained
+PLATFORM_REGISTRY=PASS SLOTS=4,5,6 REGISTERED=3 DELEGATION=NOT_TESTED
+QEMU_CPU_CLIPS=7 pictures=60 show_existing=4 NV12=34 P010=26 GPU=NOT_RUN
+EVIDENCE=PASS build=299f56b47f4bbfd1f05661b79519e3eb1ed6eac5 run=142 ISO=PASS SHA256=94c9f6c73da11e04e13ada2eb5a29b7d12caeca219d143b3df01f341faf40894 OVMF=2 GPU=NOT_RUN
+STAGED_MANIFEST_IDENTICAL=1
+DIRECT_LIVE_ROUTES=PASS STOCK_MEDIAKIT=UNCHANGED DIRECT_ELF=4 AUTOSTART=0 GPU=NOT_RUN
+N150_SUITE_ISO=PASS FILES=19 REPORT_SHA256=941ad1c9f746bf6c0c847bc62794e68bf7061561bb16d962cae43cbb55054338
+PRIVATE_MESA_ROUTES=PASS GLOBAL_EGL_CHANGES=0 IRIS_HW=NOT_RUN
+PRIVATE_VA_ISO=PASS ISO_SHA256=94c9f6c73da11e04e13ada2eb5a29b7d12caeca219d143b3df01f341faf40894 AUTOSTART=0 TARGET_EXECUTION=0 VCS=UNTESTED
+QUERY_ELF=PASS SHA256=196eb816143848213d57064b0d7b2263ce71e0bce18d0ac33de44d586925a70c EXECUTED=0
+COMPOSITOR_ELF=PASS CALL=FrameClient::submit EXECUTED=0
+WINDOW_BUFFER_ELF=PASS CALL=FrameClient::submit EXECUTED=0
+DESKTOP_MOVE_ELF=PASS CALL=FrameClient::submit EXECUTED=0
+FRAME_CLIENT_ELF=df8cf7df069134a01d1597c2ea919b0316bf17e37208f574eadfad7619b4421a
+FRAME_CLIENT_STATIC=single,batch,layers,binding,ioctl mode=NATIVE_STATIC GPU=NOT_RUN
+PASS CPU only: synthetic RCS images, NV12/P010 queue, producer fence, BT.601/709 color, tiled copy, 90/270 damage
+PASS N150 area IPC teams=2 generations=2 frames=6 NV12=3 P010=3 storage=1920x1088 crop=1912x1080 GPU=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 independent_contexts=4 images=8 formats=R8UI,RG8UI,R16UI,RG16UI exact_bytes=6534 updates=4 after_destroy=8 rejected=24 cpu_upload=1 cpu_readback=1 rcs_receipts=NOT_RUN scanout=NOT_RUN
+TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED
+N150_CPU_CLIP h264-ip format=NV12 frames=8 repeats=0 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP hevc-main format=NV12 frames=8 repeats=0 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP hevc-main10 format=P010 frames=8 repeats=0 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP vp9-8 format=NV12 frames=9 repeats=1 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP vp9-10 format=P010 frames=9 repeats=1 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP av1-8 format=NV12 frames=9 repeats=1 pixels=OK pts=OK GPU=NOT_RUN
+N150_CPU_CLIP av1-10 format=P010 frames=9 repeats=1 pixels=OK pts=OK GPU=NOT_RUN
+Host script from RENKU-15, frozen code delta from b6b87bd. Same code as #142.
+BUNDLE=OK files=44
+structure rc=0
+desktop rc=0
+scroll rc=0
+suite rc=0
+review rc=0
+stage rc=0
+client rc=0
+bcs rc=0
+full rc=0
+Restoration-only build #141
+EVIDENCE=PASS build=2aefc98c292c5aabaf1c5e72c801e675a4d3a281 run=141 ISO=PASS SHA256=3b4234f5d181e849ffea9a3427e7795cc1f833adf7be9f2eed63b8b8ba13c638 OVMF=2 GPU=NOT_RUN

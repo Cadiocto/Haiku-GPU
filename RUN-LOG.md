@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №142 собран и проверен программно. Аппаратная приёмка открыта
+
+№142 и программный эталон окон №28 прошли. Целевые исходники соответствуют дереву локального повтора a7af336753d85b61d08de98289b224c76dd17fc3, различаются только четыре журнала и runner141.log. bash tools/host.sh <repo> <os> --full из комплекта №15 вернул 0, 9/9. Скачаны N150-native-components-142, CP37D-BCS0-offline-evidence-142 и RenkuOS-N150-BCS0-Live-142. Хеши всех ZIP совпали. Повторены test_private_va.py, test_probes.py, test_private_mesa.py, test_guest_probes.py, check-renku-headers.sh, stage-bcs0.sh, подготовка приложений и сервиса, verify-live.py с точным ISO, private_va.py verify, query_elf.py --iso, rc=0. Манифест VA-STAGED.json совпал побайтно. 162/162 SHA256SUMS, ISO 323 813 376 байт. [Итог с командами и хешами](experiments/run002/evidence/TL18-CODE15/REVIEW-142-RU.md). Локально дополнительно подтверждён ISO №141 на 2aefc98c, это предыдущая ревизия.
+
+[Входной SHA 299f56b4](https://github.com/Cadiocto/Haiku-GPU/commit/299f56b47f4bbfd1f05661b79519e3eb1ed6eac5)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №141 прошёл. Подготовлен общий нативный кандидат
 
 Для №141 загружены и сверены N150-native-components-141 и CP37D-BCS0-offline-evidence-141, SHA-256 архива доказательств 9422131491a5c5185b992073f3e43222068764773e4091926bbb23650dd30a97. verify-live.py по записям №141 rc=0, см. experiments/run002/evidence/TL18-CODE15/runner141.log. Подтверждён вызов FrameClient::submit в целевом ELF, исполнение на физической плате этим не установлено. Для нового кандидата python3 -B experiments/run002/boot/media/test_suite_live.py <OS> rc=0, g++ -O2 N150SuiteReport.cpp содержит все девять маркеров. Пять событий найдены в Linux-сборке модуля с заголовками RenkuOS. Дерево до записи журналов и файла runner141.log a7af336753d85b61d08de98289b224c76dd17fc3, семь целевых проверок и BCS rc=0.

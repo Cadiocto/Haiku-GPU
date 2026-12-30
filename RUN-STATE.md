@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №142 собран и проверен программно. Аппаратная приёмка открыта
+
+[№142, попытка 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52694197211), исходники 299f56b47f4bbfd1f05661b79519e3eb1ed6eac5, дерево 8604eaf4277f6df71bf65c1fa589e9dde9508848. Следующий коммит только документирует результат. SHA-256 ISO 94c9f6c73da11e04e13ada2eb5a29b7d12caeca219d143b3df01f341faf40894. Перед загрузкой см. [инструкцию](experiments/run002/research/tl18-coordination/owner-15/README-RU.md). После решения владельца и получения оригинала выполнить `python3 -B experiments/run002/research/tl18-coordination/owner-13/review-suite.py "$RESULT_ZIP" --build 299f56b47f4bbfd1f05661b79519e3eb1ed6eac5`. Проверить первый отказ и возврат каждого файла. Незавершённые ветви разработки включают проверку косвенных ресурсов draw/texture, аппаратное смешивание, отдельные первичные пробы HEVC и VP9, достоверный статус AVP rev 00 и длительную нагрузку MediaPlayer. Не переносить права AVC на другие профили.
+
+[Входной SHA 299f56b4](https://github.com/Cadiocto/Haiku-GPU/commit/299f56b47f4bbfd1f05661b79519e3eb1ed6eac5)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №141 прошёл. Подготовлен общий нативный кандидат
 
 Базовый прогон завершён, конкурирующий Live не запущен. Для следующего [desktop session] проверить native-components, 11 ELF, 2/2 RC2, закрытие зависимостей внутри HPKG и две пробы OVMF, затем verify-live.py с точным SHA, номером, RUN_ID и распакованным ISO. Инструкция владельца находится в experiments/run002/research/tl18-coordination/owner-15/README-RU.md. Старый образ не передавать как новый результат.
