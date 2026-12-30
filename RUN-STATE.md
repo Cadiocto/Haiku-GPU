@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Повторный кадр Iris до изменения размера
+
+Готов запрос эталона через отдельный workflow N150 Iris command reference. Искать series-{draw,texture}-{1,17} в результатах. Действующий №145 от 1f4418c продолжается. Параллельно сводятся изменения клиента двух контекстов и минутный тест AVC.
+
+[Вход 3292f36e96](https://github.com/Cadiocto/Haiku-GPU/commit/3292f36e96c1677749a1c635eb51a987f254f558)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Продолжение VD0 и обновление строк BCS0
 
 Модель VD0 прошла переходы 2046 → 2047 и 4092 → 4093, восстановление GGTT и 199 отказов разбора протокола. Результаты для 90° и 270° в projection.log. Два эталонных процесса для входного SHA завершены, [Iris №32](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52765088472) и [окно №31](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52765088613). [№145](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52765088618) ещё собирается. Далее интеграция двух контекстов и A/V.

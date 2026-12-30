@@ -157,3 +157,33 @@ for policy in uncompressed reemit; do
         cmp "$out/shared-$policy-$workload-1-layout.txt" "$out/shared-$policy-$workload-17-layout.txt"
     done
 done
+# A no-op implementation need not support client waits. Report this case
+# independently of the mandatory first-frame observations.
+python3 -B "$here/series-reader.py" generate client-source.cpp series-source.cpp
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
+    series-source.cpp -ldl -o series-source
+for workload in draw texture; do
+    for num in 1 17; do
+        extra=()
+        if ((num==17)); then extra=(N150_SECOND_CONTEXT=1); fi
+        stem="series-$workload-$num"
+        trace="$out/$stem.txt"
+        status=0
+        timeout 35 "${base[@]}" N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_CAPTURE_READER=1 \
+            INTEL_DEBUG=noccs,nofc "${extra[@]}" LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
+            INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
+            ./series-source "$workload" 2>"$trace" || status=$?
+        if ((status==0)); then
+            grep -Fx "SERIES_SOURCE workload=$workload first=$num frames=5 wait=shim gpu=NOT_RUN" "$trace"
+            python3 -B "$here/series-reader.py" observe "$trace" . >"$out/$stem-state.txt"
+            grep -E '^SERIES_METADATA' "$out/$stem-state.txt"
+        elif ((status==77)); then
+            grep -E '^SERIES_UNAVAILABLE stage=(client_wait|reclaim) .*GPU=NOT_RUN$' "$trace"
+        else
+            echo "SERIES_FAILURE $workload $num rc=$status" >&2
+            exit "$status"
+        fi
+        rm -f triangle[0-9]* state/[0-9]*-[0-9]*
+    done
+done
+rm -f series-source.cpp series-source
