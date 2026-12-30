@@ -102,6 +102,26 @@ static void independent(const Queue& j)
 		pos+=count;
 	};
 	const unsigned tiles=av1 ? 4:1;
+	if (av1) {
+		for (unsigned n=0;n<2;++n) { word(0x0e800000); word(0x03000100); }
+		word(0x13000082); word(0); word(0); word(0);
+		compare(Gen12Av1Wa::section1,16);
+		auto& r=j.d.plan;
+		assert(r.entropy>=10 && r.entropy+2<r.count);
+		const auto* wa=&r.spans[r.entropy-5];
+		word(0x718200ba);
+		for (unsigned n=1;n<188;++n) {
+			if (n==18) word(wa[2].va);
+			else if (n==27) word(wa[0].va);
+			else if (n==30) word(wa[4].va);
+			else if (n==56) word(wa[3].va);
+			else if (n==20 || n==29 || n==32 || n==58) word(6);
+			else word(n>=62 ? r.pipe[n]:0);
+		}
+		word(0x71830004); word(wa[1].va); word(0);
+		word(6); word(wa[1].va+4096); word(0);
+		compare(Gen12Av1Wa::section2,99);
+	}
 	for (unsigned k=0;k<tiles;++k) {
 		if (av1) {
 			for (unsigned i=0;i<2;++i) { word(0x0e800000); word(0x03000100); }
@@ -176,6 +196,16 @@ static void run(Queue& j,const DecodeTicket& t)
 		*ptr^=1;
 	}
 	if (av1) {
+		const auto* wa=&d.plan.spans[d.plan.entropy-5];
+		for (unsigned i=0;i<2;++i) {
+			auto* data=areas[wa[i].id].cpu+wa[i].offset;
+			for (unsigned byte:{0u,wa[i].bytes-1}) {
+				data[byte]^=1;
+				assert(!j.verify(t,serial));
+				data[byte]^=1;
+			}
+		}
+		assert(j.verify(t,serial));
 		const auto& report=d.plan.spans[d.plan.count-2];
 		auto* guard=areas[L::Output].cpu+report.offset;
 		for (unsigned i:{0u,63u,64u,R::page-1}) {
@@ -343,7 +373,7 @@ static void bounds(D& d,const renku_vld_request& request,bool av1,bool ten)
 	R r{};
 	assert(r.layout(d.pool,1,8,refs,p,av1,ten,1920,1088,frame.sequence) && r.job(d.pool));
 	alignas(4096) static uint32_t big[R::batchBytes/4];
-	const unsigned capacity=R::batchBytes/4,size=av1 ? 380*count+11:279;
+	const unsigned capacity=R::batchBytes/4,size=av1 ? 380*count+11+317:279;
 	auto test=[&](unsigned n,bool verify){
 		return Job::image(p,r,projection,frame.sequence,false,big,n,verify);
 	};

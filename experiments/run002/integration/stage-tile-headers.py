@@ -59,7 +59,7 @@ def headers():
         result['media/' + name] = pinned(name)
     for name in ('Gen12Filters', 'Gen12TileBatch', 'Gen12Entropy', 'Gen12AvpTable',
                  'Gen12MesaTables', 'Gen12TilePicture', 'Gen12TileProgram', 'Gen12TileJob',
-                 'Gen12TileResources', 'NativeTileDesktop', 'NativeTileQueue', 'NativeTileFile',
+                 'Gen12TileResources', 'Gen12Av1Wa', 'NativeTileDesktop', 'NativeTileQueue', 'NativeTileFile',
                  'NativeTileSession', 'NativeVp9Probe', 'libva/Run002VldTiles'):
         path = 'media/' + name + '.h'
         body = (BASE / path).read_text()

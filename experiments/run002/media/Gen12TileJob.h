@@ -3,7 +3,7 @@
 // single-pipe state as in Mesa ANV anv_av1_decode_video_tile. Only the
 // last tile issues the implicit flush and ordered 64-bit completion write.
 #pragma once
-#include "Gen12TileResources.h"
+#include "Gen12Av1Wa.h"
 
 namespace n150_tiles {
 struct Gen12TileJob {
@@ -53,7 +53,7 @@ struct Gen12TileJob {
 	};
 	static constexpr unsigned endWords=11;
 	static constexpr unsigned av1State=4+4+3+8+9*5+188+6+51+15+8*4+15+9;
-	static_assert((av1State*maxTiles+endWords)*4<=R::batchBytes);
+	static_assert((av1State*maxTiles+endWords+Gen12Av1Wa::words)*4<=R::batchBytes);
 	static unsigned image(const Gen12TilePackets& p,const R& resources,const Projection& projection,
 		uint64_t serial,bool disablePrefetch,uint32_t* batch,unsigned capacity,bool verify)
 	{
@@ -69,12 +69,12 @@ struct Gen12TileJob {
 				// Single-pipe AV1, no picture error report (DW1 bit 3),
 				// no report ID (DW3). mode[0] is the preceding MFX_WAIT.
 				|| p.mode[1]!=0x71800004 || p.mode[2]!=(2u<<5) || p.mode[4]
-				|| projection.words[0]!=0x7192000d)
+				|| projection.words[0]!=0x7192000d || !Gen12Av1Wa::valid(resources))
 				: (pic.pictureWords!=12 || p.tiles.used!=3 || pic.segmentCount
 					|| (filter.used!=8 && filter.used!=64)))) return 0;
 		const unsigned common=p.modeWords+5*p.surfaces+resources.words+p.indirectWords
 			+pic.pictureWords+filter.used;
-		const unsigned size=(av1 ? (11+common+15+pic.segmentCount*4+9)*tiles
+		const unsigned size=(av1 ? (11+common+15+pic.segmentCount*4+9)*tiles+Gen12Av1Wa::words
 			: 10+common+3)+endWords;
 		if (size>capacity) return 0;
 		unsigned cursor=0;
@@ -88,6 +88,10 @@ struct Gen12TileJob {
 		const auto block=[&](const uint32_t* v,unsigned n) {
 			for (unsigned j=0;j<n;++j) put(v[j]);
 		};
+		// A batch contains a complete frame. Its CONTEXT can have been
+		// powered down since any earlier LOAD. Do not elide the prologue
+		// on inter pictures or infer initialization from a prior receipt.
+		if (av1) Gen12Av1Wa::emit(resources,put);
 		for (unsigned i=0;i<tiles;++i) {
 			if (av1) {
 				for (unsigned n=0;n<2;++n) { put(0x0e800000); put(0x03000100); }

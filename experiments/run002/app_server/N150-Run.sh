@@ -853,6 +853,25 @@ gl() {
         esac
     done <"$file.log"
     if [[ $file == texture && $status == 0 && $stats != 1 ]]; then bad=1; fi
+    # The process can exit before the async VFS retirement reaches
+    # syslog. Wait for the *last expected file* under the same owner.
+    # No client is rerun and the full ordered history is checked below.
+    if [[ -n $board_seen ]] && ((fd_count && !bad && (status==0 || status==1))); then
+        local drain finished=0 pos last=${opened[fd_count-1]}
+        for ((drain=0;drain<6;++drain)); do
+            pos=0
+            while IFS= read -r line; do
+                ((++pos>baseline)) || continue
+                case $line in
+                    "N150_IRIS_RETURN gen=$g team="*" file=$last returned=1") finished=1 ;;
+                    N150_IRIS_DECLINE*|N150_RCS_IRIS*" state=lost "*) bad=1 ;;
+                esac
+            done <kernel.log
+            ((bad || finished || drain==5)) && break
+            sleep 1 && owner_snapshot || { bad=1; break; }
+        done
+        ((finished)) || bad=1
+    fi
     if [[ -n $board_seen && $status == 0 ]] && ! iris_trace; then bad=1; fi
     if ((status==0 && !bad && got==count && matched==1)) && [[ $iris == ready ]]; then
         summary "GL $file PASS  $got Iris completions"

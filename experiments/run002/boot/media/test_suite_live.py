@@ -28,6 +28,20 @@ with tempfile.TemporaryDirectory() as work:
     for name in s.SOURCES:
         assert (src/'n150_va_check'/name).read_bytes() == (s.APP/name).read_bytes()
     staged = {f.name: f.read_bytes() for f in (root/'data/system/data/n150-test-files').iterdir()}
+    av = staged.pop(s.AV_NAME)
+    assert pkg.read_text().count('AddDriversToPackage audio hmulti : hda ;') == 1
+    assert pkg.read_text().count('AddFilesToPackage add-ons media : hmulti_audio.media_addon ;') == 1
+    assert 'AddFilesToPackage data : $(n150AV) ;' in pkg.read_text()
+    avtree = SimpleNamespace(images={s.AV_ADDON: object()}, files={s.AV_DRIVER: 0o755, s.AV_PATH: 0o644},
+                             resolve=lambda path: s.AV_DRIVER if path == '/boot/system/'+s.AV_ALIAS else None)
+    owners = dict.fromkeys((s.AV_PATH, s.AV_ALIAS, s.AV_DRIVER, s.AV_ADDON), 'haiku')
+    s.verify_av(av, avtree, owners, v)
+    for broken in (None, *owners):
+        try:
+            s.verify_av(av if broken else av[:-1], avtree, {**owners, broken: 'other'}, v)
+        except ValueError:
+            continue
+        raise AssertionError('accepted invalid AV staging')
     key = s.BASE+s.HELPER
     staged[s.HELPER] = b'\0'.join(s.REPORT)
     binaries = {name: b'\0'.join(markers) for name, markers in s.MANUAL.items()}

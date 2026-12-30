@@ -468,6 +468,7 @@ def verify_iso(raw, candidate, payload, manifest):
     active, script = closure.inspect_bfs(bfs)
     tree = closure.Tree()
     owners, received, links, suite = {}, {}, {}, {}
+    av = None
     copyback = BASE+mesa.EGL in payload or STREAM.encode() in payload[BASE+WORKER]
     media = {}
     with tempfile.TemporaryDirectory() as work:
@@ -479,6 +480,9 @@ def verify_iso(raw, candidate, payload, manifest):
                 if meta.get(1, 0) == 1:
                     continue
                 owners[name] = pkg
+                if name == suite_live.AV_PATH:
+                    require(av is None and meta.get(1, 0) == 0, 'unexpected A/V asset')
+                    av = bytes(package.file(name))
                 if name.startswith(suite_live.BASE):
                     leaf = name[len(suite_live.BASE):]
                     require(pkg == 'haiku' and meta.get(1, 0) == 0 and leaf not in suite,
@@ -515,9 +519,11 @@ def verify_iso(raw, candidate, payload, manifest):
     check_routes(tree, owners)
     if direct_live.present(payload):
         direct_live.routes(tree, owners, sys.modules[__name__])
+        require(av is not None, 'missing private A/V fixture')
+        suite_live.verify_av(av, tree, owners, sys.modules[__name__])
         suite_live.verify(suite, candidate, tree, sys.modules[__name__], received)
     else:
-        require(not suite, 'test suite in non-desktop ISO')
+        require(not suite and av is None, 'test suite in non-desktop ISO')
     check_stream(tree, required=copyback)
     if copyback:
         check_packaged_media(tree, owners, media)

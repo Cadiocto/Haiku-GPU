@@ -2,7 +2,7 @@
 // Exclusive planning owner. No VCS publication through the AVC/HEVC
 // entry points. The separate tile job queue retains the same lease.
 #pragma once
-#include "Gen12TileResources.h"
+#include "Gen12Av1Wa.h"
 #include "../kernel/NativeVcsPark.h"
 
 namespace n150_media { class NativeVp9Probe; }
@@ -101,7 +101,8 @@ private:
 			if (a.va!=b.va || a.id!=b.id || a.offset!=b.offset
 				|| a.bytes!=b.bytes || a.write!=b.write) return false;
 		}
-		return held(this,binding.epoch,&pool);
+		return (!cdf || Gen12Av1Wa::matches(plan,pool,cdf->initializationTable()))
+			&& held(this,binding.epoch,&pool);
 	}
 public:
 	status_t close()
@@ -280,6 +281,9 @@ private:
 			auto* cpu=pool.object[m.id].cpu+m.offset;
 			if (i!=0 && (m.write || m.id==L::DummyMv)
 				&& (i!=plan.segments || cdf || reset)) memset(cpu,0,m.bytes);
+			if (cdf && i+5==plan.entropy) memcpy(cpu,&cdf->initializationTable(),sizeof(Av1Table));
+			if (cdf && i+4==plan.entropy)
+				memcpy(cpu,Gen12Av1Wa::bsBuffer,sizeof(Gen12Av1Wa::bsBuffer));
 			if (i==plan.entropy) {
 				if (cdf) memcpy(cpu,cdf->input(),sizeof(Av1Table));
 				else memcpy(cpu,prob->input(),sizeof(Vp9Table));

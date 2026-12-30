@@ -64,6 +64,10 @@ public:
 	Av1Cdf(uint64_t a,uint64_t b,uint64_t e,bool depth,const Gen12Defaults& tables)
 		: EntropyBinding(a,b,e,depth),defaults(tables) {}
 
+	// ADL-N Wa_1508208842 always uses Q-context 3, independent of any
+	// submitted frame, its entropy update, or its primary reference.
+	const Av1Table& initializationTable() const { return defaults.cdf[3]; }
+
 	// primarySequence comes from the owner's validated reference ticket,
 	// never from a VA descriptor. Zero is required for PRIMARY_REF_NONE.
 	bool begin(const DecodeTicket& t,const VADecPictureParameterBufferAV1& p,

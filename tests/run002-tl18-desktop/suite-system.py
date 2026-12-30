@@ -61,6 +61,8 @@ kernel() {
     if [[ $MODE == no_peer && $msg == 'N150_PEER '* ]]; then return; fi
     if [[ ( $MODE == delayed && -e $LAB/first ) ||
           ( $MODE == delayed_va && $msg == N150_MEDIA_RETURN* ) ||
+          ( $MODE == reject_slow && $msg == N150_IRIS_RETURN*" file=53 "* ) ||
+          ( $FAULT == slow_return && $msg == N150_IRIS_RETURN*" file=52 "* ) ||
           ( $FAULT == slow_return && $msg == N150_MEDIA_RETURN*" last=19 "* ) ]]; then
         dest=pending
         echo 5 >"$LAB/wake"
@@ -582,7 +584,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -627,7 +629,7 @@ def verify(work):
         elif mode == 'reject_setup':
             require(has('GL draw BLOCKED') and calls.count('--verify-stream ') == 7,
                     'a closed idle file stopped independent clients')
-        elif mode in ('reject_safe', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace'):
+        elif mode in ('reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace'):
             require(has('GL draw BLOCKED Iris command rejected,'), 'lost pre-submit refusal')
             require(has('GL texture PASS') and calls.count('--verify-stream ') == 7,
                     'independent clients did not run')

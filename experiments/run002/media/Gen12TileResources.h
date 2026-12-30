@@ -9,7 +9,7 @@ namespace n150_tiles {
 struct Gen12TileResources {
 	using L=n150_media::AvcLayout;
 	using Pool=n150_media::AvcMemory;
-	static constexpr unsigned page=4096,slots=9,none=UINT32_MAX,maxSpans=60;
+	static constexpr unsigned page=4096,slots=9,none=UINT32_MAX,maxSpans=64;
 	static constexpr unsigned batchVa=0x201000,stampVa=0x240000,batchBytes=48*page;
 	static_assert(batchVa+batchBytes+page<=stampVa && stampVa+page<Gen12TilePackets::base);
 	struct Span { unsigned va,id,offset,bytes; bool write; };
@@ -100,6 +100,20 @@ struct Gen12TileResources {
 				if ((flags&(1u<<30)) || updateTile!=Av1Cdf::noUpdate) return false;
 				updateTile=k/9;
 			}
+			// Wa_1508208842, five disjoint allocations preceding entropy.
+			// Keep the immutable CDF and padded bitstream off the writable
+			// output pages, including when there are seven resident refs.
+			const auto init=image+mv+round(sizeof(Av1Table))+seg;
+			if (!add(pool,L::DummyMv,init,round(sizeof(Av1Table)),false)
+				|| !add(pool,L::DummyMv,init+round(sizeof(Av1Table)),2*page,false))
+				return false;
+			const auto extra=[&](unsigned n) {
+				if (!add(pool,L::Output,tail,n,true)) return false;
+				tail+=n;
+				return true;
+			};
+			if (!extra(2*page) || !extra(page) || !extra(round(sizeof(Av1Table)))) return false;
+			entropy=count;
 			const auto cdf=add(pool,L::DummyMv,image+mv,round(sizeof(Av1Table)),false);
 			if (!cdf || (updateTile!=Av1Cdf::noUpdate && !scratch(30,sizeof(Av1Table)))) return false;
 			address(27,cdf);
