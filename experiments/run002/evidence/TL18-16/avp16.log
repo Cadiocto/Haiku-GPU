@@ -1,0 +1,15 @@
+PASS AVP pins Intel=9 Mesa=6 Gen12_ReadAvpStatus=stub common=1c2b08_unused PRM=703046 fuse=unconfirmed
+PASS ADL-N 46d4 Intel=d3c30f6dddb43bd7b1b0a4d38a0d0ba47dda5726 G12Tgllp AV1=hasBsd+SKU Wa_1508208842=1 Gen12_ReadAvpStatus=stub AVP_FUSE=unproven VCS=NOT_RUN
+PASS ADL-N 46d4 Intel=e3c1faa5148e9979f53da09d1c15f69bdae193a4 G12Tgllp AV1=hasBsd+SKU Wa_1508208842=1 Gen12_ReadAvpStatus=stub AVP_FUSE=unproven VCS=NOT_RUN
+PASS i915 v6.16 46d4 ADLP VIDEO[0] VDBOX_DISABLE=0x9140[7:0] AVP_FUSE=unproven VCS=NOT_RUN
+PASS tile image cases=96 entries=2224128 corruption_checks=4800 GPU=NOT_RUN
+PASS AV1 prologue 4096 x 317 DWORD, 4096 corruptions, 640 short capacities, GPU=NOT_RUN
+PASS AVP CDF Intel=Mesa initializers=4 size=15104 active=5196 padding=2356 zeros=0 VCS=NOT_RUN
+PASS AVP native rejected before context write, AVC/HEVC status preserved VCS=NOT_RUN
+PASS AVP Intel/Mesa report=disabled ID=0 slots=176,179 payload=unknown VCS=NOT_RUN
+PASS AVP Gen12 CDF addresses, permissions and MOCS encoded=6 ISL Gen12 iGPU, negative=3 VCS=NOT_RUN
+PASS AVP CDF Intel=Mesa initializers=4 size=15104 active=5196 padding=2356 zeros=0 VCS=NOT_RUN
+PASS AVP TGL STATUS=1c2b04 UNIT_DONE=1c2b00 fields=4096 bits=64 ring_rejects=16 host-only VCS=NOT_RUN
+PASS AVP Intel/Mesa report=disabled ID=0 slots=176,179 payload=unknown VCS=NOT_RUN
+PASS AVP Gen12 CDF addresses, permissions and MOCS encoded=6 ISL Gen12 iGPU, negative=3 VCS=NOT_RUN
+rc=0

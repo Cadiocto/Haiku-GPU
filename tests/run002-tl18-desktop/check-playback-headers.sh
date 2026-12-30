@@ -52,12 +52,20 @@ for part in ../build/config_headers private/system/arch/x86_64 private/system/ar
     flags+=(-isystem "$os/headers/$part")
 done
 
+# The app-local Media Kit uses a different Notifications.h from the kernel.
+for file in "$work"/src/kits/media/{MediaRoster,PluginManager}.cpp; do
+    "$cxx" -isystem "$os/headers/private/media" -isystem "$os/headers/private/media/experimental" \
+        "${flags[@]}" -c "$file" -o "$tmp/$(basename "$file").o"
+done
 objects=()
 
-for unit in MainApp Controller VideoView playlist/PlaylistItem playlist/FilePlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,video/VideoProducer,video/VideoConsumer}; do
+for unit in MainApp Controller VideoView playlist/PlaylistItem playlist/FilePlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier supplier/MediaFileTrackSupplier supplier/MediaTrackVideoSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,video/VideoProducer,video/VideoConsumer}; do
     obj="$tmp/${unit##*/}.o"
     "$cxx" "${flags[@]}" -c "$app/$unit.cpp" -o "$obj"
     objects+=("$obj")
 done
 ld -r "${objects[@]}" -o "$tmp/app.rel"
+nm -g "$tmp/app.rel" > "$tmp/playback.exports"
+grep -Eq ' T n150_capture_av_v1$' "$tmp/playback.exports"
+grep -Fq -- '--export-dynamic-symbol=n150_capture_av_v1' "$app/Jamfile"
 echo "HOST_MEDIA_HEADERS=PASS gcc=$arch-$version units=${#objects[@]} TARGET_LINK=NOT_RUN GPU=NOT_RUN"

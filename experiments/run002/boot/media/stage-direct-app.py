@@ -12,6 +12,9 @@ PIN = {
     APP+"MainApp.cpp": "127c9f68bbdac3e8bb16b43d9c601e689bcf879564e9a37e8f513aabc1d2334a",
     APP+"MediaPlayer.rdef": "9b237dbab893b3f7571c3ff657e125102f465bc2a3448bf5e83abef4becb97eb",
     APP+"settings/Settings.h": "924e42ec0b1e76eea0990802bf2aaaa65f40688af75190791b1310e21993bfc4",
+    KIT+"MediaRoster.cpp": "cd293c1ec8925360461e40610469c0c3e5e1046a77e0c667b2b9db9c46b6c98e",
+    APP+"supplier/MediaFileTrackSupplier.cpp": "101c037124f21e8854cbac38a3ccc86164e155f58949ebe5419ce0762a3f3209",
+    APP+"supplier/MediaTrackVideoSupplier.cpp": "5e5146def2893328ff42b23b9e61a718256447adef435abb7081a4cc2f4fa4f5",
     KIT+"PluginManager.cpp": "a2e82e01ee4c897dde07ef76ac424f62442c140768babdafc65ce2ff606d6a4c",
     APP+"Controller.cpp": "0180f2acf61425a7d4e1c58d24722361b1e00aab17e56f3a2584d2d84cbf5fde",
     APP+"media_node_framework/NodeManager.cpp": "82bda1b62c8f69adad0966324cf480ef766710abda0a5fa166db3b8c6a30f478",
@@ -53,6 +56,8 @@ START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
 	if (argc >= 2 && argv != NULL && argv[1] != NULL) {
 		if (strcmp(argv[1], "--suite-av30") == 0)
 			return argc == 2 ? n150_av::run(30) : 1;
+		if (strcmp(argv[1], "--capture-av60-vld") == 0)
+			return argc == 2 ? n150_av::run(60, true) : 1;
 		if (strcmp(argv[1], "--suite-av60") == 0)
 			return argc == 2 ? n150_av::run(60) : 1;
 	}
@@ -117,6 +122,9 @@ def stage(root):
         item.write_bytes((HERE/item.name).read_bytes())
     scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
     subprocess.run(apply, check=True)
+    routes = apply[:-1]+[str(HERE/"private-routes.patch")]
+    subprocess.run(routes+["--check"], check=True)
+    subprocess.run(routes, check=True)
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

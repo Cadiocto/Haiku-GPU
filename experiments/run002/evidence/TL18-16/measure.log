@@ -1,0 +1,5 @@
+PASS Gen12.0 EU disable masks=256 sparse DSS, GPU=NOT_RUN
+PASS Iris issuer, separate program, 4 identity refusals, isolation withdrawal terminal, GPU=NOT_RUN
+PASS native board registry, absent and ready issuers, exact platform paths, measured GL and VD0 policy model, GPU=NOT_RUN
+PASS Iris measurements refusals=43 rates=4 contexts=32 reset=external timestamp=RAM GPU=NOT_RUN
+PASS Iris bootstrap 12 mixed-team opens, 36 clock readings, 7 injected faults, RAM only GPU=NOT_RUN

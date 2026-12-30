@@ -1,0 +1,2 @@
+PASS system suite scenarios=129 archive_crc=OK repeat=73 HOST_FIXTURE=1 GPU=NOT_RUN
+rc=0

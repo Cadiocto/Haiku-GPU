@@ -1,0 +1,24 @@
+PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN
+PASS RCS file 36256 bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, bounded drain, release retry, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN
+PASS Iris VM snapshots, fresh serial, stale ticket and replay refused, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN
+PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN
+PASS Iris D24 3984+360 bytes, 13+4 BOs, Y0 color, depth and PBO 2x16384, mutations refused, RAM only GPU=NOT_RUN
+PASS Iris 2192+360-byte layers and setup, 14+4 BOs, independent 2x16384 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris 3032+360-byte triangle and setup, 14+4 BOs, independent 2x1024 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN
+PASS Iris render slot 0 request 3, 2464 bytes, 12 BOs, 1316 pages, 7 post-sync fields, refused before LOAD, GPU=NOT_RUN
+PASS Iris repeat metadata, 5 snapshots, 3 standalone short batches refused, 138 word edits, 39 data edits, 18 sync faults, captured commands with synthetic objects, GPU=NOT_RUN
+PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN
+PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN
+PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN
+PASS Iris after fixed draw, descriptor tags 2..5, epoch/STOP/exhaustion/replay refused, GPU=NOT_RUN
+PASS Iris desktop 34 pinned pages, 4 RAM jobs, 2 missing programs refused, 108 PTEs restored, GPU=NOT_RUN
+PASS Iris queue four RAM submissions, 55 retained faults, 12 refused, CSB STOP unbind, 6144 words, GPU=NOT_RUN
+PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes
+PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, CPU fixture
+PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN
+PASS bound Iris fine fence and eviction both required before copyback, fixture only
+PASS Iris first pre-LOAD cancellation, full scrub, stale epoch, prior ticket, DMA drift, GPU=NOT_RUN
+PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN
+PASS restricted GEM snapshot 8192 word mutations, 17 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN
+rc=0

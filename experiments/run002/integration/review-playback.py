@@ -17,7 +17,7 @@ MAX = 2**63 - 1
 PREFIX = "N150_TIMING_V1_"
 
 
-def traces(lines, limit=16384):
+def traces(lines, limit=16384, *, events=EVENTS):
     streams, finished = {}, set()
     for line in lines:
         if PREFIX not in line:
@@ -31,7 +31,7 @@ def traces(lines, limit=16384):
         rows = streams.setdefault(key, [])
         if kind == PREFIX+"ROW":
             seq, event, *values = body
-            if int(seq) != len(rows) or len(rows) >= limit or event not in EVENTS:
+            if len(values) != 6 or int(seq) != len(rows) or len(rows) >= limit or event not in events:
                 raise ValueError("invalid record sequence or type")
             row = Row(event, *map(int, values))
             if row.local < 0 or any(abs(x) > MAX for x in row[1:]):

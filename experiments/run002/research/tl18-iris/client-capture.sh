@@ -157,6 +157,7 @@ for policy in uncompressed reemit; do
         cmp "$out/shared-$policy-$workload-1-layout.txt" "$out/shared-$policy-$workload-17-layout.txt"
     done
 done
+python3 -B "$here/shared-reference.py" "$out" mesa/src/intel/genxml | cmp - "$src/RcsSharedData.h"
 # A no-op implementation need not support client waits. Report this case
 # independently of the mandatory first-frame observations.
 python3 -B "$here/series-reader.py" generate client-source.cpp series-source.cpp

@@ -75,4 +75,9 @@ main()
 	setenv("RENKU_N150_PRIVATE_VA", "renku-vp9-copy", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
 	assert(originalCalls == 10 && privateCalls == 11);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-ip-minute", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	privateResult = -1;
+	assert(n150LoadRegisteredPlugin({4}, "original") == -1);
+	assert(originalCalls == 10 && privateCalls == 13);
 }

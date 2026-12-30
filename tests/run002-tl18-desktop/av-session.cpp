@@ -19,6 +19,12 @@ enum { B_OK, B_ERROR=-1, B_INTERRUPTED=-2, B_PHYSICAL_OUTPUT=1, B_BUFFER_CONSUME
     B_TIME_SOURCE=4, B_SYSTEM_MIXER=8, B_MEDIA_RAW_AUDIO=16, B_NO_BORDER_WINDOW_LOOK,
     B_NORMAL_WINDOW_FEEL, B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS,
     B_FOLLOW_NONE, B_YCbCr422, B_RGB32, B_RGBA32, B_QUIT_REQUESTED };
+#ifdef N150_TEST_VLD_MINUTE
+extern "C" void minute_open();
+extern "C" int64_t minute_audio(unsigned);
+extern "C" void minute_frame(unsigned,uint8_t*,unsigned);
+extern "C" void minute_close();
+#endif
 static std::string mode;
 static unsigned refs, nodes, windows, queues, workers, syncs;
 static bigtime_t now=1000000;
@@ -87,6 +93,7 @@ struct BTimeSource {
     bool IsRunning() const { return mode!="stopped"; }
     int GetTime(bigtime_t* performance,bigtime_t* real,float* drift) {
         *real=*performance=mode=="stale"?1000000:now;
+        if (mode=="drift") *performance+=now/10000;
         *drift=1;
         return B_OK;
     }
@@ -254,9 +261,19 @@ struct Controller {
     void SetVideoTarget(void*) {}
     void SetVideoView(VideoView* v) { view=v; }
     int Thread() { return 1; }
-    int PostMessage(int) { trace->Record("CLOSE"); delete this; return B_OK; }
+    int PostMessage(int) {
+        trace->Record("CLOSE");
+#ifdef N150_TEST_VLD_MINUTE
+        minute_close();
+#endif
+        delete this;
+        return B_OK;
+    }
     int SetTo(const PlaylistItemRef& item) {
         trace->Record("OPEN_REQUEST",-1,-1,0,-1,item.item->id);
+#ifdef N150_TEST_VLD_MINUTE
+        minute_open();
+#endif
         trace->Record("OPEN_RESULT",-1,now);
         frame=0;
         return mode=="bad_clip"?B_ERROR:B_OK;
@@ -287,22 +304,41 @@ struct Controller {
         src.id=4; dest.id=5; return true;
     }
     void advance(bigtime_t until) {
+#ifdef N150_TEST_VLD_MINUTE
+        static BBitmap pic(4);
+#else
         static BBitmap pic(2);
+#endif
         while (playing && 1000000+int64_t(frame)*1000000/fps<until) {
             const int index=frame++;
             now=1000000+int64_t(index)*1000000/fps;
             const auto dt=1000000+int64_t(frame)*1000000/fps-now;
+            const int first=int(5*fps/2), end=first+int(60*fps);
+            // The test minute starts exactly 2.5 seconds after open.
+            // Move the audio label 240 samples later during the final second.
+            const int skew=mode=="drift" && index>=end-int(fps) ? 240:0;
             if (mode=="muted" || (mode=="partial" && index>=300)
+                || (mode=="edge_gap" && index>=first && index<first+int(3*fps/4))
                 || (mode=="gap" && index>=300 && index<315))
                 trace->Record("AUDIO_SILENCE");
             else
-                trace->Record("AUDIO_SAMPLE",2,now,dt,now-2000,index*(48000/fps));
-            if (mode=="delay" && (index==160 || index==162)) {
+#ifdef N150_TEST_VLD_MINUTE
+                trace->Record("AUDIO_SAMPLE",2,now,dt,now-2000,minute_audio(index)+skew);
+#else
+                trace->Record("AUDIO_SAMPLE",2,now,dt,now-2000,index*(48000/fps)+skew);
+#endif
+            if ((mode=="delay" && (index==160 || index==162))
+                || (mode=="edges" && ((index>=first && index<first+2)
+                    || (index>=end-3 && index<end)))) {
                 trace->Record("VIDEO_SKIP");
                 continue;
             }
+#ifdef N150_TEST_VLD_MINUTE
+            minute_frame(index,pic.data.data(),pic.data.size());
+#else
             if (mode=="delay" && index==200) pic.set(index-1);
             else pic.set(index);
+#endif
             N150PlaybackTrace::VideoPTS()=now;
             trace->Record("BITMAP_STAGE",2,now,pic.BitsLength(),now,index&1);
             view->SetBitmap(&pic);
@@ -358,7 +394,12 @@ int main(int argc,char** argv)
             assert(n150_av::label(pic.data.data(),pic.BitsLength(),pic.BytesPerRow(),stride,fps)==-1);
         }
     }
-    const int rc=n150_av::run(fps);
+#ifdef N150_TEST_VLD_MINUTE
+    assert(fps==60 && mode=="ok");
+    const int rc=n150_av::run(fps,true);
+#else
+    const int rc=n150_av::run(fps,mode=="missing_worker");
+#endif
     assert(!(nodes || refs || queues || windows || workers));
     if (mode=="ok") {
         assert(syncs==(fps ? fps*63 : 400));

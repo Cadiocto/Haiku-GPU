@@ -19,6 +19,48 @@
 
 namespace n150_av {
 
+// Installed before SetTo and retained until the controller joins. Only
+// the isolated, explicit 60 fps measurement publishes this callback.
+// The plugin checks the Y label before forwarding each completed frame.
+// This records the VA route, not a hardware or scanout verdict.
+static N150PlaybackTrace* captureTrace=nullptr;
+static int64_t captureWorker=0;
+static unsigned callbacks=0;
+extern "C" __attribute__((visibility("default")))
+int n150_capture_av_v1(unsigned event,int64_t pid,uint64_t count,uint64_t value)
+{
+	// Pair with shutdown even if an add-on issues a late callback on a
+	// different thread. No allocation, logging or lock on this path.
+	struct Guard {
+		Guard() { __atomic_add_fetch(&callbacks,1u,__ATOMIC_SEQ_CST); }
+		~Guard() { __atomic_sub_fetch(&callbacks,1u,__ATOMIC_SEQ_CST); }
+	} guard;
+	auto* trace=__atomic_load_n(&captureTrace,__ATOMIC_SEQ_CST);
+	if (!trace) return 0;
+	auto swap=[](int64_t from,int64_t to) {
+		return __atomic_compare_exchange_n(&captureWorker,&from,to,false,
+			__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+	};
+	if (event==0 && !pid && !count && !value && swap(0,-1)) return 1;
+	if (event==1 && pid>0 && pid!=getpid() && !count && !value && swap(-1,pid)) {
+		trace->Record("VLD_OPEN",pid,0,0,system_time());
+		return 1;
+	}
+	if (pid>0 && count && count<=3900) {
+		if (event==4 && value<65000000 && __atomic_load_n(&captureWorker,__ATOMIC_ACQUIRE)==pid) {
+			trace->Record("VLD_FRAME",pid,value,VldMinute::bytes,system_time(),count-1);
+			return 1;
+		}
+		if (event==2 && value==count*VldMinute::bytes && swap(pid,-2)) {
+			trace->Record("VLD_CLOSE",pid,0,value,system_time(),count);
+			return 1;
+		}
+	}
+	__atomic_store_n(&captureWorker,int64_t(-3),__ATOMIC_RELEASE);
+	trace->Record("VLD_LOST",pid);
+	return 0;
+}
+
 // Do not infer the physical node's format from the source clip. The
 // mixer may legitimately resample between its input and its output.
 struct PCM {
@@ -226,7 +268,7 @@ struct Session {
 	Controller* controller=nullptr;
 	Panel* panel=nullptr;
 	BReference<N150PlaybackTrace> trace;
-	bool running=false;
+	bool running=false,vld=false;
 	bigtime_t deadline=0, lastPerformance=-1, lastReal=-1;
 	const char* phase="output";
 	int execute(BScreen& screen)
@@ -247,6 +289,7 @@ struct Session {
 		controller=new(std::nothrow) Controller;
 		if (!controller || !controller->PlaybackTrace()) return 1;
 		trace.SetTo(controller->PlaybackTrace());
+		if (vld) __atomic_store_n(&captureTrace,trace.Get(),__ATOMIC_RELEASE);
 		controller->SetVolume(0.25f);
 		phase="view";
 		panel=new(std::nothrow) Panel;
@@ -265,6 +308,10 @@ struct Session {
 		if (fps) {
 			trace->Record("RATE_OPEN",fps,route.clock->Now(),system_time());
 			if (!open(a) || !observe(1800000,6)) return 2;
+			if (vld && __atomic_load_n(&captureWorker,__ATOMIC_ACQUIRE)<=0) {
+				phase="worker";
+				return 2;
+			}
 			const int first=view->readLabel(screen);
 			if (!observe(700000,6) || !sampleCPU("RATE_START")
 				|| !observe(60000000,7) || !sampleCPU("RATE_END")
@@ -394,21 +441,26 @@ struct Session {
 	}
 };
 
-inline int result(int rc,const char* phase,bool closed)
+inline int result(int rc,const char* phase,bool closed,bool vld)
 {
 	const char* state=rc==0 ? "RECORDED" : rc==2 ? "BLOCKED" : "ERROR";
-	if (printf("N150_AV_RESULT state=%s phase=%s closed=%u decode=CPU "
+	if (printf("N150_AV_RESULT state=%s phase=%s closed=%u decode=%s "
 		"speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE\n",
-		state,phase,unsigned(closed))<0 || fflush(stdout)) return 1;
+		state,phase,unsigned(closed),vld ? (rc ? "NONE requested=PRIVATE_VLD":"PRIVATE_VLD"):"CPU")<0 || fflush(stdout)) return 1;
 	return rc;
 }
 
-inline int run(unsigned fps=0)
+inline int run(unsigned fps=0,bool vld=false)
 {
+	const auto result=[vld](int rc,const char* phase,bool closed) {
+		return n150_av::result(rc,phase,closed,vld);
+	};
+	if (vld && fps!=60) return result(1,"rate",true);
 	if (fps && fps!=30 && fps!=60) return result(1,"rate",true);
 	N150PlaybackTrace::Rate()=fps;
 	if (getuid()!=geteuid() || getgid()!=getegid() || unsetenv("RENKU_N150_VAAPI_DEVICE")
-		|| unsetenv("RENKU_N150_PRIVATE_VA") || setenv("WAVE511_DISABLE","1",1)
+		|| (vld ? setenv("RENKU_N150_PRIVATE_VA","renku-ip-minute",1)
+			:unsetenv("RENKU_N150_PRIVATE_VA")) || setenv("WAVE511_DISABLE","1",1)
 		|| setenv("RENKU_N150_AV_TRACE","1",1)) return result(1,"environment",true);
 	N150PlaybackTrace::Suite()=true;
 	status_t status=B_ERROR;
@@ -419,6 +471,7 @@ inline int run(unsigned fps=0)
 		return result(2,"screen_or_roster",true);
 	if (!EventQueue::CreateDefault()) return result(1,"events",true);
 	Session session;
+	session.vld=vld;
 	int rc=session.execute(screen);
 	const int64_t source=session.route.output.node;
 	printf("N150_AV_ROUTE mixer=%lld output=%lld clock=%lld\n",
@@ -428,6 +481,14 @@ inline int run(unsigned fps=0)
 		// Outstanding callbacks must never see freed view/clock/event objects.
 		result(1,"close",false);
 		_exit(1);
+	}
+	if (vld) {
+		__atomic_store_n(&captureTrace,static_cast<N150PlaybackTrace*>(nullptr),__ATOMIC_SEQ_CST);
+		for (unsigned j=0;j<100 && __atomic_load_n(&callbacks,__ATOMIC_SEQ_CST);++j) snooze(10000);
+		if (__atomic_load_n(&callbacks,__ATOMIC_SEQ_CST)) {
+			result(1,"callback",false);
+			_exit(1);
+		}
 	}
 	EventQueue::DeleteDefault();
 	if (session.trace.IsSet()) {
@@ -439,6 +500,12 @@ inline int run(unsigned fps=0)
 				&& session.trace->ReadFinal(*minute))
 				status=minute->report() ? 0 : 2;
 			delete minute;
+			if (vld && !status) {
+				VldMinute worker;
+				if (!session.trace->ReadFinal(worker) || !worker.complete()
+					|| __atomic_load_n(&captureWorker,__ATOMIC_ACQUIRE)!=-2)
+					status=2;
+			}
 		} else {
 			Stats* stats=new(std::nothrow) Stats(source);
 			if (stats && session.trace->ReadFinal(*stats))

@@ -43,6 +43,37 @@ struct MinuteBounds {
 	bool ready() const { return !invalid && begin>=0 && end>begin; }
 };
 
+// The private AVC capture must be a single contiguous worker. Each
+// numbered bitmap at the view must have a preceding retired copy. Count
+// repeated or skipped views separately in Minute, never synthesize them.
+struct VldMinute {
+	int64_t pid=0,frames=0;
+	bool closed=false,bad=false;
+	static constexpr int64_t bytes=1920*1080*3/2;
+	void operator()(const char* type,int64_t source,int64_t pts,int64_t size,
+		int64_t observed,int64_t detail)
+	{
+		if (!strcmp(type,"VIEW_SYNC")) {
+			if (detail<0 || detail>=frames) bad=true;
+			return;
+		}
+		if (strncmp(type,"VLD_",4)) return;
+		if (closed || source<=0 || observed<0) bad=true;
+		if (!strcmp(type,"VLD_OPEN")) {
+			if (pid || pts || size || detail) bad=true;
+			pid=source;
+		} else if (!strcmp(type,"VLD_FRAME")) {
+			if (source!=pid || detail!=frames || frames>=3900 || size!=bytes
+				|| pts!=((frames*1000+30)/60)*1000) bad=true;
+			++frames;
+		} else if (!strcmp(type,"VLD_CLOSE")) {
+			if (source!=pid || detail!=frames || pts || size!=frames*bytes) bad=true;
+			closed=true;
+		} else bad=true;
+	}
+	bool complete() const { return !bad && closed && frames>3480 && frames<=3900; }
+};
+
 struct MinuteSeries {
 	int64_t values[4096];
 	unsigned n=0;

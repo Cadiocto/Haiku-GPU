@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Compile the complete --suite-av action against deterministic host endpoints."""
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
+import runpy
 import shlex
 import subprocess as sp
 import sys
@@ -62,6 +64,7 @@ with tempfile.TemporaryDirectory() as work:
             assert "state=RECORDED" not in run.stdout
     print("AV_SESSION_HOST=PASS model_frames=400 negative=12 tamper_rejected=8 decoded_label_tests=1200 "
           "clock=MOCK media=MOCK closed=1 GPU=NOT_RUN")
+    minutes = {}
     for mode, fps in (("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
                       ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),
                       ("phase_delay", 30), ("gap", 30), ("partial", 30),
@@ -77,6 +80,23 @@ with tempfile.TemporaryDirectory() as work:
         assert info["fps"] == fps and info["state"] == ("RECORDED" if not rc else "BLOCKED")
         if rc:
             continue
+        if mode == "ok":
+            minutes[fps] = log
+        analysis = info["analysis"]
+        assert analysis["scanout"] == analysis["speaker"] == "UNMEASURED"
+        assert analysis["frames"]["status"] == "COUNTED"
+        assert analysis["frames"]["first_id"] == 5*fps//2
+        assert analysis["frames"]["missing_ids"] == (3 if mode=="delay" else 0)
+        assert analysis["frames"]["missing_pts"] == (2 if mode=="delay" else 0)
+        assert analysis["frames"]["longest_missing_run"] == int(mode=="delay")
+        assert analysis["av"]["abs_max_us"] == (33333 if mode=="delay" else 0)
+        assert analysis["av"]["drift_us"] == 0
+        assert analysis["av"]["abs_p95_us"] == info["metrics"]["abs_av_p95_us"]
+        assert analysis["max_sync_late_us"] == (40000 if mode=="phase_delay" else 0)
+        if mode == "phase_delay":
+            assert analysis["av_at_sync"]["pairs"] == 1800-3
+            assert analysis["av_at_sync"]["signed_min_us"] == -10000
+            assert analysis["av"]["signed_min_us"] == 0
         d = info["delivery"]
         assert d["route_checks"] == 6 and d["mixer_input"]["rate_millihz"] == 48000000
         assert d["physical_output"] == dict(node=2, rate_millihz=44100000, channels=2,
@@ -121,5 +141,82 @@ with tempfile.TemporaryDirectory() as work:
                 except ValueError:
                     continue
                 raise AssertionError("accepted wrong fps "+str(wrong))
+    # A perfectly labelled CPU bitmap and a running mock speaker route
+    # cannot certify the explicit VLD request if no worker ever opened.
+    run = sp.run([binary, "missing_worker", "60"], capture_output=True, timeout=5)
+    assert run.returncode == 2, (run.returncode, run.stdout, run.stderr[-512:])
+    blocked = reader.evaluate_capture(run.stderr + run.stdout, 60, vld=True)
+    assert (blocked["state"], blocked["phase"], blocked["decode"]) == ("BLOCKED", "worker", "NONE")
+    print("AV_MISSING_VLD_WORKER=BLOCKED decode=NONE")
     print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=17 negative=18 logical_reads=2 output_hz=44100 missed_run=2 late_run=3 gap_us=500000 "
           "clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN")
+
+    for fps in (30, 60):
+        for mode in ("edges", "drift", "edge_gap"):
+            run = sp.run([binary, mode, str(fps)], capture_output=True, timeout=15, check=True)
+            data = reader.evaluate_capture(run.stderr+run.stdout, fps)
+            coverage, av = data["analysis"]["frames"], data["analysis"]["av"]
+            assert data["metrics"]["skipped_ids"] == 0
+            assert coverage["missing_fraction"] == (5/(fps*60) if mode=="edges" else 0)
+            if mode == "edges":
+                assert coverage["longest_missing_run"] == 3 and coverage["missing_pts"] == 5
+            if mode == "drift":
+                assert av["drift_us"] == av["signed_min_us"] == -5000 and av["abs_p95_us"] == 0
+                assert av["abs_max_us"] == 5000 and av["output_clock_minus_real_us"] == 5995
+            if mode == "edge_gap":
+                assert av["first_second_p50_us"] is None and av["drift_us"] is None
+
+    # These corruptions used to leave every native total unchanged.
+    for old, new in ((b"BITMAP_CALL 4000000", b"BITMAP_DROP 4000000"),
+                     (b"BITMAP_CALL 4000000 2", b"BITMAP_CALL 4000000 3"),
+                     (b"VIEW_SYNC 4000000 2 4000000 0", b"VIEW_SYNC 4000000 2 4000000 100"),
+                     (b"VIEW_SYNC 4000000 2 4000000 0", b"VIEW_SYNC 4000000 2 4000000 0 0")):
+        assert old in minutes[60]
+        try:
+            reader.evaluate_capture(minutes[60].replace(old, new, 1), 60)
+        except ValueError:
+            continue
+        raise AssertionError("accepted altered return "+str(new))
+    # A missing play anchor cannot prove the identity of boundary labels.
+    no_anchor = minutes[60].replace(b" STATE ", b" VIDEO_STATE ")
+    assert reader.evaluate_capture(no_anchor, 60)["analysis"]["frames"]["status"] == "UNRESOLVED"
+
+    # Start between source ticks and keep a nonzero state activation offset.
+    row = reader.playback.Row
+    for fps in (30, 60):
+        start = 1000001
+        states = [row("OPEN_RESULT", 0, -1, 0, 0, 0, 0),
+                  row("STATE", 1, -1, 1000000//fps, 1, 0, 1)]
+        views = [row("VIEW_SYNC", 0, 2, n*1000000//fps, 0, 0, n-1)
+                 for n in range(fps+1, 61*fps+1)]
+        result = reader.frame_coverage(states, start, fps, views)
+        assert result["first_id"] == fps and result["missing_ids"] == 0
+        repeat = views[:1]+views[:-1]
+        result = reader.frame_coverage(states, start, fps, repeat)
+        assert result["missing_ids"] == result["repeated_pts"] == result["missing_pts"] == 1
+        pause = row("STATE", 2, -1, 2000000, 2*fps, 2*fps-1, 0)
+        assert reader.frame_coverage(states+[pause], start, fps, views)["status"] == "UNRESOLVED"
+
+    # Exercise the actual Live ZIP writer and the independent owner's reader.
+    source = temp/"N150-Results"
+    source.mkdir()
+    dest = temp/"N150-Results.zip"
+    for name in ("SUMMARY.txt", "BUILD.txt"):
+        (source/name).write_text("HOST_FIXTURE\n")
+    for fps, body in minutes.items():
+        (source/f"av{fps}.log").write_bytes(body)
+    archive = temp/"archive"
+    sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            "-I", integration.parent/"app_server", "-x", "c++", "-", "-o", archive],
+           input='#include "N150SuiteArchive.h"\nint main(int, char** arg){return n150_archive::save(arg[1],arg[2]);}',
+           text=True, check=True)
+    sp.run([archive, source, dest], check=True)
+    suite = integration.parent/"research/tl18-coordination/owner-13/review-suite.py"
+    files, digest = runpy.run_path(str(suite))["read_zip"](dest)
+    assert digest == hashlib.sha256(dest.read_bytes()).hexdigest()
+    for fps, body in minutes.items():
+        member = files[f"av{fps}.log"]
+        assert member == body
+        assert reader.evaluate_capture(member, fps)["analysis"]["frames"]["distinct_ids"] == fps*60
+    print("AV_REPLAY_HOST=PASS fps=30,60 edge_skips=5 repeat_gap=1 drift_us=-5000 "
+          "clock_delta_us=5995 missing_edge_drift=UNKNOWN altered_returns=4 CRC=OK GPU=NOT_RUN")

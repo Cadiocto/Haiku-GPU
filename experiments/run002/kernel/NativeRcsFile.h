@@ -253,6 +253,21 @@ private:
 		const auto rc=reply(user,t);
 		return rc!=B_OK || done ? rc:expired();
 	}
+	// Only the first shared writer/reader pair uses three waits. Keep
+	// their individual identities until destruction, reset or re-signal.
+	void invalidateDependency(uint32_t id) {
+		for (auto& signal:fSharedSignals) if (signal==id) signal=0;
+	}
+	bool readerFences() const {
+		if (fSubmitted!=4 || fCompleted!=4 || fRetired.sequence!=4 || !fRetired.cookie
+			|| !fLastSignal || fFences[0].flags!=2 || fFences[0].id<=fLastSignal
+			|| fLastSignal!=fSharedSignals[2]) return false;
+		for (unsigned i=0;i<3;++i) {
+			const auto& wait=fFences[i+1];
+			if (wait.flags!=1 || !wait.id || wait.id!=fSharedSignals[(i+1)%3]) return false;
+		}
+		return true;
+	}
 	status_t exec(void* user) {
 		using namespace rcs_file;
 		ExecBuffer req{};
@@ -301,7 +316,9 @@ private:
 		// Record only an independently retired predecessor. A user signal,
 		// reset or a different syncobj cannot attest that dependency. The
 		// provider classifies the command form on a private snapshot.
-		if (fLastSignal && req.fences==2 && fFences[0].flags==2
+		if (!job.slot && job.sequence==5) {
+			if (req.fences==4 && readerFences()) job.previousCookie=fRetired.cookie;
+		} else if (fLastSignal && req.fences==2 && fFences[0].flags==2
 			&& fFences[0].id>fLastSignal && fFences[1].flags==1
 			&& fFences[1].id==fLastSignal && fSubmitted==fCompleted)
 			job.previousCookie=fRetired.cookie;
@@ -313,6 +330,15 @@ private:
 		fPending=ticket;
 		fSubmitted=job.sequence;
 		fLastSignal=req.fences && fFences[0].flags==2 ? fFences[0].id:0;
+		// Record the sole signal for submissions 1, 3 and 4. A wait
+		// cannot use it until progress() has verified the ticket.
+		for (unsigned i=0;i<req.fences;++i)
+			if (fFences[i].flags==2) invalidateDependency(fFences[i].id);
+		if (req.fences==1 && fLastSignal) {
+			if (fSubmitted==1) fSharedSignals[0]=fLastSignal;
+			if (fSubmitted==3) fSharedSignals[1]=fLastSignal;
+			if (fSubmitted==4) fSharedSignals[2]=fLastSignal;
+		}
 		fFenceCount=req.fences;
 		fBindingCount=req.count;
 		for (unsigned i=0;i<fFenceCount;++i)
@@ -611,6 +637,7 @@ private:
 			for (unsigned i=0;i<a.count;++i)
 				if (!fIds[i] || !find(fSync,fIds[i])) return B_BAD_VALUE;
 			for (unsigned i=0;i<a.count;++i) {
+				invalidateDependency(fIds[i]);
 				if (fIds[i]==fLastSignal) fLastSignal=0;
 				find(fSync,fIds[i])->signaled=op==Signal;
 			}
@@ -644,6 +671,7 @@ private:
 		}
 		auto* s=find(fSync,q.id);
 		if (!s) return B_BAD_VALUE;
+		invalidateDependency(q.id);
 		if (q.id==fLastSignal) fLastSignal=0;
 		*s={};
 		return B_OK;
@@ -651,7 +679,7 @@ private:
 	const RcsFileProvider* fEngine;
 	const rcs_file::Hardware fHardware;
 	team_id fTeam;
-	uint32_t fLastSignal=0;
+	uint32_t fLastSignal=0,fSharedSignals[3]{};
 	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0,fBindingCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false,fClosing=false;

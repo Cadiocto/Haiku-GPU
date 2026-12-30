@@ -93,7 +93,8 @@ public:
 	const NativeRcsIrisVm* snapshot(uint64_t e,const rcs_file::Job& job) {
 		if (fScrubbing || !live(e) || fVm.image() || !fVm.snapshot(job,fPool)) return nullptr;
 #ifdef N150_DESKTOP_IRIS
-		if (job.slot==1 && job.bytes==kCompactBytes && !expandRepeat()) {
+		if ((job.slot==1 && job.bytes==kCompactBytes && !expandRepeat())
+			|| (job.slot==0 && job.sequence==5 && !expandReader())) {
 			(void)fVm.cancel();
 			return nullptr;
 		}
@@ -114,13 +115,29 @@ public:
 		const auto& last=fRetired;
 		return releasable() && fVm.lastCompleted(prior) && !fCheckFine
 			&& !fContradiction && !fHaveSetup && !fPendingStep.cookie
-			&& reader && last.context==reader && last.context!=job.context
+			&& reader && last.reader==reader && last.context==reader && last.context!=job.context
 			&& job.context && job.vm && job.vm==last.vm && job.generation==last.generation
 			&& prior.sequence==2 && last.sequence==2 && last.cookie==prior.cookie
 			&& prior.generation==last.generation && last.root==fPool.tables.device.start
 			&& last.fineSequence==1 && last.fineBo && last.scratchBo && last.auxBo
 			&& last.state.aux && !last.state.buffer && !last.programBo && !last.targetBo
 			&& job.sequence==3 && !job.slot && !job.previousCookie;
+	}
+	// Return to the original reader only after the writer and its
+	// compute initializer were both verified and evicted. The file layer
+	// must independently link all three waits to retired signal objects.
+	bool readerTransition(const rcs_file::Job& job,const rcs_file::Ticket& prior,
+		uint32_t writer) const {
+		const auto& last=fRetired;
+		return releasable() && fVm.lastCompleted(prior) && !fCheckFine
+			&& !fContradiction && !fHaveSetup && !fPendingStep.cookie
+			&& writer && last.context==writer && writer!=job.context
+			&& job.context && last.reader==job.context && last.readerBo && last.readerFence
+			&& job.vm && job.vm==last.vm && job.generation==last.generation
+			&& prior.sequence==4 && last.sequence==4 && last.cookie==prior.cookie
+			&& prior.generation==last.generation && last.root==fPool.tables.device.start
+			&& last.fineSequence==1 && last.sharedScene && last.sharedBo
+			&& job.sequence==5 && !job.slot && job.previousCookie==prior.cookie;
 	}
 	// The owner must retain the GGTT pages until restore. Keep a value
 	// copy so a temporary description cannot outlive its storage.
@@ -168,6 +185,12 @@ public:
 			// Only retain setup packets from a validated, evicted control
 			// dispatch. No pointer into a retired snapshot may escape.
 			const auto& job=*fVm.image();
+			// Preserve only this reader's validated, evicted render setup
+			// without its final fence. It is mutually exclusive with the
+			// full compute replay stored below.
+			if (job.sequence==1 && !job.slot && job.bytes==448 && job.count==4
+				&& step.state.aux && !step.state.buffer && !step.state.shared)
+				__builtin_memcpy(fSetup,job.objects[0].storage,kReaderPrefix);
 			fHaveSetup=step.targetBo && job.bytes==kFullBytes;
 			if (fHaveSetup) {
 				const auto* batch=static_cast<const uint8_t*>(job.objects[0].storage);
@@ -364,6 +387,27 @@ private:
 	// complete result passes the ordinary cold parser before any LOAD.
 	static constexpr unsigned kSetupBytes=564,kLoadBytes=16,kCompactBytes=184;
 	static constexpr unsigned kFullBytes=kSetupBytes+kCompactBytes+kLoadBytes+4;
+	static constexpr unsigned kReaderPrefix=420;
+	bool expandReader() {
+		auto& job=fVm.fJob;
+		const auto& last=fRetired;
+		if (fHaveSetup || !last.cookie || job.previousCookie!=last.cookie
+			|| last.generation!=job.generation || last.reader!=job.context
+			|| last.context==job.context || !last.sharedScene || !last.sharedBo
+			|| last.vm!=job.vm || last.root!=fVm.root() || last.sequence!=4
+			|| job.count!=12 || job.bytes!=1288 || job.objects[0].bytes!=131072)
+			return false;
+		auto* batch=static_cast<uint8_t*>(const_cast<void*>(job.objects[0].storage));
+		// Remove only a zero alignment DWORD. Refuse nonzero slack
+		// before shifting any bytes of the read-only private copy.
+		constexpr unsigned used=1284;
+		for (unsigned i=used;i<job.objects[0].bytes;++i) if (batch[i]) return false;
+		for (unsigned i=used;i;--i) batch[i-1+kReaderPrefix]=batch[i-1];
+		__builtin_memcpy(batch,fSetup,kReaderPrefix);
+		job.bytes=used+kReaderPrefix;
+		fVm.fExpanded=true;
+		return true;
+	}
 	bool expandRepeat() {
 		auto& job=fVm.fJob;
 		const auto& last=fRetired;

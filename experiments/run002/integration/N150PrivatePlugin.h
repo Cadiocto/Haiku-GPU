@@ -5,6 +5,7 @@
 #ifndef N150_PRIVATE_PLUGIN_H
 #define N150_PRIVATE_PLUGIN_H
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,12 +24,21 @@ n150LoadRegisteredPlugin(const entry_ref& ref, const char* original, bool probe 
 		|| strcmp(mode, "renku-vp9-8-copy") == 0 || strcmp(mode, "renku-vp9-10-copy") == 0
 		|| strcmp(mode, "renku-ip-copy") == 0 || strcmp(mode, "renku-hcp-copy") == 0);
 	entry_ref ffmpeg;
-	if ((automatic || (mode != NULL && strcmp(mode, "direct") == 0))
+	if ((automatic || (mode != NULL && (strcmp(mode, "direct") == 0
+		|| strcmp(mode, "renku-ip-minute") == 0)))
 		&& get_ref_for_path("/boot/system/add-ons/media/plugins/ffmpeg",
 			&ffmpeg) == B_OK && ref == ffmpeg) {
 		image_id image = load_add_on(n150_direct_plugin_path_v1());
-		if (image >= B_OK || !automatic)
+		if (image >= B_OK || !automatic || probe)
 			return image;
+		// The requested image never loaded, so no codec has run yet.
+		// A user-selected external VA device remains a separate route.
+		image_id system = load_add_on(original);
+		const char* fallback = system < B_OK ? "failed"
+			: (getenv("RENKU_N150_VAAPI_DEVICE") ? "external" : "software");
+		fprintf(stderr, "N150Player private_ffmpeg=%ld fallback=%s system_image=%ld\n",
+			(long)image, fallback, (long)system);
+		return system;
 	}
 	return probe ? -1 : load_add_on(original);
 }

@@ -9,6 +9,7 @@
 #include "RcsTriangleData.h"
 #include "RcsBlendData.h"
 #include "RcsDepthData.h"
+#include "RcsSharedData.h"
 #endif
 namespace n150_copy {
 namespace {
@@ -377,7 +378,7 @@ struct ColdBatch {
 		// flushes a compute *initializer*, before a draw or any dispatch.
 		// Mesa iris_finish_batch emits ISP invalidate and CS stall here.
 		// Admit no walker, program, memory wait or indirect state in it.
-		if (left==12) return job.sequence==2 && job.count==4
+		if (left==12) return (job.sequence==2 || job.sequence==4) && job.count==4
 			&& pipe(0x100202) && pipe(0x100020);
 		return pipe(0x100000,0x200) && fixed(0x69041310) && pipe(0x100000) && binding()
 			&& pipe(0x100000,0x200) && fixed(0x69041312)
@@ -416,6 +417,127 @@ bool allZero(const void* ptr,unsigned bytes)
 	return true;
 }
 
+template<class Obj,class Row>
+bool exactInput(const rcs_file::Binding& b,const Obj& expected,const Row* lines,
+	bool isParam,unsigned other,uint32_t& value)
+{
+	const auto* ptr=static_cast<const uint8_t*>(b.storage);
+	unsigned cursor=0;
+	for (unsigned j=0;j<expected.count;++j) {
+		const auto& row=lines[expected.first+j];
+		if (!allZero(ptr+cursor,row.offset-cursor)) return false;
+		const bool uniform=isParam && row.offset==0;
+		if (uniform) {
+			value=ptr[0];
+			if (value!=1 && value!=other) return false;
+		}
+		const auto* bytes=reinterpret_cast<const uint8_t*>(row.words);
+		if (__builtin_memcmp(ptr+row.offset+uniform,bytes+uniform,64-uniform)) return false;
+		cursor=row.offset+64;
+	}
+	if (!allZero(ptr+cursor,b.bytes-cursor)) return false;
+	return true;
+}
+
+unsigned y0Index(unsigned width,unsigned x,unsigned y)
+{
+	return 1024*((y/32)*(width/32)+x/32)+128*((x%32)/4)+4*(y%32)+x%4;
+}
+
+uint32_t layerPixel(unsigned seed,unsigned layer,unsigned x,unsigned y)
+{
+	const uint32_t r=uint8_t(7*seed+3*x+layer*51),g=uint8_t(13*y+5*seed+layer*73);
+	const uint32_t b=uint8_t(11*x+17*y+19*seed+layer*97);
+	const uint32_t a=layer ? 85*((x+y+seed)%4):255;
+	return r|(g<<8)|(b<<16)|(a<<24);
+}
+
+bool sharedUpload(const rcs_file::Binding& b,unsigned seed,unsigned layer)
+{
+	const auto* pixels=static_cast<const uint32_t*>(b.storage);
+	const unsigned w=layer ? 32:64;
+	if (b.bytes<4*w*w || !allZero(pixels+w*w,b.bytes-4*w*w)) return false;
+	for (unsigned y=0;y<w;++y) for (unsigned x=0;x<w;++x)
+		if (pixels[y0Index(w,x,y)]!=layerPixel(seed,layer,x,y)) return false;
+	return true;
+}
+
+// The same BO changes from writable to read-only after the producer
+// has retired. Check every used pixel on both sides, plus all padding.
+bool sharedPixels(const rcs_file::Binding& b,unsigned seed,bool texture,bool linear)
+{
+	const unsigned width=texture ? 128:32;
+	const auto* pixels=static_cast<const volatile uint32_t*>(b.storage);
+	if (b.bytes<4*width*width || !allZero(static_cast<const uint32_t*>(b.storage)+width*width,
+		b.bytes-4*width*width)) return false;
+	for (unsigned y=0;y<width;++y) for (unsigned x=0;x<width;++x) {
+		uint32_t expected;
+		if (texture) {
+			const auto bg=layerPixel(seed,0,x/2,y/2);
+			const auto fg=layerPixel(seed,1,y/4,31-x/4);
+			const unsigned a=fg>>24;
+			expected=0xff000000u;
+			for (unsigned i=0;i<24;i+=8)
+				expected|=(((bg>>i&255)*(255-a)+(fg>>i&255)*a+127)/255)<<i;
+		} else {
+			const bool hit=4*x+2<113 && 4*y+2<112 && 4*x+4*y+4>129;
+			expected=hit ? (0xff0000ffu|(seed<<8)):0xffff0000u;
+		}
+		if (pixels[linear ? y*width+x:y0Index(width,x,y)]!=expected) return false;
+	}
+	return true;
+}
+
+// Only the first frame in each of two fresh opens. No acceptance on
+// length alone. Compare all private inputs and preserve the WA-only
+// exception. The reader already contains its own retired cold prefix.
+bool sharedDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint64_t& scratch)
+{
+	using namespace shared_ref;
+	const bool reader=job.sequence==5;
+	if ((!reader && job.sequence!=3) || job.slot || bool(job.previousCookie)!=reader
+		|| job.count!=12 || scratchOffset(job.objects[1])!=128) return false;
+	const bool texture=reader ? job.objects[5].bytes==262144:job.bytes==1624;
+	const auto* table=reader ? (texture ? textureReader:drawReader)
+		:(texture ? textureWriter:drawWriter);
+	if (fine!=table[11].va || job.bytes!=(reader ? 1704u:texture ? 1624u:2464u)) return false;
+	uint32_t seed=0;
+	for (unsigned i=0;i<12;++i) {
+		const auto& b=job.objects[i];
+		const auto& target=table[i];
+		if (!b.storage || b.gpuVa!=target.va || b.bytes!=target.size
+			|| b.writable!=target.write) return false;
+		if (b.writable) continue;
+		if (reader && i==5) {
+			if (sharedPixels(b,1,texture,false)) seed=1;
+			else if (sharedPixels(b,17,texture,false)) seed=17;
+			else return false;
+		} else if (!reader && texture && (i==7 || i==8)) {
+			if (i==7) seed=sharedUpload(b,1,0) ? 1:17;
+			if (!sharedUpload(b,seed,i-7)) return false;
+		} else if (!exactInput(b,target,lines,!reader && !texture && i==3,17,seed))
+			return false;
+	}
+	if (!seed) return false;
+	refs.aux=job.objects[10].gpuVa;
+	refs.shared=seed|(texture ? 0x100u:0u);
+	scratch=job.objects[1].gpuVa+128;
+	return true;
+}
+
+bool sharedResult(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done)
+{
+	if (job.count!=12 || (job.sequence!=3 && job.sequence!=5)) return false;
+	if (!done) seed=refs.shared&255;
+	const bool texture=(refs.shared&0x100)!=0,reader=job.sequence==5;
+	const auto& output=job.objects[reader || !texture ? 7:5];
+	const auto& fence=job.objects[11];
+	const auto* signal=static_cast<const uint64_t*>(fence.storage);
+	if (seed!=(refs.shared&255) || fence.bytes!=4096 || signal[0]!=unsigned(reader)+unsigned(done)
+		|| !allZero(signal+1,4096-8)) return false;
+	return done ? sharedPixels(output,seed,texture,reader):allZero(output.storage,output.bytes);
+}
+
 template<class Obj,class Row,size_t N>
 bool coldDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint64_t& scratch,
 	const Obj (&objects)[N],const Row* lines,unsigned param,unsigned other,uint32_t& value)
@@ -429,21 +551,7 @@ bool coldDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint
 		if (!b.storage || b.gpuVa!=expected.va || b.bytes!=expected.size
 			|| b.writable!=expected.write) return false;
 		if (b.writable) continue;
-		const auto* ptr=static_cast<const uint8_t*>(b.storage);
-		unsigned cursor=0;
-		for (unsigned j=0;j<expected.count;++j) {
-			const auto& row=lines[expected.first+j];
-			if (!allZero(ptr+cursor,row.offset-cursor)) return false;
-			const bool uniform=i==param && row.offset==0;
-			if (uniform) {
-				value=ptr[0];
-				if (value!=1 && value!=other) return false;
-			}
-			const auto* bytes=reinterpret_cast<const uint8_t*>(row.words);
-			if (__builtin_memcmp(ptr+row.offset+uniform,bytes+uniform,64-uniform)) return false;
-			cursor=row.offset+64;
-		}
-		if (!allZero(ptr+cursor,b.bytes-cursor)) return false;
+		if (!exactInput(b,expected,lines,i==param,other,value)) return false;
 	}
 	// Only validated post-sync writes to the workaround BO, then one fine signal.
 	if (!value || scratchOffset(job.objects[1])!=128) return false;
@@ -529,6 +637,7 @@ bool depthPixels(const rcs_file::Job& job,unsigned first,bool done)
 // Keep it local to this one SSBO profile, including both guard pages.
 bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done,bool chainedXor)
 {
+	if (refs.shared) return !chainedXor && sharedResult(job,refs,seed,done);
 	if (refs.depth) {
 		if (chainedXor || refs.triangle || refs.blend || refs.buffer
 			|| !depthPixels(job,refs.depth,done)) return false;
@@ -570,6 +679,12 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 {
 	if (!terminalFine(job,ps.fine,ps.sequence) || job.bytes>16384) return false;
 	const auto* words=static_cast<const uint32_t*>(job.objects[0].storage);
+	if (!job.slot && (job.sequence==3 || job.sequence==5)) {
+		if (ps.sequence!=(job.sequence==5 ? 2u:1u)
+			|| !sharedDraw(job,ps.refs,ps.fine,ps.scratch)) return false;
+		ps.writes=job.sequence==5 ? 6:job.bytes==1624 ? 5:6;
+		return true;
+	}
 	if (job.sequence==1 && !job.slot && job.bytes==triangle_ref::bytes) {
 		namespace tr=triangle_ref;
 		static_assert(tr::bytes==3032 && tr::uniformBo==3 && !tr::uniformAt);
@@ -731,9 +846,10 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 {
 	if (&last==&next) return false;
 	next={};
-	if (!fResources.aux || !matches(vm,t) || !irisColdControlSlot(fSlot,fSequence)
+	if (!fResources.aux || !matches(vm,t) || !validatedRoute()
 		|| (!fSlot && fResources.buffer)) return false;
-	const uint64_t expected=fSlot ? fSequence-1:1;
+	const uint64_t expected=fResources.shared ? (fSequence==5 ? 2:1)
+		:computeSetupOnly() ? 1:fSlot ? fSequence-1:1;
 	if (fFineSequence!=expected || fBefore!=expected-1) return false;
 	const auto& job=*vm.image();
 	const auto object=[&](uint64_t va)->const rcs_file::Binding* {
@@ -750,6 +866,53 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		|| aux->writable || !scratch->writable || !fine->writable || fine==scratch
 		|| fine->gpuVa!=fFineAddress || fine->bytes!=kGpuPage || scratch->bytes!=kGpuPage)
 		return false;
+	// An evicted shared scene alternates reader, writer and reader.
+	// Retain the identity of the reader's own render fence across the
+	// intervening compute setup and both writer submissions.
+	if (fResources.shared || last.sharedScene) {
+		const bool writer=fSequence==3,setup=fSequence==4,reader=fSequence==5;
+		if ((!writer && !setup && !reader) || fSlot!=unsigned(setup)
+			|| program.bytes || program.size || last.sequence+1!=fSequence
+			|| last.generation!=fGeneration || !last.cookie || last.cookie>=fCookie
+			|| last.vm!=fVmId || last.root!=fRoot || last.aux!=fResources.aux
+			|| last.auxBo!=aux->handle || last.scratch!=fScratch || last.scratchBo!=scratch->handle
+			|| last.fineSequence!=1 || last.fine==fFineAddress || last.fineBo==fine->handle
+			|| !last.reader || !last.readerFence || !last.readerBo
+			|| (reader ? job.previousCookie!=last.cookie:bool(job.previousCookie))
+			|| last.programBo || last.targetBo || last.state.buffer || fResources.buffer
+			|| last.state.triangle || last.state.blend || last.state.depth) return false;
+		if (setup) {
+			if (!last.sharedScene || !last.sharedBo || last.state.shared!=last.sharedScene
+				|| last.context!=fContextId || !computeSetupOnly() || fBytes!=360
+				|| vm.expanded() || fResources.shared) return false;
+		} else {
+			if (!fResources.shared || !vm.independent(shared_ref::lines,sizeof(shared_ref::lines))
+				|| !vm.independent(shared_ref::drawWriter,sizeof(shared_ref::drawWriter))
+				|| !vm.independent(shared_ref::textureWriter,sizeof(shared_ref::textureWriter))
+				|| !vm.independent(shared_ref::drawReader,sizeof(shared_ref::drawReader))
+				|| !vm.independent(shared_ref::textureReader,sizeof(shared_ref::textureReader))) return false;
+			if (writer && (last.sharedScene || last.sharedBo || last.context!=last.reader
+				|| last.context==fContextId || vm.expanded() || last.state.shared)) return false;
+			if (reader && (!vm.expanded() || last.reader!=fContextId || last.context==fContextId
+				|| last.readerFence!=fFineAddress || last.readerBo!=fine->handle
+				|| last.sharedScene!=fResources.shared || last.sharedBo!=job.objects[5].handle))
+				return false;
+		}
+		if (!reader && (last.readerFence==fFineAddress || last.readerBo==fine->handle))
+			return false;
+		const auto* entries=static_cast<const uint64_t*>(aux->storage);
+		for (unsigned i=0;i<aux->bytes/8;++i) if (entries[i]) return false;
+		next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
+			fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
+			fFineSequence,0,0,fResources};
+		next.reader=last.reader;
+		next.readerFence=last.readerFence;
+		next.readerBo=last.readerBo;
+		next.sharedScene=writer ? fResources.shared:last.sharedScene;
+		next.sharedBo=writer ? job.objects[(fResources.shared&0x100) ? 5:7].handle:last.sharedBo;
+		next.seed=next.sharedScene&255;
+		return true;
+	}
 	if (fResources.triangle && (fSlot || fSequence!=1 || fSeed!=fResources.triangle
 		|| !vm.independent(triangle_ref::lines,sizeof(triangle_ref::lines))
 		|| !vm.independent(triangle_ref::objects,sizeof(triangle_ref::objects)))) return false;
@@ -816,6 +979,11 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
+	if (computeSetupOnly() && !last.state.triangle && !last.state.blend && !last.state.depth) {
+		next.reader=last.context;
+		next.readerBo=last.fineBo;
+		next.readerFence=last.fine;
+	}
 	if (fResources.triangle || fResources.blend || fResources.depth) next.seed=fSeed;
 	if (fResources.buffer) {
 		const auto* pool=object(fResources.pool);

@@ -141,6 +141,9 @@ PY
 flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2
     -I. -I"$tests/.."
     -isystem "$sdk" -isystem "$va" -isystem "$host/khronos")
+if [[ ${N150_TEST_VLD_MINUTE:-0} == only ]]; then
+    flags+=(-DN150_TEST_VLD_MINUTE=1 -I"$here/..")
+fi
 if [[ ${N150_TIMELINE_O2:-0} == 1 ]]; then
     [[ ${N150_TEST_TIMELINE:-0} == only && ${N150_GL_ASAN:-0} == 0 ]] || {
         echo "Timing without sanitizer instrumentation requires the isolated timeline test" >&2
@@ -166,6 +169,10 @@ flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../r
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create,--wrap=nanosleep \
     -Wl,--wrap=avcodec_get_hw_frames_parameters ./renku_iHD_drv_video.so \
     "${libs[@]}" "${va_lib[@]}" -o worker
+if [[ ${N150_TEST_VLD_MINUTE:-0} == only ]]; then
+    source "$tests/check-vld-minute.inc"
+    exit 0
+fi
 if [[ ${N150_TEST_VA_TRANSFER:-0} == 1 ]]; then ./worker --transfer-faults; fi
 # Known unsupported High 10 must select software before launching VA.
 # Run with no player export and no worker settings. Compare all planes.

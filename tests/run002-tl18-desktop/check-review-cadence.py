@@ -64,6 +64,27 @@ assert result['status'] == 'RECORDED' and result['hardware_verdict'] is None
 assert result['sync']['status'] == 'SYNC_RETURNS' and result['mode']['nominal_mHz'] == 60000
 assert result['delivery']['status'] == 'CPU_ROTATED_STORES' and result['delivery']['late_gaps'] == 4
 assert result['scanout'] == result['refresh'] == 'UNMEASURED'
+assert result['screen']['scope'] == 'BSCREEN_LOGICAL'
+for route in ('cpu_bitmap', 'view'):
+    run = result['sync'][route]
+    assert (run['gaps'], run['late_gaps'], run['longest_late_gap_run']) == (479, 4, 4)
+    assert (run['app_cpu_us'], run['server_cpu_us']) == (123456, 245678)
+assert result['delivery']['gaps'] == 119
+if 'staged' not in sample:
+    counters = result['delivery']['app_server']
+    assert counters['completed'] == counters['requests'] == counters['accepted'] == 360
+    assert counters['completed_fraction'] == 1 and counters['span_us'] == 6000000
+    assert counters['read_B'] == counters['commit_B'] == 5760000
+    assert counters['upload_B'] == counters['layer_gather_B'] == 2880000
+    assert counters['front_store_B'] == 4320000
+    # Three additional declines change request coverage, not store cadence.
+    last = sample['last']
+    changed = last.replace('requests=602', 'requests=605').replace('declined=2', 'declined=5')
+    alt = {k:v.replace(last.encode(), changed.encode()) for k,v in files.items()}
+    alt['metrics.txt'] = alt['metrics.txt'].replace(b'declined=0', b'declined=3')
+    other = evaluate(alt)['delivery']
+    assert other['app_server']['completed_fraction'] == 360/363
+    assert other['app_server']['declined'] == 3 and other['late_gaps'] == 4
 metrics = files['metrics.txt']
 desktop = files['desktop.log']
 for old in ({}, {'metrics.txt':b'HOST_FIXTURE\n'}, {'metrics.txt':b'N150_PACING status=BLOCKED\n'},

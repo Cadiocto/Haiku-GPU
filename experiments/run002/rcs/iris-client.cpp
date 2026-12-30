@@ -891,9 +891,10 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 		}
 		stats.record(start,cpuStart);
 		if (!software)
-			std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=16384 new_requests=%llu\n",
+			check(std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=16384 new_requests=%llu\n",
 				seq+(first==1?0:2),(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,
-				(unsigned long long)(receipt.submitted-before.submitted));
+				(unsigned long long)(receipt.submitted-before.submitted))>0
+				&& std::fflush(stdout)==0,"Iris frame receipt");
 	}
 
 	check(adapter(software),"lost texture writer");
@@ -1131,10 +1132,11 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
 				&& receipt.submitted==receipt.completed && hardware.accept(receipt)
 				&& hardware.end(),"triangle RCS retirement");
-			std::printf(depth?"IRIS_RCS_DEPTH=%u completed=%llu submitted=%llu pixels=16384\n"
+			check(std::printf(depth?"IRIS_RCS_DEPTH=%u completed=%llu submitted=%llu pixels=16384\n"
 				:layers?"IRIS_RCS_BLEND=%u completed=%llu submitted=%llu pixels=16384\n"
 				:"IRIS_RCS_TRIANGLE=%u completed=%llu submitted=%llu pixels=1024\n",
-				first,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
+				first,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted)>0
+				&& std::fflush(stdout)==0,"Iris frame receipt");
 		}
 		close();
 		return true;
@@ -1217,8 +1219,9 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
 				&& receipt.submitted==receipt.completed && hardware.accept(receipt),
 				"no fresh completion for frame");
-			std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=%d\n",
-				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,width*height);
+			check(std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=%d\n",
+				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,width*height)>0
+				&& std::fflush(stdout)==0,"Iris frame receipt");
 		}
 	}
 	if (!software) check(hardware.end(),"RCS completion accounting");
@@ -1261,9 +1264,9 @@ int main(int argc,char** argv)
 	// Opt in only in this isolated test process, before any GL workers.
 	if (!sw && setenv("N150_IRIS_STOP_ON_ERROR","1",1)) return 2;
 #endif
-	// The cold single-context test has no pre-existing compressed
-	// surfaces. Do not request a CCS allocation or implicit fast clear.
-	if (single && !sw && (setenv("INTEL_DEBUG",depth?"noccs,nofc,nohiz":"noccs,nofc",1)
+	// Shared first-frame surfaces also cross a private PPGTT
+	// boundary. Both contexts must use the same uncompressed layout.
+	if (!dispatch && !sw && (setenv("INTEL_DEBUG",depth?"noccs,nofc,nohiz":"noccs,nofc",1)
 		|| setenv("mesa_glthread","false",1) || setenv("MESA_SHADER_CACHE_DISABLE","true",1))) return 2;
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;

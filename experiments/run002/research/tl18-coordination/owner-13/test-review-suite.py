@@ -131,6 +131,13 @@ def main(work):
     assert failed['status'] == 'INCOMPLETE' and failed['release']['restored']
     assert {'h264-ip', 'GL blend'} <= failed['evidence'].keys()
     assert not {'GL depth', 'GL window'} & failed['evidence'].keys()
+    for jobs in (3,4,5):
+        partial = cli(produce(work, f'reject_shared{jobs}'), 0)
+        assert partial['release']['restored'] and 'h264-ip' in partial['evidence']
+        for name in ('draw','texture'):
+            record = partial['iris_refused'][name]
+            assert record['completed'] == jobs and record['client_receipts'] == int(jobs==5)
+            assert 'GL '+name not in partial['evidence']
     for refused, key in (('pbo_refused', 'depth'), ('pbo_noblend', 'blend')):
         rejected_pair = cli(produce(work, refused), 0)
         assert rejected_pair['iris_refused'][key]['stage'] == 'command'

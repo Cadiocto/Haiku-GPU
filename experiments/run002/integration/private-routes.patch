@@ -1,0 +1,190 @@
+diff --git a/src/apps/mediaplayer/Controller.cpp b/src/apps/mediaplayer/Controller.cpp
+--- a/src/apps/mediaplayer/Controller.cpp
++++ b/src/apps/mediaplayer/Controller.cpp
+@@ -296,0 +297,2 @@
++	fprintf(stderr, "N150Player open_item=%llu\n",
++		(unsigned long long)fItem->PlaybackItemID());
+@@ -318,0 +321,6 @@
++	fprintf(stderr, "N150Player selected_item=%llu audio=%s video=%s\n",
++		(unsigned long long)fItem->PlaybackItemID(),
++		fAudioTrackSupplier ? "selected" : (trackSupplier->CountAudioTracks()
++			? "unavailable" : "absent"),
++		fVideoTrackSupplier ? "selected" : (trackSupplier->CountVideoTracks()
++			? "unavailable" : "absent"));
+diff --git a/src/apps/mediaplayer/supplier/MediaFileTrackSupplier.cpp b/src/apps/mediaplayer/supplier/MediaFileTrackSupplier.cpp
+--- a/src/apps/mediaplayer/supplier/MediaFileTrackSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/MediaFileTrackSupplier.cpp
+@@ -141 +141,12 @@
+-	return new(std::nothrow) MediaTrackAudioSupplier(track, index);
++	MediaTrackAudioSupplier* supplier
++		= new(std::nothrow) MediaTrackAudioSupplier(track, index);
++	const status_t status = supplier ? supplier->InitCheck() : B_NO_MEMORY;
++	if (status != B_OK) {
++		// TrackAt can succeed even without an installed PCM decoder.
++		// Never connect an uninitialized supplier to the mixer.
++		fprintf(stderr, "N150Player audio_track=%ld unavailable=%ld\n",
++			(long)index, (long)status);
++		delete supplier;
++		return NULL;
++	}
++	return supplier;
+@@ -149 +160 @@
+-	status_t initStatus;
++	status_t initStatus = B_NO_MEMORY;
+@@ -164,0 +176,2 @@
++		fprintf(stderr, "N150Player video_track=%ld unavailable=%ld\n",
++			(long)index, (long)initStatus);
+@@ -197,0 +211,2 @@
++		if (track == NULL)
++			continue;
+diff --git a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
+--- a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
+@@ -327 +327 @@
+-	if (error == B_OK && (!fMediaTrack || !fBuffer))
++	if (error == B_OK && (!fMediaTrack || !fBuffer || fBuffers.CountItems() == 0))
+@@ -341,2 +341,18 @@
+-	if (fMediaTrack == NULL || fMediaTrack->DecodedFormat(&fFormat) != B_OK
+-		|| fFormat.type != B_MEDIA_RAW_AUDIO) {
++	const status_t result = fMediaTrack
++		? fMediaTrack->DecodedFormat(&fFormat) : B_NO_INIT;
++	if (result != B_OK || fFormat.type != B_MEDIA_RAW_AUDIO) {
++		fprintf(stderr, "N150Player audio_format=failed status=%ld\n",
++			(long)(result != B_OK ? result : B_MEDIA_BAD_FORMAT));
++		fMediaTrack = NULL;
++		return;
++	}
++	// The cache uses complete frames, and stores its allocation size in
++	// int32. Refuse a wildcard reply before the first _FramesPerBuffer().
++	const media_raw_audio_format& raw = fFormat.u.raw_audio;
++	const uint64 frameBytes = uint64(raw.channel_count)
++		* (raw.format & media_raw_audio_format::B_AUDIO_SIZE_MASK);
++	if (!(raw.frame_rate >= 1 && raw.frame_rate <= 1000000)
++		|| frameBytes == 0 || raw.buffer_size < frameBytes
++		|| raw.buffer_size > INT32_MAX / kBehindBufferCount) {
++		fprintf(stderr, "N150Player audio_format=invalid status=%ld\n",
++			(long)B_MEDIA_BAD_FORMAT);
+@@ -437,0 +454,2 @@
++	if (data == NULL)
++		return;
+diff --git a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
+--- a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
+@@ -147,6 +147,6 @@
+-	// Rows may stay wider than requested, when the track is wider than the
+-	// format the nodes were connected with: switching would not change that.
+-	if (format.display.format
+-			!= fFormat.u.raw_video.display.format
+-		|| fFormat.u.raw_video.display.bytes_per_row
+-			< format.display.bytes_per_row) {
++	// A different stride alone needs the fit buffer below, in either
++	// direction. Reopening FFmpeg would consume the next input packet
++	// and discard the picture primed by DecodedFormat().
++	if (format.display.format != fFormat.u.raw_video.display.format
++		|| (singleFrame && fFormat.u.raw_video.display.bytes_per_row
++			< format.display.bytes_per_row)) {
+@@ -166,0 +167,3 @@
++		if (fCachedFrameSize != size_t(format.display.bytes_per_row)
++				* format.display.line_count)
++			return B_BAD_VALUE;
+@@ -445,0 +449,7 @@
++		// A decode error can occur after submission while priming frame 0.
++		// Only an explicit format refusal permits another negotiation.
++		if (ret != B_MEDIA_BAD_FORMAT || format == B_RGB32) {
++			fprintf(stderr, "N150Player video_negotiation=failed status=%ld retry=0\n",
++				(long)ret);
++			return ret;
++		}
+@@ -473,3 +483,2 @@
+-			printf("  -> stupid codec forgot to adjust bytes_per_row!\n");
+-
+-			ret = _SetDecodedFormat(width, height, format, minBytesPerRow);
++			// A successful negotiation has already primed the decoder.
++			return B_MEDIA_BAD_FORMAT;
+diff --git a/src/kits/media/MediaRoster.cpp b/src/kits/media/MediaRoster.cpp
+--- a/src/kits/media/MediaRoster.cpp
++++ b/src/kits/media/MediaRoster.cpp
+@@ -52,0 +53 @@
++#include <Path.h>
+@@ -783,0 +785,21 @@
++
++	// Only query the live clock while its roster reference is held.
++	// Keep playback available when the registrar cannot resolve the node.
++	const uint64 physical = B_PHYSICAL_OUTPUT | B_BUFFER_CONSUMER | B_TIME_SOURCE;
++	if ((_node->kind & physical) == physical) {
++		dormant_node_info dormant;
++		BPath path;
++		status_t identity = GetDormantNodeFor(*_node, &dormant);
++		if (identity == B_OK)
++			identity = gDormantNodeManager != NULL
++				? gDormantNodeManager->FindAddOnPath(&path, dormant.addon)
++				: B_NO_INIT;
++		const char* addon = "unknown";
++		if (identity == B_OK && path.Path() != NULL) {
++			addon = strcmp(path.Path(),
++				"/boot/system/add-ons/media/hmulti_audio.media_addon") == 0
++				? "hmulti_audio" : "other";
++		}
++		fprintf(stderr, "N150Player clock=%ld addon=%s status=%ld speaker=UNMEASURED\n",
++			(long)_node->node, addon, (long)identity);
++	}
+diff --git a/src/kits/media/PluginManager.cpp b/src/kits/media/PluginManager.cpp
+--- a/src/kits/media/PluginManager.cpp
++++ b/src/kits/media/PluginManager.cpp
+@@ -27,0 +28,35 @@
++
++// A user plugin and a system plugin can have the same leaf name. The
++// private FFmpeg image is the only permitted alias for a registered ref.
++static bool
++n150MatchesPlugin(const entry_ref& requested, image_id image)
++{
++	image_info info;
++	entry_ref loaded;
++	if (get_image_info(image, &info) != B_OK
++		|| get_ref_for_path(info.name, &loaded) != B_OK)
++		return false;
++	if (requested == loaded)
++		return true;
++	entry_ref registered;
++	return strcmp(info.name, n150_direct_plugin_path_v1()) == 0
++		&& get_ref_for_path("/boot/system/add-ons/media/plugins/ffmpeg",
++			&registered) == B_OK && requested == registered;
++}
++
++
++static const char*
++n150DecoderImage(image_id image)
++{
++	image_info info;
++	if (get_image_info(image, &info) != B_OK)
++		return "unknown";
++	if (strcmp(info.name, n150_direct_plugin_path_v1()) == 0)
++		return "private_ffmpeg";
++	if (strcmp(info.name, "/boot/system/add-ons/media/plugins/ffmpeg") == 0)
++		return "system_ffmpeg";
++	if (strcmp(info.name, "/boot/system/add-ons/media/plugins/raw_decoder") == 0)
++		return "raw_decoder";
++	return "other";
++}
++
+@@ -335,0 +371,16 @@
++	// Identify the loaded decoder, including when a reader has already
++	// loaded the image. Construction alone says nothing about VD0.
++	image_id selected = -1;
++	fLocker.Lock();
++	plugin_info* item;
++	for (fPluginList.Rewind(); fPluginList.GetNext(&item); ) {
++		if (item->plugin == plugin) {
++			selected = item->image;
++			break;
++		}
++	}
++	fLocker.Unlock();
++	fprintf(stderr, "N150Player decoder=%s input=%s image=%ld\n",
++		n150DecoderImage(selected), format.type == B_MEDIA_RAW_AUDIO
++			? "pcm" : (format.IsAudio() ? "audio" : "video"), (long)selected);
++
+@@ -702 +753,2 @@
+-		if (0 == strcmp(ref.name, pinfo->name)) {
++		if (0 == strcmp(ref.name, pinfo->name)
++			&& n150MatchesPlugin(ref, pinfo->image)) {

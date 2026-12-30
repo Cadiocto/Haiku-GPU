@@ -5,7 +5,7 @@
 // using the common cold setup and ISP/fine tail in cold-layout.txt.
 // No draw commands, shader or indirect state are substituted here.
 namespace {
-static void drawSetupPair()
+static void drawSetupPair(unsigned seed=0,bool texture=false)
 {
 	win::use=true;
 	old.count=1;
@@ -76,6 +76,13 @@ static void drawSetupPair()
 	static uint8_t program[65536]{1};
 	win::frame(setup,second,{program,sizeof(program)},2,true);
 	assert(file[545][0]==1 && !result[5][0]);
+	if (seed) {
+		shared_test::scene(texture,seed,objs);
+		assert(owner.releaseGeneration(epoch,{9,5,75}) && owner.cleanForOpen(&old,epoch,plan));
+		attached=false;
+		assert(win::globals.discard()==B_OK && owner.discard()==B_OK);
+		return;
+	}
 	// Distinguish an invalid slot from an unsupported render. A stale
 	// initializer, an alternate object count or a different command
 	// length cannot turn an ordinary slot 0 draw into a control dispatch.

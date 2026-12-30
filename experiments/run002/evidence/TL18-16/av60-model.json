@@ -1,0 +1,144 @@
+{
+  "analysis": {
+    "av": {
+      "abs_max_us": 0,
+      "abs_p95_us": 0,
+      "drift_us": 0,
+      "first_second_p50_us": 0,
+      "last_second_p50_us": 0,
+      "output_clock_minus_real_us": 0,
+      "output_clock_real_span_us": 59950000,
+      "pairs": 3600,
+      "scope": "VIDEO_LABEL_MINUS_PCM_AT_PTS",
+      "signed_max_us": 0,
+      "signed_min_us": 0
+    },
+    "av_at_sync": {
+      "abs_max_us": 0,
+      "abs_p95_us": 0,
+      "drift_us": 0,
+      "first_second_p50_us": 0,
+      "last_second_p50_us": 0,
+      "pairs": 3600,
+      "scope": "VIDEO_LABEL_MINUS_PCM_AT_SYNC",
+      "signed_max_us": 0,
+      "signed_min_us": 0
+    },
+    "frames": {
+      "distinct_ids": 3600,
+      "expected": 3600,
+      "first_id": 150,
+      "last_id": 3749,
+      "longest_missing_run": 0,
+      "missing_fraction": 0.0,
+      "missing_ids": 0,
+      "missing_pts": 0,
+      "outside_window": 0,
+      "repeated_pts": 0,
+      "scope": "VIEW_SYNC",
+      "status": "COUNTED",
+      "unique_pts": 3600
+    },
+    "max_sync_late_us": 0,
+    "scanout": "UNMEASURED",
+    "speaker": "UNMEASURED",
+    "sync_duration_us": {
+      "max": 0,
+      "min": 0,
+      "n": 3600,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0
+    }
+  },
+  "controller": 1,
+  "decode": "PRIVATE_VLD",
+  "delivery": {
+    "app_server_logical": [
+      {
+        "id": 107,
+        "pts_us": 2783333,
+        "read_us": 0
+      },
+      {
+        "id": 3764,
+        "pts_us": 63733333,
+        "read_us": 0
+      }
+    ],
+    "mixer_input": {
+      "buffer_bytes": 4096,
+      "channels": 2,
+      "format": 36,
+      "node": 3,
+      "rate_millihz": 48000000
+    },
+    "physical_output": {
+      "buffer_bytes": 4096,
+      "channels": 2,
+      "format": 2,
+      "node": 2,
+      "rate_millihz": 44100000
+    },
+    "route_checks": 6
+  },
+  "fps": 60,
+  "hardware_verdict": "NONE",
+  "metrics": {
+    "abs_av_p95_us": 0,
+    "abs_av_p99_us": 0,
+    "audio_covered_us": 60000000,
+    "audio_max_gap_us": 0,
+    "audio_misses": 0,
+    "bad_ids": 0,
+    "bitmap_copy_bytes": 14929920000,
+    "bitmap_stages": 3600,
+    "cadence_max_us": 16667,
+    "cadence_p50_us": 16667,
+    "cadence_p95_us": 16667,
+    "cadence_p99_us": 16667,
+    "clock": 2,
+    "cpus": 4,
+    "expected": 3600,
+    "fps": 60,
+    "late_syncs": 0,
+    "long_intervals": 0,
+    "longest_late_sync_run": 0,
+    "longest_run": 0,
+    "max_clock_gap_us": 50000,
+    "media_us": 60000000,
+    "pair_span_us": 59983333,
+    "paired": 3600,
+    "player_cpu_us": 75000000,
+    "player_milli_cores": 1250,
+    "publications": 1200,
+    "real_us": 60000000,
+    "repeated_ids": 0,
+    "samples": 3600,
+    "shared_stages": 1800,
+    "skipped_ids": 0,
+    "startup_us": 0,
+    "sync_late_p95_us": 0,
+    "sync_late_p99_us": 0,
+    "system_busy_permille": 500,
+    "system_busy_us": 120000000,
+    "video_events_lost": 0,
+    "view_span_us": 59983333,
+    "views": 3600,
+    "warmup_us": 2500000,
+    "window_us": 60000000
+  },
+  "phase": "complete",
+  "pid": 202,
+  "scanout": "UNMEASURED",
+  "speaker": "UNMEASURED",
+  "state": "RECORDED",
+  "worker": {
+    "codec": "AVC_IP",
+    "engine_verdict": "NONE",
+    "frames": 3780,
+    "model": true,
+    "pid": 203,
+    "ram_bytes": 11757312000
+  }
+}

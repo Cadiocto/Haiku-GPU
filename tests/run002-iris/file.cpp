@@ -29,7 +29,12 @@ RcsIrisPool snapshots{{pageTables,{0x100000,sizeof(pageTables)}},
 	{privateInput,{0x200000,sizeof(privateInput)}},
 	{privateOutput,{0x300000,sizeof(privateOutput)}},&denied,1,3};
 NativeRcsIrisVm renderSpace;
+int readerCase=-1;
 Event submit(void*,const Job& job,Ticket& out) {
+	if (readerCase>=0 && job.sequence==5) {
+		assert(job.previousCookie==uint64_t(readerCase==0 ? 4:0));
+		return Event::Refused;
+	}
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
 	// Prefix from both desktop reference runs. Later requests exercise
 	// the legacy alias and the explicit map independently.
@@ -298,6 +303,41 @@ int main() {
 	waitObject.flags=0;
 	assert(run(GemWait,waitObject)==B_OK);
 	assert(run(GemBusy,readBusy)==B_OK && !readBusy.flags);
+	// Reproduce signals for two render/compute pairs. A shared reader
+	// can use the fourth cookie only with all three retired dependencies.
+	for (int scenario=0;scenario<8;++scenario) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			readerCase=scenario;
+			Pair ids[6]{};
+			for (auto& f:ids) assert(run(SyncCreate,f)==B_OK);
+			const unsigned order[]={3,4,0,1};
+			for (unsigned j=0;j<4;++j) {
+				signal={ids[order[j]].id,2};
+				exec.flags=0xc1800u+(j&1);
+				assert(run(Exec,exec)==B_OK);
+				complete=true;
+				assert(run(Query,receipt)==B_OK && receipt.completed==j+1);
+			}
+			Pair waits[]={{ids[5].id,2},{ids[0].id,1},{ids[1].id,1},{ids[3].id,1}};
+			exec.flags=0xc1800u;
+			exec.fencePtr=uintptr_t(waits);
+			exec.fences=4;
+			if (scenario>=1 && scenario<=3) {
+				SyncArray one{uintptr_t(&waits[scenario].id),1,0};
+				assert(run(Reset,one)==B_OK && run(Signal,one)==B_OK);
+			} else if (scenario==4) waits[3].id=ids[4].id;
+			else if (scenario==5) { waits[2].id=ids[0].id; waits[1].id=ids[1].id; }
+			else if (scenario==6) exec.fences=3;
+			else if (scenario==7) waits[0].id=ids[2].id, waits[3].id=ids[4].id;
+			assert(run(Exec,exec)==B_NOT_SUPPORTED && submitted==4);
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+	}
+	puts("PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN");
 	n150_gl::RcsFrames frames;
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {

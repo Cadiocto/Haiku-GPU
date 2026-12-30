@@ -71,15 +71,18 @@ def command_run(log, route):
         last = end
         work.append(end-start)
     require(first < last, 'empty run')
-    read(f'TL18_DONE app_cpu_us={N} server_cpu_us={N} bad_rgb=0 moves=480 scanout=UNMEASURED', log[-1], 'end')
+    app_cpu, server_cpu = read(f'TL18_DONE app_cpu_us={N} server_cpu_us={N} bad_rgb=0 moves=480 scanout=UNMEASURED', log[-1], 'end')
     early, rest = ranks(work[:32], True), ranks(work[32:], True)
+    late, longest = late_gaps(gaps, period)
     sync = (f'N150_SYNC route={route} max_us={max(work)} max_gap_us={max(gaps)} first_n=32 '
             f'first_us={joined(early)} steady_n=448 steady_us={joined(rest)} ranks=50/95/99/max scanout=UNMEASURED')
-    pacing = (f'N150_PACING route={route} count=480 period_us={period} longest_late_gap_run={late_gaps(gaps, period)[1]}'
+    pacing = (f'N150_PACING route={route} count=480 period_us={period} longest_late_gap_run={longest}'
               f' sync_us={joined(ranks(work))} gap_us={joined(ranks(gaps))} copy_us={joined(ranks(work[::2]))}'
               f' fill_us={joined(ranks(work[1::4]))} batch_us={joined(ranks(work[3::4]))} ranks=50/95/99 scanout=UNMEASURED')
-    return (first, last, period), [pacing, sync], dict(first_32_us=early, steady_448_us=rest,
-                                                       max_us=max(work), max_gap_us=max(gaps))
+    return (first, last, period), [pacing, sync], dict(
+        first_32_us=early, steady_448_us=rest, max_us=max(work), max_gap_us=max(gaps),
+        gap_us=ranks(gaps, True), gaps=len(gaps), late_gaps=late, longest_late_gap_run=longest,
+        span_us=last-first, app_cpu_us=app_cpu, server_cpu_us=server_cpu)
 
 
 def screen_metrics(log):
@@ -218,10 +221,19 @@ def stores(log, bounds=None):
         f'totals={h}x{v} kHz={khz} nominal_mHz={millihz} period_us={period} refresh=UNMEASURED scanout=UNMEASURED',
         f'N150_DELIVERY scope=CPU_ROTATED_STORES recent_n=120 first_us={first} last_us={last} '
         f'max_gap_us={max(gaps)} late_gaps={late} longest_late_gap_run={longest} scanout=UNMEASURED']
+    # Counter deltas cover all app_server clients of this desktop owner
+    # during the sampled interval. The 120 recent stores are a separate set.
+    transfers = dict(span_us=diff['at'], requests=diff['requests'], completed=diff['complete'],
+                     completed_fraction=diff['complete']/diff['requests'], declined=diff['declined'],
+                     invalid=diff['invalid'], offline=diff['offline'], upload_B=diff['upload_B'],
+                     read_B=diff['read_B'], commit_B=diff['commit_B'], layer_gather_B=diff['gather'],
+                     front_store_B=4*diff['written'], accepted=diff['accepted'],
+                     failed_stores=diff['failed_stores'], fallback=diff['fallback'])
     return expected, dict(status='NOMINAL', epoch=epoch, angle=angle, panel=[1200, 1920], logical=[1920, 1200],
                           pitch_B=4800, totals=[h, v], pixel_kHz=khz, nominal_mHz=millihz, period_us=period), dict(
         status='CPU_ROTATED_STORES', gen=gen, client=client, recent_n=120, first_us=first, last_us=last,
-        gap_us=cost[3:], max_gap_us=max(gaps), late_gaps=late, longest_late_gap_run=longest)
+        gap_us=cost[3:], max_gap_us=max(gaps), late_gaps=late, longest_late_gap_run=longest,
+        gaps=len(gaps), app_server=transfers)
 
 
 def evaluate_capture(files):
@@ -257,7 +269,7 @@ def evaluate_capture(files):
         screen, rgb = screen_metrics(rows(files, 'view.log'))
         require(sync == cpu_rows+view_rows+[screen], 'Sync metrics mismatch')
         require(not marked or front, 'missing delivery result')
-        report['screen'] = dict(ranks=['p50', 'p95', 'p99'], **rgb)
+        report['screen'] = dict(scope='BSCREEN_LOGICAL', ranks=['p50', 'p95', 'p99'], **rgb)
         report['sync'] = dict(status='SYNC_RETURNS', period_us=period, ranks=['p50', 'p95', 'p99', 'max'],
                               cpu_bitmap=cpu, view=view)
     if has_front:

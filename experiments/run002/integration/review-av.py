@@ -136,6 +136,64 @@ MINUTE_FIELDS = ("fps clock publications max_clock_gap_us startup_us warmup_us w
 MINUTE = re.compile("N150_AV_MINUTE"+"".join(" "+k+"=("+NUMBER+")" for k in MINUTE_FIELDS))
 
 
+def frame_coverage(rows, start, fps, views):
+    # Both fixtures have unique, consecutive pixel labels. Count each one
+    # only once. The native skipped_ids counter describes *interior* jumps.
+    # An ID at the edge can be missing without producing any such jump.
+    expected = 60*fps
+    pts = {v.pts for v in views}
+    out = dict(scope="VIEW_SYNC", expected=expected, unique_pts=len(pts),
+               repeated_pts=len(views)-len(pts), status="UNRESOLVED")
+    base = next(r.pts for r in rows if r.type == "OPEN_RESULT")
+    states = [r for r in rows if r.type == "STATE" and 0 <= base+r.pts <= start]
+    if base < 0 or not states:
+        return out
+    state = states[-1]
+    # TimeForFrame in the pinned 1x player truncates fractions of a us.
+    # Do not silently align a different timeline to its first visible ID.
+    if (state.detail != 1 or min(state.observed, state.duration) < 0
+            or state.pts != state.duration*1000000//fps
+            or any(r.type == "STATE" and start < base+r.pts < start+60000000 for r in rows)):
+        return out
+    def frame_at_or_after(t):
+        return ((t-base)*fps+999999)//1000000
+    first = state.observed+frame_at_or_after(start)-state.duration
+    end = first+expected
+    if first < 0 or end > 65*fps or any(base+frame_at_or_after(t)*1000000//fps != t for t in pts):
+        return out
+    slots = {frame_at_or_after(t)+state.observed-state.duration for t in pts}
+    out.update(first_id=first, last_id=end-1, missing_pts=expected-len(slots))
+    labels = [v.detail for v in views]
+    if any(b < a for a, b in zip(labels, labels[1:])) or any(not 0 <= n < 65*fps for n in labels):
+        return out
+    selected = sorted({n for n in labels if first <= n < end})
+    missing = expected-len(selected)
+    boundaries = [first-1, *selected, end]
+    out.update(status="COUNTED", distinct_ids=len(selected),
+               outside_window=sum(not first <= n < end for n in labels),
+               missing_ids=missing, missing_fraction=missing/expected,
+               longest_missing_run=max(b-a-1 for a, b in zip(boundaries, boundaries[1:])))
+    return out
+
+
+def phase_stats(pairs, start, fps, scope):
+    # Source time of the video label minus source time of the corresponding
+    # PCM sample. Both timestamps refer to the same output-clock PTS.
+    offsets = [offset for _, offset in pairs]
+    # Multiple callbacks for one PTS must not manufacture edge coverage.
+    unique = dict(pairs)
+    def edge(t):
+        values = [value for pts, value in unique.items() if t <= pts < t+1000000]
+        return q(values, 50) if len(values) >= fps//2 else None
+    begin, end = edge(start), edge(start+59000000)
+    return dict(scope=scope, pairs=len(offsets),
+                signed_min_us=min(offsets, default=None), signed_max_us=max(offsets, default=None),
+                abs_p95_us=q([abs(v) for v in offsets], 95) if offsets else None,
+                abs_max_us=max(map(abs, offsets), default=None),
+                first_second_p50_us=begin, last_second_p50_us=end,
+                drift_us=end-begin if begin is not None and end is not None else None)
+
+
 def minute(rows, clock, fps):
     counts = Counter(r.type for r in rows)
     for name in ("RATE_OPEN", "RATE_FORMAT", "RATE_START", "RATE_END", "OPEN_REQUEST", "OPEN_RESULT"):
@@ -168,9 +226,18 @@ def minute(rows, clock, fps):
     late_syncs = late_streak = max_late_streak = 0
     covered = longest_gap = 0
     prior_end = start.pts
-    paired_pts = []
+    paired_pts, views, pairs, sync_pairs = [], [], [], []
+    awaiting_call = None
     first = start_sync = previous = previous_id = stage = None
     clocks, cadence, skew, late, starts, spans = [], [], [], [], [], []
+    def audio_at(t):
+        # Never extrapolate through silence, fill a hole from a later
+        # callback, or infer the physical position of the DAC.
+        ix = bisect_right(starts, t)-1
+        if ix >= 0 and t < starts[ix]+spans[ix].duration:
+            return spans[ix].detail*1000000//48000+t-starts[ix]
+        return None
+
     stop = start.pts+60000000
     for i, r in enumerate(rows):
         phase = 6 if i < when["RATE_START"] else 7 if i < when["RATE_END"] else 8
@@ -183,11 +250,20 @@ def minute(rows, clock, fps):
                     (not clocks or (r.pts > clocks[-1].pts and r.duration > clocks[-1].duration)),
                     "nonadvancing output clock or incorrect clock window")
             clocks.append(r)
+        # A tracked Sync must return to the same consumer's SetBitmap call.
+        # A stage by itself can legitimately be discarded or retried.
+        if awaiting_call is not None and r.type in ("BITMAP_STAGE", "VIEW_SYNC", "BITMAP_CALL"):
+            require(r.type == "BITMAP_CALL" and r.pts == awaiting_call.pts and r.source == clock
+                    and r.detail == awaiting_call.detail and r.duration == 0
+                    and awaiting_call.observed <= r.observed <= views[-1].observed
+                    and views[-1].local <= r.local, "missing or mismatched bitmap return")
+            awaiting_call = None
         if r.type not in ("AUDIO_SAMPLE", "VIEW_SYNC", "BITMAP_STAGE"):
             continue
         require(r.source == clock and r.pts >= 0 and r.observed >= 0, "different output time source")
         if r.type == "AUDIO_SAMPLE":
             require(0 < r.duration <= 1000000 and 0 <= r.detail < 3120000
+                    and r.pts <= playback.MAX-r.duration and len(spans) < 32768
                     and (not spans or spans[-1].pts+spans[-1].duration <= r.pts), "audio span")
             spans.append(r)
             starts.append(r.pts)
@@ -205,14 +281,17 @@ def minute(rows, clock, fps):
         if r.type == "BITMAP_STAGE":
             require(r.detail in (0, 1) and 1920*1080*2 <= r.duration <= 16*1024*1024,
                     "invalid bitmap extent")
-            stage = r.pts
+            stage = r
             stages += 1
             shared += r.detail
             copied += 0 if r.detail else r.duration
             continue
-        require(r.pts == stage and len(late) < 4096 and
-                (previous is None or r.observed >= previous), "missing bitmap or regressing sync")
-        stage = None
+        require(stage is not None and r.pts == stage.pts and stage.local <= r.local
+                and 0 <= r.duration <= r.local-stage.local and len(late) < 4096
+                and (previous is None or (r.observed >= previous and r.pts >= views[-1].pts)),
+                "missing bitmap or regressing sync")
+        views.append(r)
+        awaiting_call, stage = stage, None
         if previous is None:
             start_sync = r.observed
         else:
@@ -235,11 +314,17 @@ def minute(rows, clock, fps):
             skipped += max(0, r.detail-previous_id-1)
             duplicates += int(r.detail == previous_id)
         previous_id = r.detail
-        ix = bisect_right(starts, r.pts)-1
-        if ix >= 0 and r.pts < starts[ix]+spans[ix].duration:
-            audio = spans[ix].detail*1000000//48000+r.pts-starts[ix]
-            skew.append(abs(r.detail*1000000//fps-audio))
+        video = r.detail*1000000//fps
+        audio = audio_at(r.pts)
+        if audio is not None:
+            offset = video-audio
+            skew.append(abs(offset))
+            pairs.append((r.pts, offset))
             paired_pts.append(r.pts)
+        audio = audio_at(r.observed)
+        if audio is not None and start.pts <= r.observed < stop:
+            sync_pairs.append((r.observed, video-audio))
+    require(awaiting_call is None, "missing final bitmap return")
     publications = sum(r.detail == 7 for r in clocks)
     require(publications >= 100 and {r.detail for r in clocks} == {6, 7, 8}
             and clocks[-1].pts >= stop and start_sync is not None and previous-start_sync >= 58000000
@@ -254,7 +339,18 @@ def minute(rows, clock, fps):
               q(cadence, 99), max(cadence), missed, longest, stages, shared, copied,
               covered, max(longest_gap, stop-prior_end), paired_pts[-1]-paired_pts[0],
               late_syncs, max_late_streak)
-    return dict(zip(MINUTE_FIELDS, values, strict=True))
+    steady = [c for c in clocks if c.detail == 7]
+    real = steady[-1].duration-steady[0].duration
+    media = steady[-1].pts-steady[0].pts
+    av = phase_stats(pairs, start.pts, fps, "VIDEO_LABEL_MINUS_PCM_AT_PTS")
+    av.update(output_clock_real_span_us=real, output_clock_minus_real_us=media-real)
+    return dict(zip(MINUTE_FIELDS, values, strict=True)), {
+        "frames": frame_coverage(rows, start.pts, fps, views),
+        "av": av,
+        "av_at_sync": phase_stats(sync_pairs, start.pts, fps, "VIDEO_LABEL_MINUS_PCM_AT_SYNC"),
+        "max_sync_late_us": max(late),
+        "sync_duration_us": playback.stats([v.duration for v in views]),
+        "scanout": "UNMEASURED", "speaker": "UNMEASURED"}
 
 
 def delivery(rows, fps, mixer, output):
@@ -295,8 +391,43 @@ def delivery(rows, fps, mixer, output):
                 app_server_logical=reads)
 
 
-def evaluate_capture(text, fps=0):
+def vld_route(lines, rows, pid):
+    worker = frames = 0
+    last = -1
+    closed = False
+    size = 1920*1080*3//2
+    for r in rows:
+        if r.type == "VIEW_SYNC":
+            require(0 <= r.detail < frames, "view without completed VLD image")
+        if not r.type.startswith("VLD_"):
+            continue
+        require(not closed and 0 <= r.observed <= r.local and r.observed >= last
+                and r.source > 0 and r.source != pid, "invalid VLD event")
+        last = r.observed
+        if r.type == "VLD_OPEN":
+            require(not worker and not (r.pts or r.duration or r.detail), "duplicate VLD open")
+            worker = r.source
+        elif r.type == "VLD_FRAME":
+            require(worker == r.source and r.detail == frames < 3900 and r.duration == size
+                    and r.pts == ((frames*1000+30)//60)*1000, "missing or mismatched VLD picture")
+            frames += 1
+        else:
+            require(r.type == "VLD_CLOSE" and r.source == worker and r.pts == 0
+                    and r.detail == frames and r.duration == size*frames, "missing VLD completion")
+            closed = True
+    require(closed and 3480 < frames <= 3900, "incomplete VLD worker")
+    messages = [line for line in lines if "N150_MEDIAKIT " in line]
+    require(messages == [
+        f"N150_MEDIAKIT open=OK codec=AVC_IP worker={worker} output=RAM submit=NOT_RUN",
+        f"N150_MEDIAKIT source=private-va frames={frames} ram_bytes={frames*size} close=OK"
+    ] and not any("N150_VLD_FAILURE" in line for line in lines), "worker log mismatch")
+    return dict(pid=worker, frames=frames, ram_bytes=frames*size, codec="AVC_IP",
+                engine_verdict="NONE", model=any(line.startswith("VLD_MODEL ") for line in lines))
+
+
+def evaluate_capture(text, fps=0, *, vld=False):
     require(fps in (0, 30, 60), "invalid private A/V rate")
+    require(not vld or fps == 60, "VLD requires the private 60 fps capture")
     fields, pattern, limit = (MINUTE_FIELDS, MINUTE, 12) if fps else (FIELDS, METRICS, 4)
     require(len(text) <= limit*1024*1024, "oversized A/V capture")
     if isinstance(text, bytes):
@@ -304,28 +435,42 @@ def evaluate_capture(text, fps=0):
     require("\x00" not in text, "invalid A/V capture")
     lines = text.splitlines()
     tags = [r for r in lines if "N150_AV_" in r]
-    results = [m for r in tags if (m := RESULT.fullmatch(r))]
+    def result(line):
+        if not vld:
+            return RESULT.fullmatch(line)
+        route = "PRIVATE_VLD" if "state=RECORDED" in line else "NONE requested=PRIVATE_VLD"
+        return re.fullmatch(RESULT.pattern.replace("decode=CPU", "decode="+route), line)
+    results = [m for r in tags if (m := result(r))]
     routes = [m for r in tags if (m := ROUTE.fullmatch(r))]
     totals = [m for r in tags if (m := pattern.fullmatch(r))]
     require(len(results) == 1 and len(routes) <= 1 and len(totals) <= 1
             and len(tags) == 1+len(routes)+len(totals), "unknown or malformed A/V result")
     state, phase = results[0].groups()
-    out = dict(state=state, phase=phase, decode="CPU", hardware_verdict="NONE",
+    out = dict(state=state, phase=phase, decode="PRIVATE_VLD" if vld else "CPU", hardware_verdict="NONE",
                speaker="UNMEASURED", scanout="UNMEASURED")
     if fps:
         out["fps"] = fps
         require(not totals or int(totals[0].group(1)) == fps, "wrong sample rate")
     if state == "BLOCKED":
-        require(phase in ("screen_or_roster", "clock", "output", "mixer", "open", "incomplete"),
+        if vld:
+            out.update(decode="NONE", requested="PRIVATE_VLD")
+        require((vld and phase=="worker") or
+                phase in ("screen_or_roster", "clock", "output", "mixer", "open", "incomplete"),
                 "unknown refusal")
         return out
     require(phase == "complete" and routes and totals, "incomplete result")
     mixer, output, clock = map(int, routes[0].groups())
     require(mixer > 0 and output == clock > 0 and output != mixer, "invalid physical clock route")
-    streams = playback.traces(lines, 65536 if fps else 16384)
+    events = playback.EVENTS | ({"VLD_OPEN", "VLD_FRAME", "VLD_CLOSE"} if vld else set())
+    streams = playback.traces(lines, 65536 if fps else 16384, events=events)
     require(len(streams) == 1, "expected one controller")
     (pid, serial), rows = next(iter(streams.items()))
-    observed = minute(rows, clock, fps) if fps else measure(rows, clock)
+    if vld:
+        out["worker"] = vld_route(lines, rows, pid)
+    if fps:
+        observed, out["analysis"] = minute(rows, clock, fps)
+    else:
+        observed = measure(rows, clock)
     reported = dict(zip(fields, map(int, totals[0].groups())))
     require(observed == reported, "metric disagreement " +
             ",".join(k for k in fields if observed[k] != reported[k]))
@@ -335,8 +480,9 @@ def evaluate_capture(text, fps=0):
 
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
-        raise SystemExit("usage: review-av.py av.log [30|60]")
-    fps = int(sys.argv[2]) if len(sys.argv) == 3 else 0
+        raise SystemExit("usage: review-av.py av.log [30|60|60-vld]")
+    vld = len(sys.argv) == 3 and sys.argv[2] == "60-vld"
+    fps = 60 if vld else int(sys.argv[2]) if len(sys.argv) == 3 else 0
     with Path(sys.argv[1]).open("rb") as stream:
         data = stream.read((12 if fps else 4)*1024*1024+1)
-        print(json.dumps(evaluate_capture(data, fps), sort_keys=True, indent=2))
+        print(json.dumps(evaluate_capture(data, fps, vld=vld), sort_keys=True, indent=2))

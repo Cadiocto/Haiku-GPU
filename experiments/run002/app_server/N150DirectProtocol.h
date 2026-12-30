@@ -35,8 +35,15 @@ inline bool copyConnection(uint32_t mode)
 {
 	return mode==copyHighIp || mode==copyHcpIp || mode==copyVp9_8 || mode==copyVp9_10;
 }
+// Separate single-file measurement. No automatic selection, no software
+// substitution, and no controller opens except the one measured worker.
+inline bool vldMinute(const char* mode)
+{
+	return mode && !strcmp(mode,"renku-ip-minute");
+}
 inline uint32_t requestedConnection(const char* mode)
 {
+	if (vldMinute(mode)) return copyHighIp;
 	if (mode && !strcmp(mode,"renku-ip-copy")) return copyHighIp;
 	if (mode && !strcmp(mode,"renku-hcp-copy")) return copyHcpIp;
 	if (mode && !strcmp(mode,"renku-vp9-8-copy")) return copyVp9_8;

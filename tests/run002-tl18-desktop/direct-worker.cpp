@@ -7,6 +7,9 @@
 #include "N150DirectDisplay.h"
 #include "N150DirectWorker.h"
 #include "N150WindowWorker.h"
+#ifdef N150_TEST_VLD_MINUTE
+#include "vld-minute-worker.inc"
+#endif
 
 // Inject a request for 21 targets before the frame-pool API can bind it.
 extern "C" int __real_avcodec_get_hw_frames_parameters(
@@ -131,8 +134,12 @@ int main(int argc,char** argv)
 		FILE* input=fopen("setting","r");
 		int profile,ten,count;
 		assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
+#ifdef N150_TEST_VLD_MINUTE
+		assert(count==3780 && avc && !ten);
+#else
 		assert(count==8 || count==16);
-		const bool hd=count==16;
+#endif
+		const bool hd=count>8;
 		const bool wrong=!access("copy-depth",F_OK);
 		if (vp9) {
 			assert(mode==(ten ? Connection::CopyVp9_10:Connection::CopyVp9_8)
@@ -158,6 +165,9 @@ int main(int argc,char** argv)
 		};
 		driver.codedWidth=hd ? 1920:256;
 		driver.codedHeight=hd ? (avc ? 1088:1080):144;
+#ifdef N150_TEST_VLD_MINUTE
+		minute_model::attach(driver);
+#endif
 		// v3 holds one packed VAImage for this pool, including repeats.
 		static unsigned created=0,maps=0,unmaps=0,destroyed=0;
 		static auto createImage=driver.va.vaCreateImage;
@@ -206,6 +216,9 @@ int main(int argc,char** argv)
 			};
 		}
 		const auto rc=n150_stream::copyStream(mode);
+#ifdef N150_TEST_VLD_MINUTE
+		minute_model::finish(driver);
+#endif
 		if (wrong) {
 			assert(vp9 && rc && !driver.issued && !driver.allocated && !driver.context);
 			fprintf(stderr,"VP9_DEPTH_REJECT bind=0 submit=0\n");

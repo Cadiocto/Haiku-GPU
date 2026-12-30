@@ -232,8 +232,12 @@ static void pcm(const char* path)
 		}
 		av_packet_unref(p);
 	}
+#ifdef N150_TEST_VLD_MINUTE
+	assert(samples==65*48000 && status==AVERROR_EOF && !fclose(out));
+#else
 	assert(samples>=4*48000 && samples<=60*48000 && !(samples%48000)
 		&& status==AVERROR_EOF && !fclose(out));
+#endif
 	assert(!soak || frames==unsigned(samples/48000)*rate);
 	timelineRemaining=unsigned(samples/48000-1)*rate;
 	av_packet_free(&p);
@@ -243,7 +247,7 @@ static void pcm(const char* path)
 static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
-	checkReader();
+	if (!n150_direct::vldMinute(getenv("RENKU_N150_PRIVATE_VA"))) checkReader();
 	if (getenv("N150_COPY_MODE")) assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_COPY_MODE"),1));
 	else if (getenv("N150_TEST_OBSERVE")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip-copy",1));
 	else if (getenv("N150_TEST_HCP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-hcp",1));
@@ -283,6 +287,49 @@ extern "C" bool open_stream(const char* path,const char* name)
 	d.fCodecContext->chroma_sample_location=AVCHROMA_LOC_UNSPECIFIED;
 	return d._OpenVideoCodec()==B_OK && !avcodec_is_open(d.fCodecContext);
 }
+#ifdef N150_TEST_VLD_MINUTE
+#include "Run002VideoConvert.h"
+#include <va/va.h>
+static FILE* samples;
+extern "C" void minute_open()
+{
+	assert(n150_direct::vldMinute(getenv("RENKU_N150_PRIVATE_VA")));
+	FILE* settings=fopen("setting","w");
+	assert(settings && fprintf(settings,"%d 0 3780\n",int(VAProfileH264High))>0 && !fclose(settings));
+	assert(open_stream("minute.mkv","h264") && decoder.fRun002Stream.active());
+	assert(decoder._ResetTempPacket());
+	samples=fopen("pcm.raw","rb");
+	assert(samples);
+}
+extern "C" int64_t minute_audio(unsigned index)
+{
+	const long offset=ftell(samples);
+	assert(offset==long(index)*800*4);
+	uint8_t span[800*4];
+	assert(fread(span,sizeof(span),1,samples)==1);
+	bool any=false;
+	for (unsigned i=0;i<sizeof(span);i+=4) {
+		assert(span[i]==span[i+2] && span[i+1]==span[i+3]);
+		any|=span[i] || span[i+1];
+	}
+	assert(any);
+	return offset/4;
+}
+extern "C" void minute_frame(unsigned index,uint8_t* bitmap,unsigned bytes)
+{
+	assert(decoder._DecodeNextVideoFrame()==B_OK && !decoder.fRun002Stream.pending());
+	auto* f=decoder.fRawDecodedPicture;
+	assert(f->format==AV_PIX_FMT_NV12 && f->width==1920 && f->height==1080
+		&& f->pts==int64_t((index*1000+30)/60)*1000 && f->colorspace==AVCOL_SPC_BT709
+		&& f->color_range==AVCOL_RANGE_MPEG && decoder.fRun002Stream.frames()==index+1);
+	assert(n150_media::convertVideoBgra(f,bitmap,bytes,1920*4)==n150_media::Conversion::Complete);
+}
+extern "C" void minute_close()
+{
+	assert(ftell(samples)==63*48000*4 && !fclose(samples));
+	assert(decoder.fRun002Stream.frames()==3780 && decoder.fRun002Stream.stop());
+}
+#endif
 extern "C" void checkNoReplay()
 {
 	auto& d=decoder;

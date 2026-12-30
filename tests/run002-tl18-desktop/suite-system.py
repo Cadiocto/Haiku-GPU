@@ -110,7 +110,25 @@ iris_file() {
             exit 1
         fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
-        if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
+        if [[ $MODE == reject_shared* && ( $id == 53 || $id == 55 ) ]]; then
+            local stop=6
+            if [[ $MODE == reject_shared3 ]]; then stop=4; fi
+            if [[ $MODE == reject_shared4 ]]; then stop=5; fi
+            if ((id==55 && i==3)); then size=1624; fi
+            if ((i==4)); then size=360 slot=1 nbo=4; fi
+            if ((i==5)); then size=1288; fi
+            if [[ $MODE == reject_shared_bad && $i == 4 ]]; then nbo=5; fi
+            if ((i==stop)); then
+                if [[ $i == 6 && $MODE != reject_shared_missing ]]; then
+                    if ((id==53)); then echo 'IRIS_RCS_FRAME=1 completed=5 submitted=5 pixels=1024'
+                    else echo 'IRIS_RCS_TEXTURE=1 completed=5 submitted=5 pixels=16384 new_requests=3'; fi
+                fi
+                kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=$nbo returned=1 state=refused stage=command"
+                kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"
+                echo 'FAIL unsupported Iris submission'
+                exit 1
+            fi
+        elif [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
             local state=refused stage=command seq=3
             case $MODE in
                 reject_safe) slot=1 nbo=11 ;;
@@ -659,7 +677,8 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('pbo_short', 'pbo_double', 'pbo_repeat', 'pbo_swap', 'pbo_corrupt', 'pbo_stale',
+    cases = ('reject_shared3', 'reject_shared4', 'reject_shared5', 'reject_shared_bad', 'reject_shared_missing',
+             'pbo_short', 'pbo_double', 'pbo_repeat', 'pbo_swap', 'pbo_corrupt', 'pbo_stale',
              'pbo_closed', 'pbo_no_return', 'pbo_owner', 'pbo_refused', 'pbo_noblend', 'pbo_extra', 'pbo_owner_lost',
              'normal', 'av_fault', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
@@ -733,6 +752,9 @@ def verify(work):
             no_calls('--suite-av60')
         elif mode.startswith('finish_'):
             require(has('Release FAIL'), 'accepted unconfirmed release')
+        elif mode in ('reject_shared3','reject_shared4','reject_shared5'):
+            require(has('GL draw BLOCKED Iris command rejected,') and has('GL texture BLOCKED Iris command rejected,')
+                    and has('GL window PASS') and calls.count('--verify-stream ') == 7, 'shared refusal')
         elif mode == 'reject_setup':
             require(has('GL draw BLOCKED') and calls.count('--verify-stream ') == 7,
                     'a closed idle file stopped independent clients')

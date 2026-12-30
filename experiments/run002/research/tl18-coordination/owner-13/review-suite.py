@@ -829,9 +829,7 @@ def refused_iris(files, log, codes, claims, owner):
             gl(files, codes, name, True, gen, transport_failure=True)
             continue
         require(len(ids) == 1 and claims['GL '+name] == 'BLOCKED' and
-                sum(s.startswith('FAIL ') for s in rows) == 1 and
-                not any(s.startswith(('IRIS_RCS_', 'SSBO_XOR', 'PASS', 'UNSUPPORTED')) for s in rows),
-                'ambiguous Iris refusal')
+                sum(s.startswith('FAIL ') for s in rows) == 1, 'ambiguous Iris refusal')
         fd = ids[0]
         issue = one([s for s in events if f' file={fd} ' in s], 'N150_IRIS_FILE')
         team, = numbers(f'N150_IRIS_FILE gen={gen} team={P} file={fd} measure=0 issued=1', issue, 'grant')
@@ -840,16 +838,36 @@ def refused_iris(files, log, codes, claims, owner):
         require(team < 2**31 and events.count(ret) == 1, 'release of rejected file')
         last = events.index(ret)
         part = events[first+1:last]
-        require(0 < len(part) <= (1 if name in SCENES else 2 if name == 'compute' else 3) and
+        shared = name in ('draw', 'texture')
+        require(0 < len(part) <= (6 if shared else 2 if name == 'compute' else 1) and
                 events[first:last+1] == [s for s in events if f' file={fd} ' in s], 'refused file history')
+        prefix = [(0, 448, 4), (1, 360, 4), (0, 2464 if name == 'draw' else 1624, 12),
+                  (1, 360, 4), (0, 1288, 12)]
         for n, job in enumerate(part, 1):
             rejected = n == len(part)
             suffix = 'refused stage=(?:command|profile)' if rejected else 'completed stage=return'
             slot, size, objects = numbers(f'N150_RCS_IRIS gen={gen} team={team} file={fd} seq={n} slot=([01]) '
                                          f'bytes={P} objects={P} returned=1 state='+suffix, job, 'refusal')
-            require((n > 2 or slot == n-1) and not size % 4 and size < 10**8 and objects < 10**5 and
-                    (rejected or size == (448 if n == 1 else 360)), 'invalid Iris initializer')
-        results[name] = dict(file=fd, team=team, seq=n, slot=slot, stage=job.split('stage=')[-1])
+            require((n > 2 or slot == n-1) and not size % 4 and size < 10**8 and objects < 10**5,
+                    'invalid refused request')
+            if not rejected:
+                require((slot, size, objects) == prefix[n-1] if shared else size == 448,
+                        'invalid completion before refusal')
+        if len(part) >= 4:
+            # One successful PBO accounts for three submissions after the
+            # two reader initializers. Do not equate any prefix with a PASS.
+            expected = [f'IRIS_FD file={fd}']
+            if len(part) == 6:
+                expected.append('IRIS_RCS_FRAME=1 completed=5 submitted=5 pixels=1024' if name == 'draw' else
+                                'IRIS_RCS_TEXTURE=1 completed=5 submitted=5 pixels=16384 new_requests=3')
+            require(rows == expected + ['FAIL unsupported Iris submission'], 'shared client refusal')
+            require(one(lines(files, 'SUMMARY.txt'), 'GL '+name+' ') ==
+                    f'GL {name} BLOCKED  Iris command rejected, file returned, rc=1', 'shared summary')
+        else:
+            require(not any(s.startswith(('IRIS_RCS_', 'SSBO_XOR', 'PASS', 'UNSUPPORTED')) for s in rows),
+                    'unexpected receipt before refusal')
+        results[name] = dict(file=fd, team=team, seq=n, slot=slot, stage=job.split('stage=')[-1],
+                             completed=n-1, client_receipts=int(n == 6))
     require(sum('state=refused' in row for row in events) == len(results), 'unmatched refusal')
     return results
 

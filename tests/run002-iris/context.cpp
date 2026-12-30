@@ -296,10 +296,13 @@ void run(unsigned slot,bool current) {
 		const bool allowed=!current && (word==0 ? (bit==9 || bit==10) :
 			(bit<=5 || bit==7 || (bit>=9 && bit<=13) || bit==17 || bit==20
 				|| bit==26 || (bit>=28 && bit<=30)));
-		RcsIrisContext alt;
+		const auto trial=[&]() __attribute__((noinline)) {
+			RcsIrisContext alt;
+			assert(alt.stage(profile,ring,ctx,pages,vm,t)==allowed);
+			if (allowed) assert(alt.intact(vm,t));
+		};
 		copied[word]^=toggle;
-		assert(alt.stage(profile,ring,ctx,pages,vm,t)==allowed);
-		if (allowed) assert(alt.intact(vm,t));
+		trial();
 		copied[word]^=toggle;
 	}
 	copied[2]=uint32_t(objs[0].gpuVa);
@@ -412,11 +415,20 @@ void run(unsigned slot,bool current) {
 }
 #include "pair.inc"
 #include "repeat.inc"
+#include "shared.inc"
 #include "draw-init.inc"
 #include "triangle.inc"
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
+	for (bool texture:{false,true}) for (unsigned seed:{1u,17u}) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) { drawSetupPair(seed,texture); _exit(0); }
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+	}
+	puts("PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN");
 	testTriangles();
 	for (bool current:{false,true}) {
 		run(0,current);

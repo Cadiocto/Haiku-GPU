@@ -170,7 +170,8 @@ private:
 		if (fSerial==UINT64_MAX || !irisControlSlot(j.slot,j.sequence)
 			|| j.sequence!=1+fDone.sequence || !j.context || !j.vm
 			|| (fContext && (fVm!=j.vm || (fContext!=j.context
-				&& (!fPool || !fPool->writerTransition(j,fDone,fContext))))))
+				&& (!fPool || (!fPool->writerTransition(j,fDone,fContext)
+					&& !fPool->readerTransition(j,fDone,fContext)))))))
 			return report(Event::Refused,"profile");
 		const auto at=time();
 		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return report(Event::Refused,"clock");

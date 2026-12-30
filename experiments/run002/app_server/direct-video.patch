@@ -22,7 +22,7 @@
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
 +		if (active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
-@@ -32,0 +48,11 @@
+@@ -32,0 +48,13 @@
 +		held=false;
 +		connection=requested;
 +		const bool copy=n150_direct::copyConnection(connection);
@@ -31,15 +31,17 @@
 +		if (direct && !copy && !claim) return false;
 +		// The explicit window test allows one AVC worker only. Reserve
 +		// before spawning, then report the acknowledged PID and teardown.
++		minute=n150_direct::vldMinute(getenv("RENKU_N150_PRIVATE_VA"));
 +		observe=connection==n150_direct::copyHighIp ? reinterpret_cast<Observe>(
-+			dlsym(RTLD_DEFAULT,"n150_player_copy_v1")):nullptr;
++			dlsym(RTLD_DEFAULT,minute ? "n150_capture_av_v1":"n150_player_copy_v1")):nullptr;
++		if (minute && !observe) return false;
 +		if (observe && !observe(0,0,0,0)) return false;
-@@ -43 +69,3 @@
+@@ -43 +71,3 @@
 -			char path[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +73,7 @@
+@@ -45 +75,7 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
 +			char avc[]="--copy-avc",hevc[]="--copy-hevc";
@@ -48,39 +50,39 @@
 +				:connection==n150_direct::copyVp9_10 ? vp9_10
 +				:copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
 +				:direct ? mode2:mode1;
-@@ -79 +113,2 @@
+@@ -79 +115,2 @@
 -			|| exchange(q,context.extradata,nullptr)!=0) {
 +			|| exchange(q,context.extradata,nullptr)!=0
 +			|| (observe && !observe(1,child,0,0))) {
-@@ -83,0 +119,5 @@
+@@ -83,0 +121,5 @@
 +		if (copy)
 +			fprintf(stderr,"N150_MEDIAKIT open=OK codec=%s worker=%ld output=RAM submit=NOT_RUN\n",
 +				connection==n150_direct::copyVp9_8 ? "VP9_8":
 +				connection==n150_direct::copyVp9_10 ? "VP9_10":
 +				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
-@@ -114 +154,2 @@
+@@ -114 +156,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -143,0 +185 @@
+@@ -143,0 +187 @@
 +		if (observe && !observe(ok ? 2:3,child,received,bytes)) ok=false;
-@@ -154 +196,3 @@
+@@ -154 +198,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:(n150_direct::copyConnection(connection) ? copyVersion:version);
-@@ -158,0 +203,2 @@
+@@ -158,0 +205,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +206 @@
+@@ -159,0 +208 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +208 @@
+@@ -161 +210 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +218 @@
+@@ -171 +220 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +223,11 @@
+@@ -175,0 +225,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -92,16 +94,30 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -188,0 +247,8 @@
+@@ -188,0 +249,9 @@
 +		if (q.abi==copyVersion) {
 +			CopyDone done{};
 +			if (!socket.receive(&done,sizeof(done)) || done.abi!=q.abi
-+				|| done.serial!=serial || done.bytes!=r.bytes) {
++				|| done.serial!=serial || done.bytes!=r.bytes
++				|| (minute && !observeMinute(r,*out))) {
 +				av_frame_unref(out);
 +				return fail();
 +			}
 +		}
-@@ -205,0 +272,5 @@
+@@ -205,0 +275,18 @@
++	// Only the explicitly selected 65 s Live clip has these Y labels
++	// and millisecond PTS. Keep the ordinary AVC transport unrestricted.
++	bool observeMinute(const Reply& r,const AVFrame& out)
++	{
++		if (r.width!=1920 || r.height!=1080 || r.depth!=8 || received>=3900
++			|| uint64_t(r.stamp)!=((received*1000+30)/60)*1000) return false;
++		for (unsigned i=0;i<12;++i) {
++			const auto y=out.data[0][48*out.linesize[0]+48+96*i];
++			if ((received>>i)&1 ? y<=192:y>=64) return false;
++		}
++		return observe(4,child,received+1,r.stamp);
++	}
++	bool minute=false;
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;
 +	n150_direct::Claim claim=nullptr;
@@ -109,7 +125,7 @@
 +	uint32_t connection=0;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -419,2 +419,9 @@
+@@ -419,2 +419,12 @@
 -	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
 -		if (n150_stream::candidate(*fCodecContext,
 +	const auto connection = n150_direct::playbackConnection(privateVa,
@@ -118,26 +134,31 @@
 +	const bool direct = automatic || (privateVa && !strcmp(privateVa, "direct"));
 +	const bool metadata = direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO
 +		&& n150_direct::restore(fInputFormat.user_data, *fCodecContext, connection);
++	const bool minute = n150_direct::vldMinute(privateVa);
++	if (minute && (!metadata || fContextCodec != fCodec))
++		return B_ERROR;
 +	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
 +		if ((!connection || metadata)
 +			&& n150_stream::candidate(*fCodecContext,
-@@ -422 +429,11 @@
+@@ -422 +432,13 @@
 -			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
 +		{
 +			if (fRun002Stream.launch(*fCodecContext, direct, connection))
 +				return B_OK;
 +			// Only Open has run. No packet or DPB has changed hands yet.
-+			if (!automatic || fRun002Stream.selected()
++			if (minute || !automatic || fRun002Stream.selected()
 +				|| avcodec_open2(fCodecContext, fCodec, NULL) < 0)
 +				return B_ERROR;
 +			fprintf(stderr, "N150_MEDIAKIT source=cpu reason=direct-unavailable codec=%s\n",
 +				fCodec->name);
 +			return B_OK;
 +		}
-@@ -782 +799 @@
++		if (minute)
++			return B_ERROR;
+@@ -782 +804 @@
 -	bool decodeNow = fDecodedDataSizeInBytes == 0;
 +	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
-@@ -793,0 +811,10 @@
+@@ -793,0 +816,10 @@
 +	if (fRun002Stream.pending()) {
 +		// No pixel buffer crosses the worker socket. A non-player reader
 +		// has no synchronous claim and must never get a fake RGB frame.
@@ -148,7 +169,7 @@
 +		*outFrameCount = 1;
 +		return B_OK;
 +	}
-@@ -1662,0 +1690,10 @@
+@@ -1662,0 +1695,10 @@
 +	if (fRun002Stream.pending()) {
 +		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
 +			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
@@ -203,15 +224,16 @@
 +					} else if (err != B_OK && err != B_LAST_BUFFER_ERROR) {
 --- a/src/apps/mediaplayer/Jamfile
 +++ b/src/apps/mediaplayer/Jamfile
-@@ -27,0 +28,3 @@
+@@ -27,0 +28,4 @@
 +		LINKFLAGS on [ MultiArchDefaultGristFiles MediaPlayer ] +=
 +			-Wl,--export-dynamic-symbol=n150_player_claim_v2
-+			-Wl,--export-dynamic-symbol=n150_player_copy_v1 ;
++			-Wl,--export-dynamic-symbol=n150_player_copy_v1
++			-Wl,--export-dynamic-symbol=n150_capture_av_v1 ;
 --- a/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
 @@ -15,0 +16 @@
 +#include "../media_node_framework/video/N150DirectSlot.h"
-@@ -60,9 +61,14 @@
+@@ -60,9 +61,20 @@
 -		ret = fSupplier->SeekToFrame(&frame);
 -		if (ret != B_OK)
 -			return ret;
@@ -225,8 +247,14 @@
 +		// An ordinary seek can restart the worker or repeatedly hit the
 +		// five-frame seek limit until the next keyframe.
 +		const int64 next = fSupplier->CurrentFrame();
++		// During the isolated single-worker VLD measurement a late
++		// frame may cross an IDR. Advance this same DPB through a
++		// bounded gap instead of seeking and starting another worker.
++		const char* mode = getenv("RENKU_N150_PRIVATE_VA");
++		const bool minute = mode && !strcmp(mode, "renku-ip-minute")
++			&& next >= 0 && startFrame > next && startFrame - next <= 15;
 +		if (!forceGeneration && n150_direct::current
-+			&& n150_direct::current->catchUp(buffer, next, startFrame)) {
++			&& (minute || n150_direct::current->catchUp(buffer, next, startFrame))) {
 +			frame = next;
 +		} else {
 +			ret = fSupplier->SeekToFrame(&frame);
@@ -235,7 +263,7 @@
 +			if (!forceGeneration && startFrame - frame > 5)
 +				return B_TIMED_OUT;
 +		}
-@@ -69,0 +76 @@
+@@ -69,0 +82 @@
 +			n150_direct::Preroll discard;
 --- a/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
 +++ b/src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp

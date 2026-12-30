@@ -759,14 +759,17 @@ iris_unstarted() {
     done <kernel.log
     ((state!=1))
 }
-# A known unsupported batch can fail the GL operation after two valid
-# initializers. Only an explicit pre-submission refusal and a matching
-# kernel retirement allow another independent client. No graphics credit.
+# Only an explicit pre-submission refusal and a matching kernel
+# retirement allow another independent client. No graphics credit.
 iris_rejected() {
-    local row pos=0 step=0 id=0 team=0 prefix jobs=0 size
+    local row pos=0 step=0 id=0 team=0 prefix jobs=0 size shape shared=0
     local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
-    local job='^seq=([1-3]) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=(completed|refused) stage=(return|profile|command)$'
-    [[ -n $board_seen && $iris == ready ]] && ((status==1 && fd_count==1 && !bad && !got && !matched && !words && failures==1)) || return 1
+    local job='^seq=([1-6]) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=(completed|refused) stage=(return|profile|command)$'
+    [[ -n $board_seen && $iris == ready ]] && ((status==1 && fd_count==1 && !bad && !matched && !words && failures==1)) || return 1
+    # Reader setup, writer draw and setup, then the first reader PBO.
+    local -a completed_jobs=('0:448:4' '1:360:4' '0:2464:12' '1:360:4' '0:1288:12')
+    if [[ $file == draw || $file == texture ]]; then shared=1; fi
+    if [[ $file == texture ]]; then completed_jobs[2]='0:1624:12'; fi
     while IFS= read -r row; do
         ((++pos>baseline)) || continue
         case $row in
@@ -780,11 +783,15 @@ iris_rejected() {
                     ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
                     BASH_REMATCH[3]%4==0)) || return 1
                 size=${BASH_REMATCH[3]}
+                shape="${BASH_REMATCH[2]}:$size:${BASH_REMATCH[4]}"
                 if [[ ${BASH_REMATCH[5]} == refused && ( ${BASH_REMATCH[6]} == command || ${BASH_REMATCH[6]} == profile ) ]]; then
                     step=2
-                elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
-                     (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
-                     [[ $file != triangle && $file != blend && $file != depth && ( $jobs == 0 || $file != compute ) ]]; then
+                elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]]; then
+                    if ((shared)); then
+                        ((jobs<5)) && [[ $shape == "${completed_jobs[jobs]}" ]] || return 1
+                    else
+                        [[ $file == compute && $jobs == 0 && $size == 448 ]] || return 1
+                    fi
                     ((++jobs))
                 else return 1; fi ;;
             N150_IRIS_RETURN*)
@@ -793,7 +800,23 @@ iris_rejected() {
             N150_IRIS_DECLINE*) return 1 ;;
         esac
     done <kernel.log
-    ((step==3))
+    ((step==3 && got==(jobs==5))) || return 1
+    if ((jobs>=3)); then
+        # The private EOPNOTSUPP exit cannot flush stdio. Require the exact
+        # client receipt before the refusal, never infer pixels from jobs.
+        local -a trace
+        mapfile -n 4 trace <"$file.log" || return 1
+        ((${#trace[@]}==2+got)) && [[ ${trace[0]} == "IRIS_FD file=$id"$'\n' &&
+            ${trace[1+got]} == 'FAIL unsupported Iris submission'$'\n' ]] || return 1
+        if ((got)); then
+            local first='IRIS_RCS_FRAME=1 completed=5 submitted=5 pixels=1024'
+            if [[ $file == texture ]]; then
+                first='IRIS_RCS_TEXTURE=1 completed=5 submitted=5 pixels=16384 new_requests=3'
+            fi
+            [[ ${trace[1]} == "$first"$'\n' ]] || return 1
+        fi
+    fi
+    return 0
 }
 # The Iris client independently validates context identity and fence
 # progression around every dispatch/draw, then reads the entire result.

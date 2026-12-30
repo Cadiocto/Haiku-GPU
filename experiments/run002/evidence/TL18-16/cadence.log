@@ -1,0 +1,2 @@
+PASS suite pacing + traffic synthetic=1 negatives=102 hardware_verdict=NONE
+PASS cadence archive replay negatives=169 syslog_bytes=9545 CRC=OK GPU=NOT_RUN
