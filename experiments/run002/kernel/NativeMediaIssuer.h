@@ -7,8 +7,9 @@ namespace n150_media {
 // A kernel qualification owner instantiates one issuer per publisher. No
 // ioctl, user pathname, codec request or driver test can populate it. The
 // board record and the worker assignment have different lifetimes. Supply
-// the former before the display seal and the latter only after identifying
-// the worker and the active VD0 epoch. Only revoke may race a callback.
+// the former before publication, including after a manual probe on a
+// pre-reserved pool, and the latter only after identifying the worker
+// and the active VD0 epoch. Only revoke may race a callback.
 // All other transitions are serialized by the owner at file boundaries.
 class NativeMediaIssuer {
 public:

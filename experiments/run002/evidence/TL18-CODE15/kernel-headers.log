@@ -1,0 +1,54 @@
+CP37D_VM_CLAIM=vm_page permanent claim bit:PASS
+CP37D_VM_CLAIM=vm_page claim accessors:PASS
+CP37D_VM_CLAIM=vm_page claim bit initialization:PASS
+CP37D_VM_CLAIM=vm_page exact claim declaration:PASS
+CP37D_VM_CLAIM=guard vm_page::SetState:PASS
+CP37D_VM_CLAIM=guard free_page:PASS
+CP37D_VM_CLAIM=guard set_page_state:PASS
+CP37D_VM_CLAIM=exact PFN claim implementation:PASS
+CP37D_VM_CLAIM_APPLY=PASS
+RENKUOS_SOURCE=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+PINNED_HEADER_COMPILE=BcsContext.cpp rc=0
+PINNED_HEADER_COMPILE=BcsDispatch.cpp rc=0
+PINNED_HEADER_COMPILE=BcsPollingBinding.cpp rc=0
+PINNED_HEADER_COMPILE=CandidateBootExercise.cpp rc=0
+PINNED_HEADER_COMPILE=CandidateEngineOwner.cpp rc=0
+PINNED_HEADER_COMPILE=CandidateM2.cpp rc=0
+PINNED_HEADER_COMPILE=CandidateVendorProfile.cpp rc=0
+PINNED_HEADER_COMPILE=CopyJob.cpp rc=0
+PINNED_HEADER_COMPILE=FrameRing.cpp rc=0
+PINNED_HEADER_COMPILE=GgttReservation.cpp rc=0
+PINNED_HEADER_COMPILE=IdentityDmaOwner.cpp rc=0
+PINNED_HEADER_COMPILE=NativeCache.cpp rc=0
+PINNED_HEADER_COMPILE=NativeCachePolicy.cpp rc=0
+PINNED_HEADER_COMPILE=NativeCopyController.cpp rc=0
+PINNED_HEADER_COMPILE=NativeCopySession.cpp rc=0
+PINNED_HEADER_COMPILE=NativeCopyStage.cpp rc=0
+PINNED_HEADER_COMPILE=NativeDisplayOwner.cpp rc=0
+PINNED_HEADER_COMPILE=NativeEnginePark.cpp rc=0
+PINNED_HEADER_COMPILE=NativeEngineTopology.cpp rc=0
+PINNED_HEADER_COMPILE=NativeForcewake.cpp rc=0
+PINNED_HEADER_COMPILE=NativeFrameArena.cpp rc=0
+PINNED_HEADER_COMPILE=NativeGpuMmio.cpp rc=0
+PINNED_HEADER_COMPILE=NativeIdentityBackend.cpp rc=0
+PINNED_HEADER_COMPILE=NativePinProof.cpp rc=0
+PINNED_HEADER_COMPILE=NativeRcsGgtt.cpp rc=0
+PINNED_HEADER_COMPILE=NativeRcsWindow.cpp rc=0
+PINNED_HEADER_COMPILE=NativeRenderDriver.cpp rc=0
+PINNED_HEADER_COMPILE=NativeRenderService.cpp rc=0
+PINNED_HEADER_COMPILE=NativeScanout.cpp rc=0
+PINNED_HEADER_COMPILE=NativeTileDefaults.cpp rc=0
+PINNED_HEADER_COMPILE=NativeTranslatedDma.cpp rc=0
+PINNED_HEADER_COMPILE=NativeVcsEngine.cpp rc=0
+PINNED_HEADER_COMPILE=NativeVtdImage.cpp rc=0
+PINNED_HEADER_COMPILE=NativeVtdOwner.cpp rc=0
+PINNED_HEADER_COMPILE=PinnedCopyMemory.cpp rc=0
+PINNED_HEADER_COMPILE=PinnedRcsMemory.cpp rc=0
+PINNED_HEADER_COMPILE=Platform46d4.cpp rc=0
+PINNED_HEADER_COMPILE=RcsContext.cpp rc=0
+PINNED_HEADER_COMPILE=RcsStage.cpp rc=0
+PINNED_HEADER_COMPILE=Run002Module.cpp rc=0
+PINNED_HEADER_COMPILE=Run002ReportDriver.cpp rc=0
+PINNED_HEADER_COMPILE=VtdPredecessor.cpp rc=0
+PINNED_HEADER_COMPILE=VtdRegisterLease.cpp rc=0
+HOST_COMPILER=x86_64-linux-gnu-14 UNITS=43 OS=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d TARGET_LINK=NOT_RUN GPU=NOT_RUN

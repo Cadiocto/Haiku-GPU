@@ -2,6 +2,8 @@
 // Context lifetimes follow Intel libva 2.22.0 va/drm/va_drm.c (MIT).
 // The native fd transport below does not perform Linux DRM authentication.
 #include <fcntl.h>
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -20,13 +22,21 @@ static int renkuMediaCaps(int fd,struct renku_n150_media_caps* caps,uint32_t sub
 		|RENKU_N150_MEDIA_RETIREMENT|RENKU_N150_MEDIA_DECODE;
 	const uint32_t codecs=RENKU_N150_CODEC_H264|RENKU_N150_CODEC_HEVC
 		|RENKU_N150_CODEC_VP9|RENKU_N150_CODEC_AV1;
-	return ioctl(fd,RENKU_N150_MEDIA_QUERY,caps,sizeof(*caps))==0
+	const int rc=ioctl(fd,RENKU_N150_MEDIA_QUERY,caps,sizeof(*caps));
+	const int saved=errno;
+	const int valid=rc==0
 		&& caps->version==RENKU_N150_MEDIA_VERSION && caps->size==sizeof(*caps)
 		&& caps->pci_identity==0x46d48086 && caps->pci_subsystem==0x80391e50
 		&& caps->capabilities==required
 		&& (subset ? caps->codecs==subset
 			: (caps->codecs&codecs) && !(caps->codecs&~codecs))
 		&& !caps->revision && !caps->reserved;
+	if (!valid) {
+		fprintf(stderr,"N150_VA_NEGOTIATION reason=%s rc=%d errno=%d requested=%u offered=%u\n",
+			rc ? "ioctl":"capability",rc,rc ? saved:0,(unsigned)subset,(unsigned)caps->codecs);
+		errno=saved;
+	}
+	return valid;
 }
 
 static void destroyRenku(VADisplayContextP display)

@@ -311,7 +311,8 @@ public:
 		if (!lease.install(lease.cookie,layout.ring,layout.context,globals,fIrisSerial)
 			|| fIrisSerial!=fTicket.serial || !lease.live(lease.cookie,fIrisSerial)) return fail();
 		if (stage) *stage="bind";
-		if (!pool.bindIris(b.fEpoch,ticket,cold,program)) return fail();
+		if (!pool.bindIris(b.fEpoch,ticket,cold,
+			cold.computeSetupOnly() ? RcsIrisProgram{}:program)) return fail();
 		fIrisBound=true;
 		if (stage) *stage="publish";
 		const auto result=fIrisQueue.start(pool,ticket,binding(),mapped,until);

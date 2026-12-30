@@ -92,20 +92,20 @@ void complete(unsigned slot,unsigned tag,uint64_t fine=1)
 	area[0][10]=(uint64_t(tag)<<47)|(UINT64_C(0x7ff)<<15);
 	reinterpret_cast<uint32_t*>(area[0])[0xbc/4]=2;
 }
-void frame(const Job& job,const Ticket& t,RcsIrisProgram program,unsigned tag)
+void frame(const Job& job,const Ticket& t,RcsIrisProgram program,unsigned tag,bool setupOnly=false)
 {
 	auto send=[&](RcsIrisProgram ref) {
 		return desktop.submitIris(globals,owner,gate,platform,quiet,screen,nullptr,0,
 			profile,job,t,ref,100);
 	};
-	if (job.slot) {
+	if (job.slot && !setupOnly) {
 		assert(send({})==Event::Refused && owner.releasable());
 		assert(desktop.close() && !held && !bound && !regs[0x550/4]);
 	}
 	assert(send(program)==Event::Queued && bound && !desktop.close());
 	assert(regs[0x550/4]==1 && regs[0x514/4]==tag<<5);
 	assert(desktop.pollIris(t)==Event::Pending && !desktop.retiredIris(epoch,t));
-	complete(job.slot,tag);
+	complete(setupOnly ? 0:job.slot,tag);
 	assert(desktop.pollIris(t)==Event::Completed && desktop.retiredIris(epoch,t));
 	assert(!bound && stopped && held && sets==clears && desktop.close() && !held);
 	assert(owner.releasable() && globals.releasable());

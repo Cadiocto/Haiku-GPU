@@ -683,3 +683,45 @@ readback and both guard pages. Closing the generation erases the setup.
 Run bash tests/run002-iris/check-file.sh for the RAM fixture. For the
 captured inputs use research/tl18-iris/capture.sh in the isolated Mesa
 build. A control shader is insufficient to qualify general OpenGL.
+
+## Live qualification following a fixed RCS0 draw
+
+The private Live path starts with the display owner's fixed render job.
+Only a verified 32×32 readback, its hardware park receipt and a successful
+return to BCS allow the service to take that result once. The Iris peer
+inherits the previous descriptor tag and grant serial. It also checks that
+the engine still has that exact endpoint before every later loan.
+
+Each of the three client commands can open twice. Each open needs a fresh
+authorized team and serial. The platform retains the actual 46D4 identity,
+DMAR and scanout. The issuer re-reads PCI function 00:02.0 through the
+display owner's PCI module, samples the render topology and independent
+clock source twice and takes three raw timestamp readings under an RCS
+loan. The service holds its mutex through this short admission sequence
+and must return the lease to BCS before the client is delegated. A failed
+measurement stops the sequence. A failed engine return keeps the loan.
+
+An exclusive claim on a single executor and the original sealed VT-d map
+ties each file to dedicated, guarded private banks. Verify the map and all
+zeroed banks at both ends of a claim. Rebuild and compare the entire ring,
+context and private page tables before submission. A snapshot refused before
+the first LOAD has no completion ticket. Cancel and scrub it under the same
+loan before returning to BCS. Later refusals preserve the existing ticket
+and its ordinary eviction and scrub requirement. The N150_RCS_IRIS record
+distinguishes a clean refusal, a completed job and a lost return. It carries
+no GPU addresses, BO payloads or authority.
+
+The first two requests of the shared GL draw on the pinned Mesa CPU trace
+are a 448-byte render initializer and a 360-byte compute initializer.
+The latter requires the existing common header, GPGPU state, a zero AUX
+object, exactly two final control packets and a fresh fine fence in the
+same context. It has no program or dispatch and can supply no image proof.
+The 2464-byte graphics request in the same trace still lacks independently
+qualified indirect state, shaders and AUX data. It stays outside this
+allowlist. The full compute control still needs the entire pinned program
+and an independently checked result with both guard pages.
+
+Run `bash tests/run002-iris/check-file.sh` and
+`bash tests/run002-iris/check-measurements.sh`. These host fixtures use
+RAM for registers and completion events. Their results describe command
+validation and ownership only. Hardware testing requires the actual device.

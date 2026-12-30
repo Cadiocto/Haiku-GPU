@@ -3,7 +3,7 @@
 namespace sequence {
 enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp,
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
-	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, Count };
+	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError, Count };
 static VideoEngine api;
 static unsigned scenario,submitted;
 static uint64_t root0;
@@ -90,7 +90,8 @@ void test(unsigned c)
 		model.expectedSerial=model.expectedId=submitted;
 		model.expectedRoot=root0+(at%2)*layout.bo[L::Tables].bytes;
 		model.breadcrumb=AvcBatch::slices+(at ? 28:18);
-		if (at==1 && scenario==Error) model.scenario=QueueModel::Error;
+		if ((at==1 && scenario==Error) || (submitted==5 && scenario==ChainMfxError))
+			model.scenario=QueueModel::Error;
 		const bool drift=at==1 && scenario>=Head && scenario<=Queue;
 		if (drift) {
 			const unsigned fields[]={0x34,0x30,0x38,0x234,0x3c,0x80,0x3a0,0x51c};
@@ -113,7 +114,8 @@ void test(unsigned c)
 	};
 	gN150VideoEngine.wait=[](uint64_t e,const VideoTag& t,uint64_t ns,VideoCompletion& v) ->status_t {
 		assert(ns==250000000);
-		if (scenario==LostWait && submitted==2) return B_BUSY;
+		if ((scenario==LostWait && submitted==2) || (scenario==ChainLostWait && submitted==5))
+			return B_BUSY;
 		const auto rc=api.wait(e,t,ns,v);
 		if (scenario==WrongReceipt && submitted==2) ++v.tag.sequence;
 		return rc;

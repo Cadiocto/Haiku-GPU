@@ -28,8 +28,8 @@ struct RenderQualification {
 struct BoardRegistration {
 	module_info info;
 	uint32_t version,size;
-	// Stage evidence on the independent platform before attach. Bind it
-	// exactly once to the real publisher before sealing, never a guess.
+	// Stage real evidence before start. Live may reserve private pools
+	// first and seal later after the manual probes and exact BCS return.
 	bool (*stageIris)(const RenderQualification&,const uint8_t (&)[65536]);
 	bool (*stageMedia)(uint32_t,uint32_t,const n150_media::NativeMediaIssuer::Results&);
 	status_t (*start)(uint64_t);

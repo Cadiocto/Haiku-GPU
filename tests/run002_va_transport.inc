@@ -11,7 +11,7 @@ struct TransportDriver {
 	VADriverContext driver{};
 	VADriverVTable va{};
 	renku_va_transport state{};
-	bool ten,pending=false,context=false,allowDiscard=false;
+	bool ten,pending=false,context=false,allowDiscard=false,expectReplay=false;
 	unsigned epoch=11,sequence=0,lastRead=0;
 	unsigned codedWidth=w,codedHeight=h;
 	unsigned allocated=0,freed=0,issued=0,reads=0,waits=0,reuse=0,sliceBytes=0;
@@ -136,7 +136,8 @@ struct TransportDriver {
 				break;
 			case RENKU_VLD_READ: {
 				auto& s=surface(in.target);
-				assert(context && !pending && s.tag==in.sequence && s.visible==s.tag && s.read!=s.tag);
+				assert(context && !pending && s.tag==in.sequence && s.visible==s.tag
+					&& (s.read==s.tag)==expectReplay);
 				lastRead=s.read=s.tag;
 				auto* pixels=reinterpret_cast<uint8_t*>(in.address);
 				const unsigned luma=codedWidth*codedHeight;
@@ -248,9 +249,21 @@ static void referenceControls(VAProfile profile)
 			p.CurrPic.picture_id=output;
 			p.pic_width_in_luma_samples=w;
 			p.pic_height_in_luma_samples=h;
+			p.pic_fields.bits.chroma_format_idc=1;
 			for (auto& r:p.ReferenceFrames) r.flags=VA_PICTURE_HEVC_INVALID;
 			VASliceParameterBufferHEVC s{};
 			s.LongSliceFlags.fields.slice_type=key ? 2:1;
+			if (key && !d.issued) {
+				p.bit_depth_luma_minus8=2;
+				assert(send(p,s,output)!=VA_STATUS_SUCCESS && !d.issued);
+				p.bit_depth_luma_minus8=0;
+				p.bit_depth_chroma_minus8=2;
+				assert(send(p,s,output)!=VA_STATUS_SUCCESS && !d.issued);
+				p.bit_depth_chroma_minus8=0;
+				p.pic_fields.bits.chroma_format_idc=2;
+				assert(send(p,s,output)!=VA_STATUS_SUCCESS && !d.issued);
+				p.pic_fields.bits.chroma_format_idc=1;
+			}
 			if (!key) {
 				p.ReferenceFrames[0].picture_id=ref;
 				p.ReferenceFrames[0].flags=VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE;
@@ -290,7 +303,8 @@ static void referenceControls(VAProfile profile)
 		assert(attempt(false,id)!=VA_STATUS_SUCCESS && d.issued==1);
 	assert(attempt(false,ids[0],true)!=VA_STATUS_SUCCESS && d.issued==1);
 	assert(attempt(false,ids[0])==VA_STATUS_SUCCESS && d.issued==2);
-	assert(!d.waits && !d.reads && !v.vaSyncSurface(c,ids[0]));
+	const bool tile=profile==VAProfileVP9Profile0 || profile==VAProfileAV1Profile0;
+	assert(d.waits==unsigned(tile) && !d.reads && !v.vaSyncSurface(c,ids[0]));
 	// The I picture is complete, but P still consumes it. The original
 	// sequence remains visible and the timeout only polls the consumer.
 	auto busy=[&](unsigned index) {
@@ -301,6 +315,24 @@ static void referenceControls(VAProfile profile)
 		d.pending=false;
 	};
 	busy(0);
+	// A display-only packet can name the earlier reconstruction
+	// while a newer hidden picture has not yet been synchronized.
+	if (tile) {
+		VAImageFormat fmt{};
+		fmt.fourcc=VA_FOURCC_NV12;
+		VAImage image{};
+		assert(!v.vaCreateImage(c,&fmt,w,h,&image));
+		d.pending=true;
+		const auto waits=d.waits;
+		assert(v.vaGetImage(c,ids[0],0,0,w,h,image.image_id)==VA_STATUS_ERROR_TIMEDOUT);
+		void* ptr=nullptr;
+		assert(v.vaMapBuffer(c,image.buf,&ptr)!=VA_STATUS_SUCCESS && !ptr);
+		assert(!d.reads && d.waits==waits+1 && d.issued==2);
+		d.pending=false;
+		assert(!v.vaGetImage(c,ids[0],0,0,w,h,image.image_id));
+		assert(d.waits==waits+2 && d.reads==1 && d.lastRead==1);
+		assert(!v.vaDestroyImage(c,image.image_id));
+	}
 	assert(!v.vaSyncSurface(c,ids[1]));
 	const bool bidirectional=profile==VAProfileH264High || profile==VAProfileHEVCMain;
 	if (bidirectional) {
@@ -326,6 +358,7 @@ static void referenceControls(VAProfile profile)
 			p.CurrPic.picture_id=ids[2];
 			p.pic_width_in_luma_samples=w;
 			p.pic_height_in_luma_samples=h;
+			p.pic_fields.bits.chroma_format_idc=1;
 			for (auto& r:p.ReferenceFrames) r.flags=VA_PICTURE_HEVC_INVALID;
 			p.ReferenceFrames[0].picture_id=ids[0];
 			p.ReferenceFrames[0].flags=VA_PICTURE_HEVC_RPS_ST_CURR_BEFORE;
@@ -349,14 +382,14 @@ static void referenceControls(VAProfile profile)
 	fmt.fourcc=VA_FOURCC_NV12;
 	VAImage image{};
 	assert(!v.vaCreateImage(c,&fmt,w,h,&image));
-	for (unsigned i=0;i<2;++i)
+	for (unsigned i=unsigned(tile);i<2;++i)
 		assert(!v.vaGetImage(c,ids[i],0,0,w,h,image.image_id));
 	assert(!v.vaDestroyImage(c,image.image_id) && d.reads==2);
 	assert(attempt(true,0)==VA_STATUS_SUCCESS);
 	assert(attempt(false,ids[0])==VA_STATUS_SUCCESS);
 	const unsigned issued=d.issued;
 	assert(issued==4+unsigned(bidirectional) && d.reuse==2);
-	assert(d.waits==waits+unsigned(bidirectional) && !v.vaDestroyContext(c,ctx));
+	assert(d.waits==waits+1 && !v.vaDestroyContext(c,ctx));
 	bind();
 	assert(attempt(false,ids[0])!=VA_STATUS_SUCCESS && d.issued==issued);
 	assert(attempt(true,0)==VA_STATUS_SUCCESS && d.issued==issued+1 && d.sequence==1);

@@ -244,6 +244,23 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 		|| !sync(s.span(AvcLayout::Output,s.selected))
 		|| (s.layout.lowDelay && !sync(s.span(AvcLayout::Mv,s.selected)))) return lose(B_BAD_DATA);
 	if (!valid(g)) return lose(B_NOT_ALLOWED);
+#ifdef N150_DESKTOP_SESSION
+	if (sChain) {
+		const auto* sample=sChain->visible(sSerial);
+		if (!sample) return lose(B_BAD_DATA);
+#ifdef __HAIKU__
+		// Record every test picture and then sparse samples during
+		// playback. This is completion, not a decoded-pixel verdict.
+		if (tag.sequence<=16 || !(tag.sequence%120))
+			dprintf("N150_VCS_SAMPLE gen=%llu file=%lu seq=%llu target=%lu serial=%llu id=%lu csb=%lu "
+				"el=%08lx mfx=%08lx conceal=%08lx width=%lu height=%lu\n",
+				(unsigned long long)g,(unsigned long)(tag.owner>>32),(unsigned long long)tag.sequence,
+				(unsigned long)tag.target,(unsigned long long)sample->serial,(unsigned long)sample->id,
+				(unsigned long)sample->cursor,(unsigned long)sample->status,(unsigned long)sample->error,
+				(unsigned long)sample->conceal,(unsigned long)s.layout.width,(unsigned long)s.layout.height);
+#endif
+	}
+#endif
 	s.slots[s.selected].visible=tag.sequence;
 	s.state=State::Visible;
 	out.result=RENKU_VLD_VISIBLE;

@@ -1,0 +1,26 @@
+TL18 #15 incremental host tests. No Haiku execution or hardware verdict.
+pacing rc=0
+stats rc=0
+archive rc=0
+boot rc=0
+video rc=0
+iris rc=0
+cold rc=0
+media rc=0
+vcs rc=0
+gl rc=0
+PASS system suite scenarios=86 archive_crc=OK repeat=73 HOST_FIXTURE=1 GPU=NOT_RUN
+PASS review-suite archives=7 negative=102 rate_boundaries=12 MODEL=1 GPU=NOT_RUN
+PASS suite ZIP32 STORE entries=36 CRC=OK refusals=27 HOST=1
+PASS private player host headers + model windows=2 frames=8 moves=16 negative=27 decode=CPU TARGET=NOT_RUN GPU=NOT_RUN
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN
+HOST_SUITE_STAGE=PASS corruption_refused=5 target=NOT_RUN
+PASS suite pacing + traffic synthetic=1 negatives=51 hardware_verdict=NONE
+PASS suite stats routes=2 window=480,488,4096 negatives=155 trailer_cuts=89 stdout=ASCII
+PASS dormant board: full pools, two manual cold refusals, three BCS frames, no permit, VT-d returned
+PASS private av1 NV12 dual_depth_mismatch=prebind_rejected submit=38 hidden=16 wait=38 read=38 reused=29 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private vp9 NV12 dual_depth_mismatch=prebind_rejected submit=39 hidden=3 wait=39 read=38 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private hevc NV12 dual_depth_mismatch=prebind_rejected submit=36 hidden=0 wait=36 read=36 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private av1 P010 dual_depth_mismatch=prebind_rejected submit=38 hidden=16 wait=38 read=38 reused=29 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private vp9 P010 dual_depth_mismatch=prebind_rejected submit=39 hidden=3 wait=39 read=38 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN
+PASS private hevc P010 dual_depth_mismatch=prebind_rejected submit=36 hidden=0 wait=36 read=36 reused=32 Y_UV=CPU_reference PTS=OK VCS=NOT_RUN

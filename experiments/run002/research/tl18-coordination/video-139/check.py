@@ -23,6 +23,11 @@ def run(argv, mode, rc=0):
                        text=True, timeout=15)
     assert p.returncode == rc, (mode, argv, p.returncode, p.stdout, p.stderr)
     assert "AddressSanitizer" not in p.stderr and "runtime error:" not in p.stderr
+    if len(argv) == 3 and argv[1] == "--verify-stream":
+        if mode == "pending":
+            assert "N150_VLD_FAILURE stage=WAIT reason=pending " in p.stderr, p.stderr
+        if mode == "no-offer":
+            assert "N150_VA_NEGOTIATION reason=capability " in p.stderr, p.stderr
     return p.stdout
 
 
@@ -78,6 +83,19 @@ assert not run(["/bin/bash", "./run.sh", "invalid"], "invalid", 2)
 assert not Path("invalid/video").exists()
 for row, software, unqualified, other, (name, codec, _, depth) in zip(rows, cpu, no_offer, other_depth, CASES):
     replay = int(codec in ("vp9", "av1"))
+    for folder, backend in (("results model", "VA"), ("results cpu", "CPU")):
+        if backend == "CPU" and codec == "av1" and not have_dav1d:
+            continue
+        raw = (Path(folder)/"video"/(name+".log")).read_text().splitlines()
+        stage = "ready" if backend == "VA" else "device"
+        assert len([r for r in raw if r.startswith(f"N150_VA_OPEN clip={name} stage={stage} ")]) == 1
+        decoded_by = "libdav1d" if backend == "CPU" and codec == "av1" else codec
+        read = 256*144*3*(8+replay)//(1 if depth == 10 else 2) if backend == "VA" else 0
+        row_re = (rf"N150_DECODE clip={name} backend={backend} decoder={decoded_by} depth={depth} "
+                  rf"duration_us=[1-9]\d* cpu_us=\d+ YUV_read_bytes={read} latency_p50_us=(\d+) "
+                  rf"latency_p95_us=(\d+) latency_p99_us=(\d+) scanout=NOT_RUN")
+        times, = [m.groups() for r in raw if (m := re.fullmatch(row_re, r))]
+        assert list(map(int, times)) == sorted(map(int, times))
     count = 8 + replay
     fmt = "NV12" if depth == 8 else "P010"
     suffix = rf"pixels=OK close=OK drops=0 repeats={replay} check_fps=\d+\.\d+ cpu_pct=\d+\.\d+ p95_us=\d+ p99_us=\d+"

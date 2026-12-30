@@ -64,7 +64,8 @@ public:
 		if (!c || c->state!=VcsContinuation::Active || lost || spent || pending || pendingRoot
 			|| installed || hws || started || image.cpu || ticket.serial || !lastIova || !lastTicket
 			|| !proof.same(prior) || !proof.valid(owner.epoch) || !retired.loaded
-			|| completed!=proof.serial || (c->proof.epoch && !proof.newer(c->proof))) return false;
+			|| completed!=proof.serial || c->visibleSerial!=completed
+			|| (c->proof.epoch && !proof.newer(c->proof))) return false;
 		// The initial service chain covers AVC only. A retired frame
 		// with a decode error may return to BCS but cannot seed a file.
 		if ((retired.error&VcsContext::errorMask) || (retired.conceal&VcsContext::concealMask))

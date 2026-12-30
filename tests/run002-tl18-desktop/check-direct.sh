@@ -182,16 +182,21 @@ if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_
         bits=8
         if [[ $name == h264-ip ]]; then codec=h264; fi
         if [[ $name == hevc-main10 ]]; then bits=10; fi
-        N150_TEST_COPY=1 N150_WINDOW=1 ./unexported "corpus/$name.mkv" "$codec" "$bits"
+        N150_TEST_COPY_CLIP=1 N150_WINDOW=1 ./unexported "corpus/$name.mkv" "$codec" "$bits"
     done
     cp corpus/h264-ip.mkv appended.mkv
     printf x >>appended.mkv
-    N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 ./unexported appended.mkv h264 8
-    N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 N150_TEST_STREAMING=1 \
+    N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 ./unexported appended.mkv h264 8
+    N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 N150_TEST_STREAMING=1 \
         ./unexported corpus/h264-ip.mkv h264 8
     for fault in copy-lost copy-short; do
         touch "$fault"
-        N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_LOST=1 ./unexported corpus/h264-ip.mkv h264 8
+        N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_LOST=1 ./unexported corpus/h264-ip.mkv h264 8 2>"$fault.log"
+        if [[ $fault == copy-lost ]]; then
+            grep -q '^N150_VLD_FAILURE stage=SUBMIT reason=ioctl ' "$fault.log"
+        else
+            grep -q '^N150_VLD_FAILURE stage=READ reason=reply ' "$fault.log"
+        fi
         rm "$fault"
     done
     if [[ ${N150_TEST_COPY:-0} == only ]]; then exit 0; fi

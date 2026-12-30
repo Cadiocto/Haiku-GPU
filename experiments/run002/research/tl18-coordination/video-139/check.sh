@@ -25,7 +25,7 @@ flags=(-std=c++17 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -O2 -g
        -isystem "$sdk" -isystem "$va" -isystem "$gl")
 cc -shared -fPIC -O2 -DHAVE_SECURE_GETENV -Dioctl=n150ModelCall \
     -DSYSCONFDIR="\"$tmp\"" -DVA_DRIVERS_PATH="\"$tmp\"" \
-    -I"$va" -I"$va/va" "$va"/{va.c,va_compat.c,va_str.c,va_trace.c,va_renku.c} \
+    -I"$va" -I"$va/va" "$va"/{va.c,va_compat.c,va_str.c,va_trace.c} "$d/media/libva/va_renku.c" \
     -Wl,-soname,libva.so.2 -Wl,--version-script,"$va/va/libva.syms" -ldl -o libva.so.2
 g++ "${flags[@]}" -Dioctl=n150ModelCall -shared -fPIC "$d/media/libva/renku_iHD.cpp" -o renku_iHD_drv_video.so
 libs=("$sdk"/{libavcodec/libavcodec,libavutil/libavutil}.a)

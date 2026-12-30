@@ -367,10 +367,16 @@ struct ColdBatch {
 		// The physical RCS0 AUX base, invalidate and poll must agree.
 		// Do not accept the COMPCS0 register from the original #7 pair,
 		// a memory semaphore, intervening commands or a different test.
-		return pipe(0x103021) && pipe(0x104000) && bases() && pipe(0x100404,0x200)
+		if (!(pipe(0x103021) && pipe(0x104000) && bases() && pipe(0x100404,0x200)
 			&& pipe(0x104000) && fixed(0x11000001,0x7008,0x04000400)
-			&& pipe(0x100000,0x200) && fixed(0x69041312) && aux()
-			&& pipe(0x100000,0x200) && fixed(0x69041310) && pipe(0x100000) && binding()
+			&& pipe(0x100000,0x200) && fixed(0x69041312) && aux())) return false;
+		// The first context switch in iris-client --require-iris also
+		// flushes a compute *initializer*, before a draw or any dispatch.
+		// Mesa iris_finish_batch emits ISP invalidate and CS stall here.
+		// Admit no walker, program, memory wait or indirect state in it.
+		if (left==12) return job.sequence==2 && job.count==4
+			&& pipe(0x100202) && pipe(0x100020);
+		return pipe(0x100000,0x200) && fixed(0x69041310) && pipe(0x100000) && binding()
 			&& pipe(0x100000,0x200) && fixed(0x69041312)
 			&& pipe(0x100404,0x200) && pipe(0x104000)
 			&& pipe(0x40103021) && pipe(0x104000)
@@ -462,7 +468,7 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 	if (control) {
 		if (!ColdBatch{job,words,end,ps.scratch,ps.refs}.check(ps.fine)
 			|| words[end]!=0x7a000004
-			|| words[end+1]!=(ps.refs.buffer ? 0x104000u:0x10007021u)) return false;
+			|| words[end+1]!=(job.slot ? 0x104000u:0x10007021u)) return false;
 	}
 	for (unsigned i=1;i<job.count;++i) {
 		const auto& b=job.objects[i];
@@ -568,7 +574,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	if (&last==&next) return false;
 	next={};
 	if (!fResources.aux || !matches(vm,t) || !irisControlSlot(fSlot,fSequence)
-		|| fSlot!=unsigned(fResources.buffer!=0)) return false;
+		|| (!fSlot && fResources.buffer)) return false;
 	const uint64_t expected=fSlot ? fSequence-1:1;
 	if (fFineSequence!=expected || fBefore!=expected-1) return false;
 	const auto& job=*vm.image();
@@ -611,19 +617,24 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 			if (last.fine!=fFineAddress || last.fineBo!=fine->handle
 				|| last.fineSequence!=fBefore || !expectedState.same(fResources)) return false;
 		}
-		const auto* code=object(fResources.shader);
-		const auto* target=object(fResources.buffer);
-		if (!code || !target || code->writable || !target->writable
-			|| target->gpuVa+kGpuPage!=fResources.buffer || target->bytes!=4*kGpuPage
-			|| code->gpuVa!=fResources.shader || code->bytes!=65536
-			|| program.size!=code->bytes || !vm.independent(program.bytes,program.size))
-			return false;
-		programBo=code->handle;
-		targetBo=target->handle;
-		if (fSequence>2 && (last.programBo!=programBo || last.targetBo!=targetBo)) return false;
-		uint8_t prefix=0;
-		for (unsigned i=0;i<64;++i) prefix|=program.bytes[i];
-		if (!prefix || __builtin_memcmp(code->storage,program.bytes,program.size)) return false;
+		if (computeSetupOnly()) {
+			if (fSequence!=2 || fBytes!=360 || vm.expanded() || job.previousCookie
+				|| program.bytes || program.size) return false;
+		} else {
+			const auto* code=object(fResources.shader);
+			const auto* target=object(fResources.buffer);
+			if (!code || !target || code->writable || !target->writable
+				|| target->gpuVa+kGpuPage!=fResources.buffer || target->bytes!=4*kGpuPage
+				|| code->gpuVa!=fResources.shader || code->bytes!=65536
+				|| program.size!=code->bytes || !vm.independent(program.bytes,program.size))
+				return false;
+			programBo=code->handle;
+			targetBo=target->handle;
+			if (fSequence>2 && (last.programBo!=programBo || last.targetBo!=targetBo)) return false;
+			uint8_t prefix=0;
+			for (unsigned i=0;i<64;++i) prefix|=program.bytes[i];
+			if (!prefix || __builtin_memcmp(code->storage,program.bytes,program.size)) return false;
+		}
 	}
 	// The cold linear test never needs a compressed surface. Reject even
 	// an unused mapping in the auxiliary allocation.
@@ -632,7 +643,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
-	if (fSlot) {
+	if (fResources.buffer) {
 		const auto* pool=object(fResources.pool);
 		const auto* dynamic=object(fResources.idd);
 		const auto* surface=object(fResources.surface);

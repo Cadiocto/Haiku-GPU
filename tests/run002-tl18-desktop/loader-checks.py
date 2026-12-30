@@ -109,7 +109,8 @@ assert main.count('#include "N150PlayerCheck.h"') == 1
 start = main.index('int\nmain(int argc, char** argv)')
 body = main[start:main.index('EventQueue::CreateDefault();', start)]+'return 88;\n}\n'
 compile(player/'N150Player', '#include "paths.h"\n#define N150_DIRECT_PRODUCER 1\n'
-        '#include "N150DirectSlot.h"\n#include "N150PlayerCheck.h"\n'+body, '-Wl,--wrap=stat',
+        '#include "N150DirectSlot.h"\n#include "N150PlayerCheck.h"\n'
+        'namespace n150_player { int run(const char*) { __builtin_trap(); } }\n'+body, '-Wl,--wrap=stat',
         '-Wl,--export-dynamic-symbol=n150_player_claim_v2', '-L'+str(player/'lib'),
         '-Wl,--no-as-needed', '-l:libmedia.so', '-ldl')
 

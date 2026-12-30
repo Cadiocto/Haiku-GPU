@@ -302,6 +302,21 @@ status_t reserveIris()
 // Under sLock, only for the next available delegated file. Asking for an
 // identity is not authorization. The independently pinned authority must
 // recognize this publisher, team, epoch and serial and keep them live.
+#ifdef N150_DESKTOP_LIVE_PORTS
+void abandonIris()
+{
+	if (!sIrisRecipient) return;
+	if (sNext==UINT32_MAX || sIrisRecipient!=sNext+1 || !sIris.issuer
+		|| !sIris.issuer->abandonUnpublished(*sOwner,sIris.peer,
+			{sPublisher,sEpoch,sRecipient.team,sIrisRecipient})) {
+		sQuarantined=true;
+		return;
+	}
+	++sNext;
+	sIrisRecipient=0;
+	sRecipient={};
+}
+#endif
 void attachIris(team_id team
 #ifdef N150_DESKTOP_LIVE_PORTS
 	,const LiveRecipient& app
@@ -325,26 +340,42 @@ void attachIris(team_id team
 		authorized=rc==B_OK && !sQuarantined && identifyRecipient(team,&app).same(app)
 			&& r.authority->authorize(sPublisher,team,sEpoch,sNext+1,p);
 		if (!authorized) {
-			if (rc==B_OK) sQuarantined=true;
-			sIrisRecipient=0;
-			sRecipient={};
+			if (rc==B_OK) abandonIris();
+			else if (!sQuarantined) {
+				sIrisRecipient=0;
+				sRecipient={};
+			}
 		}
 #ifdef __HAIKU__
-		dprintf("N150_IRIS_FILE gen=%llu team=%ld file=%lu measure=%ld issued=%u\n",
-			(unsigned long long)sEpoch,long(team),(unsigned long)(sNext+1),long(rc),unsigned(authorized));
+		if (!authorized)
+			dprintf("N150_IRIS_DECLINE gen=%llu team=%ld measure=%ld retained=%u\n",
+				(unsigned long long)sEpoch,long(team),long(rc),unsigned(sQuarantined));
 #endif
 	}
 #endif
 	if (!authorized || p.team!=team || p.epoch!=sEpoch || p.serial!=sNext+1
-		|| p.reference.bytes || p.reference.size) return;
+		|| p.reference.bytes || p.reference.size) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (!sQuarantined) abandonIris();
+#endif
+		return;
+	}
 	p.reference={r.code,sizeof(r.code)};
-	if (!r.peer.connect(*sOwner,p,r.gate)) return;
+	if (!r.peer.connect(*sOwner,p,r.gate)) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+		abandonIris();
+#endif
+		return;
+	}
 	if (r.port.bindOwner(r.peer,{r.queue,r.dpc->queue_dpc})) {
 		r.serial=p.serial;
 #ifdef N150_DESKTOP_LIVE_PORTS
 		r.team=team;
 #endif
 	} else if (!r.peer.disconnect(sEpoch,p.serial)) sQuarantined=true;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	else abandonIris();
+#endif
 }
 
 DesktopClient* lookup(uint32_t);
@@ -364,6 +395,10 @@ void detachIris()
 		if (r.issuer) {
 			const bool clean=r.issuer->returned(sPublisher,r.team,proof);
 			if (sIrisRecipient) {
+#ifdef __HAIKU__
+				dprintf("N150_IRIS_RETURN gen=%llu team=%ld file=%lu returned=%u\n",
+					(unsigned long long)proof.epoch,long(r.team),(unsigned long)proof.serial,unsigned(clean));
+#endif
 				if (!clean) sQuarantined=true;
 				sRecipient={};
 				sIrisRecipient=0;
@@ -542,6 +577,10 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 			sIris.serial=0;
 #ifdef N150_DESKTOP_LIVE_PORTS
 			sIris.team=0;
+			if (sIrisRecipient) {
+				abandonIris();
+				return sQuarantined ? B_BUSY:B_NOT_ALLOWED;
+			}
 #endif
 			++sNext;
 			return B_NOT_ALLOWED;
@@ -580,6 +619,11 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		c.permits=permits;
 #ifdef N150_DESKTOP_LIVE_PORTS
 		c.recipient=recipient;
+#ifdef __HAIKU__
+		if (sIrisRecipient && sIrisRecipient==*serial && (permits&kIrisRole))
+			dprintf("N150_IRIS_FILE gen=%llu team=%ld file=%lu measure=0 issued=1\n",
+				(unsigned long long)sEpoch,long(team),(unsigned long)*serial);
+#endif
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 		c.video=video;

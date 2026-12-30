@@ -27,6 +27,9 @@ START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
 		fprintf(stderr, "N150Player: private Media Kit missing\n");
 		return 1;
 	}
+	if (argc >= 2 && argv != NULL && argv[1] != NULL
+		&& strcmp(argv[1], "--suite-window") == 0)
+		return argc == 3 ? n150_player::run(argv[2]) : 2;
 	if (getenv("RENKU_N150_PRIVATE_VA") == NULL
 		&& setenv("RENKU_N150_PRIVATE_VA", "auto-direct", 1) != 0)
 		return 1;
@@ -46,7 +49,9 @@ def stage(root):
         raise ValueError("stage the isolated window worker first")
     header = root / KIT / "N150PrivatePlugin.h"
     check = root / APP / "N150PlayerCheck.h"
-    if any(p.is_symlink() or p.exists() for p in (header, check)):
+    window = root / APP / "N150PlayerWindow.h"
+    scene = root / APP / "N150DesktopRun.h"
+    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene)):
         raise ValueError("overlay exists")
     def patch(name, before, after):
         if src[name].count(before) != 1:
@@ -55,7 +60,7 @@ def stage(root):
     for name in (APP+"MainApp.cpp", APP+"MediaPlayer.rdef"):
         patch(name, "application/x-vnd.Haiku-MediaPlayer", "application/x-vnd.RenkuOS-N150Player")
     app = APP+"MainApp.cpp"
-    patch(app, '#include "EventQueue.h"', '#include "EventQueue.h"\n#include "N150PlayerCheck.h"')
+    patch(app, '#include "EventQueue.h"', '#include "EventQueue.h"\n#include "N150PlayerCheck.h"\n#include "N150PlayerWindow.h"')
     patch(app, "int\nmain()", "int\nmain(int argc, char** argv)")
     patch(app, "MediaPlayer Current Playlist", "N150Player Current Playlist")
     patch(app, "\t_InstallPlaylistMimeType();", "")
@@ -73,8 +78,9 @@ def stage(root):
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
-    for item in (header, check):
+    for item in (header, check, window):
         item.write_bytes((HERE/item.name).read_bytes())
+    scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

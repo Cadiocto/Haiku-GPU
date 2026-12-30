@@ -23,8 +23,8 @@ struct RcsIrisProgram {
 	const uint8_t* bytes;
 	uint32_t size;
 };
-// The only admitted sequence is one full render initializer followed
-// by complete, separately validated control dispatches. Physical tags
+// Render initializer then a shaderless compute setup, or separately
+// validated compute control dispatches. Physical tags
 // never wrap and may exhaust earlier if the owner served another file.
 inline bool irisControlSlot(unsigned slot,uint64_t sequence)
 {
@@ -58,6 +58,9 @@ public:
 		const DmaPage (&global)[kRcsGlobalPages],const NativeRcsIrisVm&,
 		const rcs_file::Ticket&);
 	bool intact(const NativeRcsIrisVm&,const rcs_file::Ticket&) const;
+	// Available only after staging and a complete primary decode. Never
+	// infer a shaderless command from a user-provided size or object count.
+	bool computeSetupOnly() const { return fSlot==1 && fResources.aux && !fResources.buffer; }
 	bool controlStep(const NativeRcsIrisVm&,const rcs_file::Ticket&,
 		const RcsIrisStep& retired,RcsIrisProgram,RcsIrisStep& next) const;
 	// Never compare the GPU-owned saved context after a load.

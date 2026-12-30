@@ -40,10 +40,11 @@ public:
 	static bool ipPoolSize(int count) { return count>=2 && count<=20; }
 	static bool hcpPoolSize(int count) { return count>=3 && count<=20; }
 
-	bool attach(AVCodecContext& codec, uint32_t codecs)
+	bool attach(AVCodecContext& codec, uint32_t codecs, unsigned requiredDepth=0)
 	{
 		const auto display=displayOf(codec.hw_device_ctx);
 		if (fOwner || !display || !codecs || codec.opaque || avcodec_is_open(&codec)
+			|| (requiredDepth && requiredDepth!=8 && requiredDepth!=10)
 			|| ((codecs&RENKU_N150_CODEC_AVC_IP_ONLY) && (codecs!=RENKU_N150_CODEC_AVC_IP_ONLY
 				|| codec.codec_id!=AV_CODEC_ID_H264 || codec.extra_hw_frames>0))
 			|| ((codecs&RENKU_N150_CODEC_HCP_IP_ONLY) && (codecs!=RENKU_N150_CODEC_HCP_IP_ONLY
@@ -59,6 +60,7 @@ public:
 		fVisibleHeight=codec.height;
 		fOwner=&codec;
 		fCodecs=codecs;
+		fRequiredDepth=requiredDepth;
 		fDisplay=display;
 		codec.opaque=this;
 		codec.get_format=choose;
@@ -161,6 +163,10 @@ private:
 		if (*choices!=AV_PIX_FMT_VAAPI) return AV_PIX_FMT_NONE;
 		const bool ten=codec->sw_pix_fmt==AV_PIX_FMT_YUV420P10LE;
 		if (!ten && codec->sw_pix_fmt!=AV_PIX_FMT_YUV420P) return AV_PIX_FMT_NONE;
+		// A device may advertise both NV12 and P010 (even under the
+		// same AV1 profile). Match the *stream* before allocating a
+		// surface pool or binding a VLD context for the fixed corpus.
+		if (gate.fRequiredDepth && gate.fRequiredDepth!=(ten ? 10u:8u)) return AV_PIX_FMT_NONE;
 		const bool ip=gate.fCodecs==RENKU_N150_CODEC_AVC_IP_ONLY;
 		if (ip && (codec->codec_id!=AV_CODEC_ID_H264 || codec->profile!=AV_PROFILE_H264_HIGH
 			|| ten || codec->has_b_frames || codec->refs!=1 || codec->extra_hw_frames>0
@@ -227,6 +233,7 @@ private:
 
 	AVCodecContext* fOwner=nullptr;
 	uint32_t fCodecs=0;
+	unsigned fRequiredDepth=0;
 	int fWidth=0,fHeight=0,fVisibleWidth=0,fVisibleHeight=0;
 	AVPixelFormat fExpected=AV_PIX_FMT_NONE;
 	VADisplay fDisplay=nullptr;

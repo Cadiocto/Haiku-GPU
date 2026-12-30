@@ -28,7 +28,7 @@ extern "C" FILE* __wrap_fopen(const char* name,const char* mode)
 {
 	static const char prefix[]="/boot/system/data/n150-test/";
 	if (!strncmp(name,prefix,sizeof(prefix)-1)) {
-		assert(!strcmp(mode,"rb") && getenv("N150_TEST_COPY"));
+		assert(!strcmp(mode,"rb") && getenv("N150_TEST_COPY_CLIP"));
 		char local[100];
 		const int len=snprintf(local,sizeof(local),"corpus/%s",name+sizeof(prefix)-1);
 		assert(len>0 && len<int(sizeof(local)));
@@ -260,7 +260,7 @@ extern "C" bool open_stream(const char* path,const char* name)
 	auto* format=&d.fInputFormat;
 	auto* codecParams=d.input->streams[0]->codecpar;
 	PlayerSource movie{};
-	if (getenv("N150_TEST_COPY")) {
+	if (getenv("N150_TEST_COPY_CLIP")) {
 		assert((movie.file=fopen(path,"rb")));
 		fSource=&movie;
 	}

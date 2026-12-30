@@ -111,6 +111,8 @@ with tempfile.TemporaryDirectory() as work:
             assert path.read_text().count('#define N150_DESKTOP_'+role+' 1')==1
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
+    if environ.get('N150_PINNED_KERNEL'):
+        run('bash',root/'tests/run002-tl18/check-pinned-kernel.sh',mod,environ['N150_PINNED_KERNEL'])
     if environ.get('N150_PRIVATE_CHECK')=='1':
         private=tmp/'private.sha256'
         stage=runpy.run_path(str(base/'integration/stage-private-controls.py'))['stage']

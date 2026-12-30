@@ -32,6 +32,16 @@ public:
 		return true;
 	}
 	uint64_t last() const { return proof.serial; }
+	// A forced drain in UNBIND may evict very real work. It must not be
+	// mistaken for an acknowledged WAIT with synchronized output.
+	const VcsEviction* visible(uint64_t serial) {
+		if (state!=Active || !serial || serial!=visibleSerial+1 || !observed.loaded
+			|| observed.serial!=serial || observed.id!=serial
+			|| (observed.error&VcsContext::errorMask)
+			|| (observed.conceal&VcsContext::concealMask)) return nullptr;
+		visibleSerial=serial;
+		return &observed;
+	}
 private:
 	friend class NativeVcsPlatform;
 	friend class NativeVcsPark;
@@ -39,7 +49,8 @@ private:
 	enum { Cold, Active, Stopped, Ready } state=Cold;
 	NativeVcsBacking* backing=nullptr;
 	VcsParkReturn proof{};
-	VcsEviction eviction{};
+	VcsEviction eviction{},observed{};
+	uint64_t visibleSerial=0;
 	n150_vcs_grant gate{};
 	uint64_t iova=0,ticket=0;
 };
@@ -425,6 +436,7 @@ private:
 		const auto proof=fLoaded ? VcsEviction{fSerial,fId,fCursor,fStatus,fError,fMbs,true}
 			:VcsEviction{};
 		if (!f.unbind(f.cookie,f.epoch,g,proof) || !f.evicted(f.cookie,f.epoch)) return fail();
+		if (f.continuation && proof.loaded) f.continuation->observed=proof;
 		fClaimed=fArmed=fLoaded=fStopped=false;
 		g={};
 		return B_OK;

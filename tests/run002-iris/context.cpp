@@ -412,6 +412,7 @@ void run(unsigned slot,bool current) {
 }
 #include "pair.inc"
 #include "repeat.inc"
+#include "draw-init.inc"
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
@@ -420,6 +421,15 @@ int main()
 		run(1,current);
 		assert(vm.releaseGeneration({current?8u:7u,2,202}));
 	}
+	const auto draw=fork();
+	assert(draw>=0);
+	if (!draw) {
+		drawSetupPair();
+		_exit(0);
+	}
+	int drawCode=0;
+	assert(waitpid(draw,&drawCode,0)==draw && WIFEXITED(drawCode) && !WEXITSTATUS(drawCode));
+	puts("PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN");
 	const auto recorder=fork();
 	assert(recorder>=0);
 	if (!recorder) {

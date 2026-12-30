@@ -17,7 +17,7 @@ struct DesktopMedia {
 	n150_media::NativeMediaIssuer* issuer=nullptr;
 	n150_media::VcsContinuation continuation;
 	uint32_t delegated=0;
-	bool boardHeld=false;
+	bool boardHeld=false,returned=false;
 #endif
 	bool module=false,claimed=false,spent=false;
 	bool entered=false,recovery=false,pinned=false,uncertain=false;
@@ -89,7 +89,8 @@ bool mediaOwner(team_id team,uint64_t epoch,uint32_t serial)
 		return;
 	}
 	r.delegated=0;
-	if (!r.uncertain && r.continuation.ready(sEpoch)) r.spent=false;
+	if (r.returned && !r.uncertain && r.continuation.ready(sEpoch)) r.spent=false;
+	r.returned=false;
 }
 #endif
 bool mediaPermission(team_id team,uint64_t epoch,uint32_t serial,MediaPermission& p)
@@ -231,9 +232,10 @@ bool mediaStopInRange(const DesktopMedia& r,const n150_media::VcsParkReturn& pro
 {
 	if (!proof.valid(sEpoch)) return false;
 #ifdef N150_DESKTOP_LIVE_PORTS
-	if (r.issuer && r.delegated==r.permission.offer.serial
-		&& r.permission.offer.caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY)
-		return proof.serial>r.sequence && proof.serial==proof.id;
+	if (r.issuer)
+		return r.delegated && r.delegated==r.permission.offer.serial
+			&& r.permission.offer.caps.codecs==RENKU_N150_CODEC_AVC_IP_ONLY
+			&& proof.serial>r.sequence && proof.serial==proof.id;
 #endif
 	return !(r.permission.offer.hcp() || r.sequence) || proof.serial<=r.sequence;
 }
@@ -248,7 +250,10 @@ status_t giveMedia(void* cookie,const n150_media::VcsParkReturn* proof)
 #ifdef N150_DESKTOP_LIVE_PORTS
 	if (r.issuer && r.delegated==r.permission.offer.serial && proof) {
 		// A stale, incomplete or failed continuation remains spent.
-		if (r.continuation.returned(*proof)) r.sequence=proof->serial;
+		if (r.continuation.returned(*proof)) {
+			r.sequence=proof->serial;
+			r.returned=true;
+		}
 	}
 #endif
 #ifdef __HAIKU__

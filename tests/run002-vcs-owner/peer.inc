@@ -131,7 +131,17 @@ static void runVcsChain(unsigned scenario)
 			return;
 		}
 		uint32_t n=0,y=0,uv=0;
-		assert(runVcsPrediction(epoch,picture::serial+i,n,y,uv)==B_OK && n==3 && !y && !uv);
+		const auto status=runVcsPrediction(epoch,picture::serial+i,n,y,uv);
+		if (scenario==ChainLostWait || scenario==ChainMfxError) {
+			assert(status!=B_OK && n==1 && submitted==5);
+			assert(next.stop()==B_OK && next.receipt(proof) && proof.newer(owner.previous));
+			assert(proof.serial==5 && !chain.returned(proof) && !chain.ready(epoch) && !references);
+			NativeVcsPark again;
+			assert(again.start(storage,l)==B_NOT_ALLOWED && !references);
+			puts("PASS forced drain after lost WAIT or MFX error cannot authorize another file");
+			return;
+		}
+		assert(status==B_OK && n==3 && !y && !uv);
 		assert(next.stop()==B_OK && next.receipt(proof) && proof.newer(owner.previous));
 		assert(!references && !chain.ready(epoch) && !chain.returned(owner.previous));
 		assert(owner.resumePeer(epoch,2,&proof) && chain.returned(proof));

@@ -21,9 +21,9 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed'.split()
 NAMES = {'SUMMARY.txt', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
-NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after'])
+NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
 BOARD = 'pci_8086_46d4_1e50_8039=confirmed source=pci.bus_manager matches=1 revision=0'
 N = r'(0|[1-9][0-9]{0,19})'
@@ -370,7 +370,7 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              'GL compute', 'GL draw', 'GL texture', 'Video suite', *PROFILES]
+              'GL compute', 'GL draw', 'GL texture', 'Mixed', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
@@ -607,7 +607,37 @@ def peer(files, codes, logs, owner, rcs, rates):
     return result
 
 
-def gl(files, codes, name):
+def iris_evidence(log, gen, name, ids, totals):
+    board = log.index(one(log, 'N150_BOARD_BIND '))
+    require(len(ids) == len(totals) == 2 and 0 < ids[0] < ids[1] < 2**32, 'two distinct Iris files')
+    expected_team, previous, jobs = 0, board, []
+    for fd, count in zip(ids, totals):
+        issue = one([s for s in log if f' file={fd} ' in s], 'N150_IRIS_FILE ')
+        team, = numbers(f'N150_IRIS_FILE gen={gen} team={P} file={fd} measure=0 issued=1', issue, 'Iris grant')
+        require(team < 2**31 and (not expected_team or expected_team == team), 'Iris team')
+        expected_team = team
+        ret = one([s for s in log if f' file={fd} ' in s], 'N150_IRIS_RETURN ')
+        require(ret == f'N150_IRIS_RETURN gen={gen} team={team} file={fd} returned=1', 'Iris return')
+        first, last = log.index(issue), log.index(ret)
+        require(previous < first < last, 'Iris open ordering')
+        witness = [i for i, row in enumerate(log) if row.startswith('N150_RCS_IRIS') and f' file={fd} ' in row]
+        require(len(witness) == count and (2 if name == 'compute' else 3) <= count <= 2046
+                and first < witness[0] and witness[-1] < last, 'Iris completion count')
+        sizes = []
+        for n, i in enumerate(witness, 1):
+            size, objects = numbers(f'N150_RCS_IRIS gen={gen} team={team} file={fd} seq={n} slot={int(n>1)} '
+                                    f'bytes={P} objects={P} returned=1 state=completed stage=return',
+                                    log[i], 'Iris completion')
+            require(size < 10**8 and not size % 4 and objects < 10**5, 'Iris job shape')
+            sizes.append(size)
+        require((sizes[:2] == [448, 768]) if name == 'compute' else (sizes[:3] == [448, 360, 2464]),
+                'Iris initializer without workload')
+        previous = last
+        jobs.append(count)
+    return dict(team=expected_team, files=ids, completions=jobs, independent_engine_trace=True)
+
+
+def gl(files, codes, name, measured, gen):
     require(codes.get('loader') == codes.get(name) == 0, 'Iris command status')
     require(lines(files, 'loader.log') == ['N150_MESA_LINK=PASS EGL=private DRM=private CONTEXT=none GPU=NOT_RUN'],
             'EGL loader')
@@ -618,12 +648,20 @@ def gl(files, codes, name):
                     texture='contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2')[name]
     require(rows.pop() == f'PASS adapter=iris-46d4 cycles=2 {workload} rcs_receipts={count} scanout=NOT_RUN',
             'Iris result')
+    ids, totals = [], []
+    if measured or any(s.startswith('IRIS_FD') for s in rows):
+        stride = 2 if name == 'compute' else count//2
+        for offset in (0, stride):
+            require(len(rows) > offset, 'missing Iris fd')
+            fd, = numbers(f'IRIS_FD file={P}', rows.pop(offset), 'Iris fd')
+            ids.append(fd)
     if name == 'compute':
         require(len(rows) == 4 and rows[::2] == [f'SSBO_XOR word=1535 value=0x9e3{x}7c46 unchanged=3071 guards=2048'
                                               for x in (7, 6)], 'SSBO guards')
         for line in rows[1::2]:
             new, done = numbers(f'IRIS_RCS_COMPUTE new_requests={P} completed={P}', line, 'compute receipt')
             require(new <= done, 'compute delta')
+            totals.append(done)
     else:
         texture = name == 'texture'
         if texture:
@@ -641,7 +679,12 @@ def gl(files, codes, name):
             require(done == submitted and done-previous >= (delta or [1])[0]
                     and pixels == ((2304000 if i%18>=16 else 16384) if texture else (1024, 1280, 1152, 1024)[i % 16 // 4]), 'stale frame')
             previous = done
-    return dict(client_receipts=count, readback=workload, independent_engine_trace=False)
+            if (i+1) % (count//2) == 0:
+                totals.append(done)
+    info = dict(client_receipts=count, readback=workload, independent_engine_trace=False)
+    if measured:
+        info.update(iris_evidence(lines(files, 'kernel.log'), gen, name, ids, totals))
+    return info
 
 
 def loader_links(files, codes):
@@ -668,6 +711,30 @@ def loader_links(files, codes):
             valid = valid and codes.get('loader') == 0
         result[name] = 'LINK_ONLY' if valid else 'INCONSISTENT'
     return result
+
+
+def avc_samples(log, gen, client, worker):
+    indices = [i for i, row in enumerate(log) if row.startswith('N150_VCS_SAMPLE')]
+    rings = [i for i, row in enumerate(log) if row.startswith('N150_BCS_VD0_RING')]
+    require(len(indices) == 11 and len(rings) == 4, 'incomplete per-picture observations')
+    bind = log.index(one(log, 'N150_BOARD_BIND '))
+    require(rings[1] < bind < rings[2] and rings[3] < log.index(one(log, 'N150_MEDIA_RETURN ')),
+            'VD0 window ordering')
+    for num, at in enumerate(indices, 1):
+        turn = int(num > 3)
+        fd, n, dim = (worker, num-3, '256 height=144') if turn else (client, num, '128 height=80')
+        require(rings[2*turn] < at < rings[2*turn+1], 'picture outside VD0 turn')
+        m = re.fullmatch(f'N150_VCS_SAMPLE gen={gen} file={fd} seq={n} target={P} serial={num} id={num} '
+                         'csb=(2|8194) el=([a-f0-9]{8}) mfx=([a-f0-9]{8}) conceal=([a-f0-9]{8}) '
+                         f'width={dim}', log[at])
+        require(m and int(m[1]) < 2**32-1 and (turn or int(m[1]) == 21+n%2), 'AVC picture tag')
+        el = int(m[3], 16)
+        require(el & 1 and not el & ((1<<30)|(1<<7)|(15<<1)|(15<<17))
+                and (not el & 0xc000 or (el & 0x8000 and not el & 0x3000))
+                and not (int(m[4], 16) & 0xfbff or int(m[5], 16) & 0xffff), 'AVC status')
+        if num in (3, 11):
+            require(' el='+m[3]+' ' in log[rings[2*turn+1]], 'VD0 last status')
+    return len(indices)
 
 
 def video(files, codes, log, owner, service, key):
@@ -699,7 +766,9 @@ def video(files, codes, log, owner, service, key):
     serial, = numbers(f'N150_MEDIA_RETURN gen={gen} profile={profile} team={pid} file={P} last={last} '
                       f'stop={stop} returned=1', receipt, 'VCS return')
     require(serial != owner['client'] and serial < 2**32, 'video file serial')
+    observed = avc_samples(log, gen, owner['client'], serial) if continued else None
     return dict(profile=profile, gen=gen, team=pid, file=serial, format=fmt, decoded=n, repeats=n-8,
+                observed_with_bootstrap=observed,
                 parked_serial=stop, last=last, check_fps=float(m[1]), cpu_pct=float(m[2]),
                 p95_us=int(m[3]), p99_us=int(m[4]), presentation='NOT_MEASURED')
 
@@ -803,7 +872,7 @@ def review(path, expected=None):
                 require(service['iris'] == 'ready' and
                         (('RCS0' in report['evidence']) if service.get('measured') else claims['RCS0'] == 'BLOCKED'),
                         'Iris without an exclusive service reservation')
-                data = gl(files, codes, key[3:])
+                data = gl(files, codes, key[3:], service.get('measured'), owner['gen'])
             elif key in PROFILES:
                 require(all(report['loaders'][key] == 'LINK_ONLY' for key in ('video/player.log', 'video/window.log')),
                         'missing private video loader receipts')

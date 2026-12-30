@@ -20,6 +20,11 @@ public:
 	Decoder(const Decoder&)=delete;
 	Decoder& operator=(const Decoder&)=delete;
 	~Decoder() { finish(); }
+	const char* openStage() const { return stage; }
+	int deviceStatus() const { return deviceRc; }
+	const char* activeDecoder() const {
+		return codec && codec->codec && codec->codec->name ? codec->codec->name:"unknown";
+	}
 	// A GL-capable private worker may consume ready VA surfaces in-process.
 	// Keep the v1 byte stream separate. No GL name, VADisplay or AVFrame
 	// can be sent over the socket to the Media Kit client.
@@ -136,6 +141,13 @@ public:
 		return false;
 	}
 private:
+	int openCodec(const AVCodec* decoder)
+	{
+		stage="avcodec";
+		const auto rc=avcodec_open2(codec,decoder,nullptr);
+		if (!rc) stage="ready";
+		return rc;
+	}
 	bool finish()
 	{
 		av_frame_free(&frame);
@@ -185,21 +197,25 @@ private:
 		}
 		// Native libva validates the exact render fd, QUERY, LIMITS and PCI
 		// tuple during creation. Check the advertised profile on this display.
+		stage="device";
 		AVDictionary* options=nullptr;
 		int rc=restricted ? av_dict_set(&options,"connection_type",hcp ? "renku-hcp":"renku-ip",0):0;
 		if (rc>=0) rc=av_hwdevice_ctx_create(&codec->hw_device_ctx,AV_HWDEVICE_TYPE_VAAPI,
 			"/dev/misc/n150_render",options,0);
 		av_dict_free(&options);
+		deviceRc=rc;
 		if (rc<0 || !codec->hw_device_ctx || !codec->hw_device_ctx->data
 			|| codec->hw_device_ctx->size<sizeof(AVHWDeviceContext)) return AVERROR(ENODEV);
 		const auto* dev=reinterpret_cast<AVHWDeviceContext*>(codec->hw_device_ctx->data);
 		if (!dev || !dev->hwctx || dev->type!=AV_HWDEVICE_TYPE_VAAPI) return AVERROR(ENODEV);
 		display=static_cast<AVVAAPIDeviceContext*>(dev->hwctx)->display;
+		stage="vendor";
 		const char* vendor=display ? vaQueryVendorString(display) : nullptr;
 		const char* expected=hcp ? "RenkuOS N150 HCP Main/Main10 IP subset"
 			:restricted ? "RenkuOS N150 AVC High IP subset":"RenkuOS N150 native VLD";
 		if (!vendor || strcmp(vendor,expected) || vaMaxNumProfiles(display)!=8)
 			return AVERROR(ENODEV);
+		stage="profiles";
 		VAProfile profiles[8]{};
 		int n=0;
 		if (vaQueryConfigProfiles(display,profiles,&n) || n<=0 || n>8) return AVERROR(ENODEV);
@@ -217,27 +233,29 @@ private:
 			for (int i=0;i<n;++i) if (profiles[i]==required) found=true;
 			if (!found) return AVERROR(ENODEV);
 			// AV1 shares profile 0 between NV12 and P010.
+			stage="format";
 			VAConfigAttrib rt{VAConfigAttribRTFormat,VA_ATTRIB_NOT_SUPPORTED};
 			if (vaGetConfigAttributes(display,required,VAEntrypointVLD,&rt,1)
 				|| rt.type!=VAConfigAttribRTFormat) return AVERROR(EIO);
 			if (rt.value==VA_ATTRIB_NOT_SUPPORTED
 				|| !(rt.value&(ten ? VA_RT_FORMAT_YUV420_10:VA_RT_FORMAT_YUV420))) return AVERROR(ENODEV);
 		}
+		stage="attach";
 		if (hcp) {
 			if (n>2 || (n==2 && profiles[0]==profiles[1])) return AVERROR(ENODEV);
 			for (int i=0;i<n;++i) {
 				if (profiles[i]!=VAProfileHEVCMain && profiles[i]!=VAProfileHEVCMain10)
 					return AVERROR(ENODEV);
 			}
-			if (!gate.attach(*codec,RENKU_N150_CODEC_HCP_IP_ONLY)) return AVERROR(ENODEV);
-			return avcodec_open2(codec,decoder,nullptr);
+			if (!gate.attach(*codec,RENKU_N150_CODEC_HCP_IP_ONLY,requiredDepth)) return AVERROR(ENODEV);
+			return openCodec(decoder);
 		}
 		if (restricted) {
 			// max_profiles is storage capacity. The IP display must expose
 			// exactly one logical VA profile, even though its wire has two bits.
 			if (n!=1 || profiles[0]!=VAProfileH264High
-				|| !gate.attach(*codec,RENKU_N150_CODEC_AVC_IP_ONLY)) return AVERROR(ENODEV);
-			return avcodec_open2(codec,decoder,nullptr);
+				|| !gate.attach(*codec,RENKU_N150_CODEC_AVC_IP_ONLY,requiredDepth)) return AVERROR(ENODEV);
+			return openCodec(decoder);
 		}
 		unsigned mask=0;
 		for (int i=0;i<n;++i) {
@@ -253,8 +271,8 @@ private:
 				default: return AVERROR(ENODEV);
 			}
 		}
-		if (!(mask&q.codec) || !gate.attach(*codec,mask)) return AVERROR(ENODEV);
-		return avcodec_open2(codec,decoder,nullptr);
+		if (!(mask&q.codec) || !gate.attach(*codec,mask,requiredDepth)) return AVERROR(ENODEV);
+		return openCodec(decoder);
 	}
 	// One fixed VA pool per worker. A successful wait applies to one
 	// allocation on that pool, not to an arbitrary frame with a reused ID.
@@ -354,6 +372,8 @@ private:
 		}
 	}
 	enum Phase { Idle, Delivering, Borrowed, Retiring } phase=Idle;
+	const char* stage="input";
+	int deviceRc=0;
 	const void* borrower=nullptr;
 	const AVBuffer *poolBuffer=nullptr,*allocation=nullptr;
 	const AVVAAPIFramesContext* targets=nullptr;

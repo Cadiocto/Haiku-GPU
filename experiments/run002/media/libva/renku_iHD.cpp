@@ -7,6 +7,8 @@
 #include "RenderMediaVld.h"
 #include "Run002VldTiles.h"
 #include <stdlib.h>
+#include <stdio.h>
+#include <errno.h>
 #include <string.h>
 #include <new>
 #include <sys/ioctl.h>
@@ -119,7 +121,9 @@ struct Driver {
 		in.context=context;
 		const auto before=in;
 		const auto& out=q.out;
-		if (lost || ioctl(fd,RENKU_N150_MEDIA_VLD,&q,sizeof(q))!=0
+		if (lost) return false;
+		const int rc=ioctl(fd,RENKU_N150_MEDIA_VLD,&q,sizeof(q));
+		if (rc!=0
 			|| memcmp(&in,&before,sizeof(in)) || !out.owner
 			|| (op!=RENKU_VLD_LIMITS && out.owner!=in.owner)
 			|| (op==RENKU_VLD_BIND ? out.context<=lastContext : out.context!=context)
@@ -129,6 +133,14 @@ struct Driver {
 			|| (op==RENKU_VLD_WAIT ? (out.result!=RENKU_VLD_PENDING
 				&& out.result!=RENKU_VLD_VISIBLE && out.result!=RENKU_VLD_RETIRED_ERROR)
 				: out.result!=RENKU_VLD_OK)) {
+			const int saved=errno;
+			const char* stage=op==RENKU_VLD_LIMITS ? "LIMITS":op==RENKU_VLD_BIND ? "BIND":
+				op==RENKU_VLD_SUBMIT ? "SUBMIT":op==RENKU_VLD_WAIT ? "WAIT":
+				op==RENKU_VLD_READ ? "READ":"UNBIND";
+			fprintf(stderr,"N150_VLD_FAILURE stage=%s reason=%s rc=%d errno=%d seq=%llu target=%u\n",
+				stage,rc ? "ioctl":"reply",rc,rc ? saved:0,(unsigned long long)before.sequence,
+				unsigned(before.target));
+			errno=saved;
 			// A lost submit acknowledgement must never cause a replay.
 			// Only the kernel owns the bound memory and final fd teardown.
 			lose();
@@ -148,13 +160,31 @@ struct Driver {
 		q.in.target=id;
 		q.in.timeout_ns=timeout;
 		if (!call(RENKU_VLD_WAIT,q)) return failed;
-		if (q.out.result==RENKU_VLD_PENDING) return VA_STATUS_ERROR_TIMEDOUT;
-		if (q.out.result==RENKU_VLD_RETIRED_ERROR) {
+		if (q.out.result!=RENKU_VLD_VISIBLE) {
+			if (timeout || q.out.result==RENKU_VLD_RETIRED_ERROR)
+				fprintf(stderr,"N150_VLD_FAILURE stage=WAIT reason=%s seq=%llu target=%u timeout_ns=%llu\n",
+					q.out.result==RENKU_VLD_PENDING ? "pending":"decode",
+					(unsigned long long)s->seq,id,(unsigned long long)timeout);
+			if (q.out.result==RENKU_VLD_PENDING) return VA_STATUS_ERROR_TIMEDOUT;
 			lose();
 			return VA_STATUS_ERROR_DECODING_ERROR;
 		}
 		s->visible=true;
 		s->sources=0; // the decoder no longer reads its reference pictures
+		return VA_STATUS_SUCCESS;
+	}
+	// NativeTileFile accepts one in-flight job for the entire pool.
+	// A hidden VP9/AV1 reconstruction gets no output AVFrame and thus
+	// no vaSyncSurface2 from the worker. Complete it before the next
+	// submission or a show_existing_frame READ of a prior resident slot.
+	// Do not mark the hidden image as displayed or copy its pixels.
+	VAStatus retireTiles()
+	{
+		if (mode && (mode->codec==RENKU_N150_CODEC_AV1 || mode->codec==RENKU_N150_CODEC_VP9))
+			for (const auto& s:surfaces) if (s.seq && !s.visible) {
+				const auto rc=wait(s.id,250000000);
+				if (rc!=VA_STATUS_SUCCESS) return rc;
+			}
 		return VA_STATUS_SUCCESS;
 	}
 	bool unbind(bool releaseHandles=false)
@@ -398,8 +428,9 @@ bool picture(const Driver& d,unsigned id,const void* bytes,const Target& t,Refer
 			const auto& b=p.pic_fields.bits;
 			const auto& a=p.slice_parsing_fields.bits;
 			const unsigned depth=d.mode->format==p10 ? 2:0;
-			if (d.hcp && (p.bit_depth_luma_minus8!=depth || p.bit_depth_chroma_minus8!=depth
-				|| b.chroma_format_idc!=1 || b.tiles_enabled_flag || b.entropy_coding_sync_enabled_flag
+			if (p.bit_depth_luma_minus8!=depth || p.bit_depth_chroma_minus8!=depth
+				|| b.chroma_format_idc!=1) return false;
+			if (d.hcp && (b.tiles_enabled_flag || b.entropy_coding_sync_enabled_flag
 				|| b.weighted_pred_flag || b.weighted_bipred_flag || a.long_term_ref_pics_present_flag
 				|| a.IdrPicFlag!=a.IntraPicFlag || a.IdrPicFlag!=a.RapPicFlag
 				|| (!d.serial && !a.IdrPicFlag))) return false;
@@ -543,6 +574,8 @@ VAStatus readImage(C c,VASurfaceID target,int x,int y,unsigned w,unsigned h,VAIm
 	if (d.lost || !d.pixels || d.mapped || !s || !s->bound || !s->visible || d.active==target
 		|| (d.hcp && s->seq!=d.serial) || x || y || d.image.image_id!=image || w!=s->width || h!=s->height
 		|| d.image.width!=w || d.image.height!=h) return invalid;
+	const auto rc=d.retireTiles();
+	if (rc!=VA_STATUS_SUCCESS) return rc;
 	renku_vld_control q{};
 	q.in.target=target;
 	q.in.sequence=s->seq;
@@ -666,6 +699,8 @@ void install(VADriverVTable& v)
 		auto& d=get(c);
 		auto* s=d.target(target);
 		if (d.lost || !d.context || d.contextId!=id || d.active || !s || !s->bound) return invalid;
+		const auto rc=d.retireTiles();
+		if (rc!=VA_STATUS_SUCCESS) return rc;
 		// The HCP ring exposes only the latest retired output. Do not
 		// replace it while the client owes a WAIT on another VA target.
 		if (d.hcp) for (const auto& pending:d.surfaces)

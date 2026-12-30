@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Compile the production private application and exercise the playback loop with model windows."""
+import os
+from pathlib import Path
+import struct
+import subprocess as sp
+import sys
+import tempfile
+import zipfile
+
+tests = Path(__file__).resolve().parent
+root = tests.parents[1]/'experiments/run002'
+up = Path(sys.argv[1]).resolve()
+app = Path(sys.argv[2]).resolve()/'src/apps/mediaplayer'
+h = up/'headers'
+assert (app/'N150PlayerWindow.h').read_bytes() == (root/'integration/N150PlayerWindow.h').read_bytes()
+assert (app/'N150DesktopRun.h').read_bytes() == (root/'app_server/N150DesktopRun.h').read_bytes()
+assert (app/'MainApp.cpp').read_text().count('n150_player::run(argv[2])') == 1
+with tempfile.TemporaryDirectory() as work:
+    temp = Path(work)
+    cxx = [os.environ.get('CXX', 'g++'), '-Wall', '-Wextra', '-Werror', '-O2', '-std=gnu++17']
+    (temp/'types.h').write_text('#include <stdint.h>\n#include <stddef.h>\n#include <sys/types.h>\n'
+        '#include <config/types.h>\ntypedef __haiku_addr_t addr_t;\n')
+    dirs = [h, h/'os', *(h/'os').glob('*'), h/'private/interface', h/'private/shared',
+            h/'os/add-ons/graphics', app, *app.glob('*'), *(app/'media_node_framework').glob('*')]
+    # Host byte-order intrinsic substitutes only for Haiku's libc macro.
+    sp.run([*cxx, '-Wno-unused-parameter', '-Wno-multichar', '-D__HAIKU__', '-include', temp/'types.h',
+            '-D__swap_int32=__builtin_bswap32', *['-isystem'+str(d) for d in dirs if d.is_dir()],
+            '-c', app/'MainApp.cpp', '-o', temp/'MainApp.o'], check=True)
+    symbols = sp.check_output(['nm', '-uC', temp/'MainApp.o'], text=True)
+    for symbol in ('BMediaTrack::ReadFrames(', 'BMediaFile::ReleaseTrack(', 'BScreen::ReadBitmap(',
+                   'BView::CopyBits(', 'BView::FillRegion(', 'BView::Sync('):
+        assert symbol in symbols, symbol
+    for name in 'Application Bitmap Entry MediaFile MediaRoster MediaTrack OS Region Screen View Window'.split():
+        (temp/(name+'.h')).touch()
+    tool = temp/'player'
+    sp.run([*cxx, '-no-pie', '-fsanitize='+os.environ.get('SANITIZE', 'undefined'),
+            '-fno-sanitize-recover=all', '-I'+work, '-I'+str(app), tests/'player-window.cpp',
+            '-o', tool], check=True)
+    corpus = root/'research/tl18-coordination/video-139'
+    for archive in corpus.glob('clips-*.zip'):
+        with zipfile.ZipFile(archive) as z:
+            if 'h264-ip.mkv' in z.namelist():
+                movie, index = z.read('h264-ip.mkv'), z.read('h264-ip.nvp')
+                break
+    pts = [struct.unpack_from('<I', index, 40+12*i)[0] for i in range(8)]
+    raw = sp.check_output(['ffmpeg', '-v', 'error', '-threads', '1', '-filter_threads', '1',
+                           '-i', 'pipe:0', '-pix_fmt', 'bgra', '-f', 'rawvideo', 'pipe:1'], input=movie)
+    assert len(raw) == 8*256*144*4
+
+    def invoke(mode='cpu', fault='ok', rc=0, data=raw):
+        env = dict(os.environ, RENKU_N150_VAAPI_DEVICE='invalid', RENKU_N150_PRIVATE_VA='direct')
+        env.pop('EXPECT_COPY', None)
+        if mode == 'avc-copy':
+            env['EXPECT_COPY'] = '1'
+        result = sp.run([tool, mode, fault], input=data, capture_output=True, env=env, timeout=10)
+        assert result.returncode == rc, (mode, fault, result.returncode, result.stderr)
+        if rc:
+            assert not result.stdout
+            return
+        lines = result.stdout.decode().splitlines()
+        assert len(lines) == 9 and all('PASS' not in row for row in lines)
+        hashes = set()
+        for i, line in enumerate(lines[:-1]):
+            assert line.startswith(f'N150_PLAYER_FRAME n={i} pts_us={pts[i]} ')
+            record = dict(field.split('=') for field in line.split()[1:])
+            hashes.add(record['bgr_fnv64'])
+            assert int(record['sync_us']) >= int(record['due_us'])
+            assert int(record['second_us']) >= int(record['checked_us']) >= int(record['sync_us'])
+        assert len(hashes) == 8
+        assert f'request={mode} frames=8 eof=1 release=1 closed=1' in lines[-1]
+        assert ('late=7 ' if fault == 'late' else 'late=0 ') in lines[-1]
+        assert lines[-1].endswith('scanout=UNMEASURED hardware_verdict=NONE')
+
+    invoke()
+    invoke('avc-copy')
+    invoke(fault='late')
+    invoke('other', rc=2)
+    invoke(rc=1, data=raw[:256*144*4]*8)
+    faults = ('portrait roster path tracks format timeout pts shape count blank size decode stale-scroll '
+              'batch exposure position hidden readback video desktop lock short eof eof-count release').split()
+    for name in faults:
+        invoke(fault=name, rc=1)
+    print(f'PASS private player host headers + model windows=2 frames=8 moves=16 '
+          f'negative={len(faults)+2} decode=CPU TARGET=NOT_RUN GPU=NOT_RUN')

@@ -850,6 +850,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			return false;
 		}
 		check(hardware.begin(receipt),"invalid or reused RCS owner");
+		std::printf("IRIS_FD file=%llu\n",(unsigned long long)receipt.openGeneration);
 	}
 	if (dispatch) {
 		const auto initial=receipt.submitted;

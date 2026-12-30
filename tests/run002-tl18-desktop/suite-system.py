@@ -66,6 +66,21 @@ kernel() {
     fi
     printf '%s%s\n' "$header" "$msg" >>"$LAB/$dest"
 }
+iris_file() {
+    local id=$1 count=$2 i slot size
+    [[ $MODE == measured || $MODE == reused_tag || $MODE == iris_missing_return || $MODE == iris_job_drift ]] || return 0
+    echo "IRIS_FD file=$id"
+    kernel "N150_IRIS_FILE gen=73 team=$$ file=$id measure=0 issued=1"
+    for ((i=1;i<=count;++i)); do
+        size=2464 slot=1
+        if ((i==2)); then size=360; if ((id<=52)); then size=768; fi; fi
+        if ((i==1)); then size=448 slot=0; fi
+        if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
+        kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=11 returned=1 state=completed stage=return"
+    done
+    if [[ $MODE == iris_missing_return && $id == 52 ]]; then return; fi
+    kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"
+}
 vd0() {
     local tag=$1 i mode=00000008 prev=0 state=00000001
     if [[ $tag == 11 ]]; then prev=3 state=00008001; fi
@@ -73,6 +88,15 @@ vd0() {
     if [[ $MODE == legacy_vd0 ]]; then mode=00000000; fi
     kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=$mode el=$state ctl=00000000 serial=$prev id=$prev"
     for i in 0 1 2 3; do
+        if ((i==2)) && [[ $MODE == measured || $MODE == reused_tag ]]; then
+            local j serial target dim fid=4 top=3
+            if ((tag==11)); then fid=90 top=8; fi
+            for ((j=1;j<=top;++j)); do
+                serial=$((tag-top+j)) target=$((21+j%2)) dim='128 height=80'
+                if ((tag==11)); then target=$((100+j%4)) dim='256 height=144'; fi
+                kernel "N150_VCS_SAMPLE gen=73 file=$fid seq=$j target=$target serial=$serial id=$serial csb=8194 el=00008001 mfx=00000000 conceal=00000000 width=$dim"
+            done
+        fi
         if [[ $MODE == missing_cache && $i == 1 ]]; then continue; fi
         kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
     done
@@ -149,7 +173,7 @@ case "$*" in
             bcs "$(<"$LAB/next")"
             if [[ $(<"$LAB/next") == 50 ]]; then
                 case $MODE in
-                    measured|reused_tag|wrong_seq|repeat_bind|unmeasured)
+                    measured|reused_tag|iris_missing_return|iris_job_drift|wrong_seq|repeat_bind|unmeasured)
                         bind='N150_BOARD_BIND gen=73 client=4 seq=50 iris=1 profiles=1536'
                         if [[ $MODE == wrong_seq ]]; then bind=${bind/seq=50/seq=49}; fi
                         if [[ $MODE == unmeasured ]]; then bind=${bind/profiles=1536/profiles=1552}; fi
@@ -220,10 +244,12 @@ case "$*" in
     --compute-iris|--require-iris|--texture-iris)
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
         if [[ $1 == --compute-iris ]]; then
+            fid=50
             for value in 9e377c46 9e367c46; do
+                iris_file "$((++fid))" 2
                 if [[ $MODE == bad_xor ]]; then value=9e377c46; fi
                 echo "SSBO_XOR word=1535 value=0x$value unchanged=3071 guards=2048"
-                echo 'IRIS_RCS_COMPUTE new_requests=1 completed=1'
+                echo 'IRIS_RCS_COMPUTE new_requests=2 completed=2'
             done
             echo 'PASS adapter=iris-46d4 cycles=2 compute=2 checked_words=6144 rcs_receipts=2 scanout=NOT_RUN'
             if [[ $MODE == lost_gl ]]; then kernel 'N150_BCS_FAILED result=1'; fi
@@ -231,17 +257,20 @@ case "$*" in
         fi
         limit=32
         if [[ $1 == --texture-iris ]]; then limit=36; fi
+        fid=52
+        if ((limit==36)); then fid=54; fi
         for ((i=1;i<=limit;++i)); do
             n=$(((i-1)%(limit/2)+1))
+            if ((n==1)); then iris_file "$((++fid))" "$((limit/2+2))"; fi
             if [[ $1 == --require-iris ]]; then
                 case $n in
                     [5-8]) pixels=1280 ;; 9|1[0-2]) pixels=1152 ;; *) pixels=1024 ;;
                 esac
                 if [[ $MODE == missing_gl && $i == 32 ]]; then continue; fi
                 if [[ $MODE == stale_gl ]]; then n=1; fi
-                echo "IRIS_RCS_FRAME=$i completed=$n submitted=$n pixels=$pixels"
+                echo "IRIS_RCS_FRAME=$i completed=$((n+2)) submitted=$((n+2)) pixels=$pixels"
             else
-                echo "IRIS_RCS_TEXTURE=$i completed=$n submitted=$n pixels=$((n>16?2304000:16384)) new_requests=1"
+                echo "IRIS_RCS_TEXTURE=$i completed=$((n+2)) submitted=$((n+2)) pixels=$((n>16?2304000:16384)) new_requests=1"
             fi
         done
         if [[ $1 == --require-iris ]]; then
@@ -253,6 +282,32 @@ case "$*" in
             row='texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
         fi
         echo "PASS adapter=iris-46d4 cycles=2 contexts=4 $row rcs_receipts=$limit scanout=NOT_RUN" ;;
+    '--suite-window cpu'|'--suite-window avc-copy')
+        request=$2
+        if [[ $request == avc-copy ]]; then
+            echo "N150_MEDIAKIT open=OK codec=AVC_IP worker=20001 output=RAM submit=NOT_RUN"
+            kernel 'N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=11 id=11'
+            for i in 0 1 2 3; do
+                if ((i==2)); then
+                    for j in {1..8}; do
+                        serial=$((11+j))
+                        kernel "N150_VCS_SAMPLE gen=73 file=99 seq=$j target=$((100+j%4)) serial=$serial id=$serial csb=8194 el=00008001 mfx=00000000 conceal=00000000 width=256 height=144"
+                    done
+                fi
+                kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
+            done
+            kernel 'N150_BCS_VD0_RING gen=73 phase=1 mi=00000300 gfx=00000008 el=00008001 ctl=00000000 serial=19 id=19'
+            kernel 'N150_BCS_VD0_BACK gen=73 proof=1 serial=19 id=19'
+            kernel 'N150_MEDIA_RETURN gen=73 profile=1024 team=20001 file=99 last=19 stop=19 returned=1'
+            echo 'N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK'
+        fi
+        i=0
+        for pts in 0 33000 67000 100000 133000 167000 200000 233000; do
+            due=$((1020000+pts))
+            echo "N150_PLAYER_FRAME n=$i pts_us=$pts read_us=$((due-12000)) decoded_us=$((due-10000)) move_us=$((due-9300)) due_us=$due sync_us=$((due+500)) checked_us=$((due+800)) second_us=$((due+17000)) done_us=$((due+18000)) bgr_fnv64=abcd12340000000$i"
+            ((++i))
+        done
+        echo "N150_PLAYER_WINDOW clip=h264-ip request=$request frames=8 eof=1 release=1 closed=1 moves=16 copies=8 fills=4 batches=4 video_rgb=294912 desktop_rgb=4915200 bad_rgb=0 late=0 begin_us=1000000 end_us=1300000 scanout=UNMEASURED hardware_verdict=NONE" ;;
     --verify-private-loader)
         echo 'N150_PLAYER_LINK=PASS claim=idle kit=private ffmpeg=private factory=resolved unloaded=1 decoder=NOT_RUN GPU=NOT_RUN' ;;
     --verify-window-loader)
@@ -321,7 +376,7 @@ fi
     # Shorten polling only for the fixture. The worker and parent remain
     # different real processes, so suite_pid must come from the right one.
     (data / 'run.sh').write_text(relocate(VIDEO).replace('/bin/sleep 1', '/bin/sleep 0.01'))
-    (work / 'live.sh').write_text(relocate(APP / 'N150-Run.sh').replace(
+    (work / 'live.sh').write_text(relocate(APP / 'N150-Run.sh').replace('/bin/sleep 1', '/bin/sleep 0.01').replace(
         'export PATH=', 'export PATH='+str(work)+'/mock:'))
     for src, binary in ((relocate(APP / 'N150SuiteReport.cpp'), data / 'n150_suite_report'),
                         (SAMPLES, work / 'samples')):
@@ -398,7 +453,7 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
-    if mode in ('measured', 'reused_tag', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+    if mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
         iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
     env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
@@ -425,7 +480,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'iris', 'measured', 'reused_tag', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'iris', 'measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -464,6 +519,9 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+        elif mode in ('iris_missing_return', 'iris_job_drift'):
+            require(has('GL compute FAIL'), 'kernel receipts incomplete')
+            no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('measured', 'reused_tag'):
             for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS'):
                 require(has(field), 'missing '+field)

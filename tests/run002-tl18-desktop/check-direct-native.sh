@@ -47,7 +47,12 @@ test ! -e symlink/staging.log
 ./private-plugin
 python3 -B "$tests/private-package.py"
 grep -Eq ' src/apps/mediaplayer/N150PlayerCheck.h$' ok/DIRECT-SOURCES.sha256
+grep -Eq ' src/apps/mediaplayer/N150PlayerWindow.h$' ok/DIRECT-SOURCES.sha256
+grep -Eq ' src/apps/mediaplayer/N150DesktopRun.h$' ok/DIRECT-SOURCES.sha256
 python3 -B "$tests/loader-checks.py" copy
+if [[ -f $os/headers/os/media/MediaTrack.h ]] && command -v ffmpeg >/dev/null; then
+    python3 -B "$tests/check-player-window.py" "$os" copy
+fi
 ! grep -q 'resource file_types' copy/src/apps/mediaplayer/MediaPlayer.rdef || exit 1
 grep -q 'N150Player Current Playlist' copy/src/apps/mediaplayer/MainApp.cpp
 grep -q 'n150LoadRegisteredPlugin' copy/src/kits/media/PluginManager.cpp

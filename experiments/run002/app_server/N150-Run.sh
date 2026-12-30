@@ -117,7 +117,7 @@ snapshot() {
     local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
     local prefix head stamp='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] '
     local n=0 segment stage=0 current_iris=unknown current_media=unknown mask
-    local board= prior= resume_gen= resume_file= resume_seq= resumed=0 r_ok=0 v_ok=0
+    local board= prior= resume_gen= resume_file= resume_seq= r_ok=0 v_ok=0
     local binding='^N150_BOARD_BIND gen=([1-9][0-9]{0,17}) client=([1-9][0-9]{0,9}) seq=([1-9][0-9]{0,17}) iris=([01]) profiles=(0|1536)$'
     local resume='^N150_BCS_WORK gen=([1-9][0-9]*) client=([1-9][0-9]*) seq=([1-9][0-9]*) .* verified=1$'
     local epoch=0 id='([1-9][0-9]{0,17})' flags='([1-9][0-9]{0,2})'
@@ -155,7 +155,8 @@ snapshot() {
                 *"KERN: <DROP>"*|*"KERN: <TRUNC>"*|*"DMAR FAULT"*|*"n150_session_refused"*|*"n150_render: "*|\
                 *"KERN: app_server TL18 compose_cpu stream_lost=1"|*"KERN: app_server TL18 compose_cpu binding_lost=1"|\
                 *"KERN: N150_BCS_FAILED"*|*"KERN: N150_BCS_VD0_UNAVAILABLE "*|*"KERN: N150_BCS_VD0_CACHE "*" pair_ok=0"|\
-                *"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*)
+                *"KERN: N150_PEER "*" paused=1 "*|*"KERN: N150_"*" returned=0 "*|\
+                *"KERN: N150_IRIS_RETURN "*" returned=0"|*"KERN: N150_IRIS_DECLINE "*" retained=1")
                     fatal=lost_or_unsafe_log ;;
             esac
             [[ $line =~ $re ]] || continue
@@ -214,7 +215,7 @@ snapshot() {
                     else fatal=board_binding_mismatch; fi ;;
                 'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1 '*) r_ok=${body#*returned=1 } ;;
                 'N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1 '*) v_ok=${body#*returned=1 } ;;
-                N150_IRIS_FILE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
                 'app_server TL18 frame_'*|'app_server TL18 compose_'*|'app_server N150_WINDOW_BLT '*) ;;
                 *) continue ;;
             esac
@@ -459,6 +460,10 @@ if [[ -z $fatal ]]; then
         fatal=stale_BCS
     fi
     if [[ -z $fatal ]] && stable && ((seq>checkpoint)); then window_samples; fi
+    if [[ -z $fatal ]]; then
+        "$report" pacing >>metrics.txt || printf 'N150_PACING status=BLOCKED\n' >>metrics.txt
+        "$report" traffic >>metrics.txt || printf 'N150_COPIES status=BLOCKED\n' >>metrics.txt
+    fi
     if ((bcs_ok && window_ok)); then
         summary "Window PASS  fills=$wf copies=$wc batches=$wb pixels=$wp"
     else
@@ -524,7 +529,7 @@ clock_ok() {
 # Reconcile the two STOP samples, four cache reads and the return
 # with the exact current workload. The repeat display has no new LOAD.
 vd0_ok() {
-    local expected=$1 row phase sample mi el gfx tag=0 i=0 previous=0 split=0
+    local expected=$1 row phase sample mi el gfx tag=0 i=0 previous=0 split=0 last_el=0
     local end=$expected
     if ((expected==11)); then expected=3; fi
     local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
@@ -544,10 +549,10 @@ vd0_ok() {
                 if ((i==0)); then
                     [[ ${BASH_REMATCH[5]} == "$previous" && ${BASH_REMATCH[6]} == "$previous" ]] || return 1
                     if ((previous)); then
-                        ((el&1 && (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
+                        ((el==last_el && el&1 && (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
                     else ((!(el&0xc000))) || return 1; fi
                 else
-                    tag=${BASH_REMATCH[6]}
+                    tag=${BASH_REMATCH[6]} last_el=$el
                     [[ ${BASH_REMATCH[5]} == "$expected" && $tag =~ ^[1-9][0-9]{0,3}$ ]] &&
                         ((tag<=expected && tag<=2046 && (el&1) &&
                         (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
@@ -671,6 +676,40 @@ owner_snapshot() {
     fatal=${fatal:-owner_or_log_lost}
     return 1
 }
+# Require two fresh measured files and a complete per-file sequence.
+# Initializers alone never demonstrate a shader dispatch or a drawn image.
+iris_trace() {
+    local row stage=0 active=0 team=0 id=0 jobs=0 prefix pos=0
+    local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
+    local job='^seq=([1-9][0-9]{0,3}) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=completed stage=return$'
+    while IFS= read -r row; do
+        ((++pos>baseline)) || continue
+        case $row in
+            N150_IRIS_FILE*)
+                [[ $row =~ $start ]] && ((stage<2 && !active && BASH_REMATCH[2]==opened[stage] &&
+                    (!team || team==BASH_REMATCH[1]) && BASH_REMATCH[2]>id)) || return 1
+                team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} active=1 jobs=0
+                prefix="N150_RCS_IRIS gen=$g team=$team file=$id " ;;
+            N150_RCS_IRIS*)
+                ((active)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
+                    ((BASH_REMATCH[1]==jobs+1 && BASH_REMATCH[2]==(jobs!=0) &&
+                    BASH_REMATCH[3]%4==0 && (jobs || BASH_REMATCH[3]==448))) || return 1
+                if ((jobs==1)); then
+                    if [[ $file == compute ]]; then ((BASH_REMATCH[3]==768)) || return 1
+                    else ((BASH_REMATCH[3]==360)) || return 1; fi
+                fi
+                if [[ $file != compute ]] && ((jobs==2 && BASH_REMATCH[3]!=2464)); then return 1; fi
+                ((++jobs)) ;;
+            N150_IRIS_RETURN*)
+                ((active && jobs>=2 && jobs==done_count[stage])) && [[ $file == compute || $jobs -ge 3 ]] &&
+                    [[ $row == "N150_IRIS_RETURN gen=$g team=$team file=$id returned=1" ]] || return 1
+                active=0
+                ((++stage)) ;;
+            N150_IRIS_DECLINE*) return 1 ;;
+        esac
+    done <kernel.log
+    ((stage==2 && !active))
+}
 # The Iris client independently validates context identity and fence
 # progression around every dispatch/draw, then reads the entire result.
 gl() {
@@ -682,12 +721,21 @@ gl() {
     frame+='$'
     if [[ -n $fatal ]] || ! owner_snapshot; then summary "GL $file NOT TESTED  $fatal"; return; fi
     if ((loader!=0)); then summary "GL $file BLOCKED  private Mesa loader"; return; fi
+    local -a opened=() done_count=(0 0)
+    local baseline=0 fd_count=0 older
+    while IFS= read -r older; do ((++baseline)); done <kernel.log
     run "$file" "$mesa" "$flag"
     local status=$rc
     sleep 1
     if ! owner_snapshot; then summary "GL $file FAIL  $fatal"; return; fi
     while IFS= read -r line; do
         case $line in
+            IRIS_FD*)
+                if [[ $line =~ ^IRIS_FD\ file=([1-9][0-9]{0,9})$ ]] &&
+                     ((fd_count<2 && got==fd_count*count/2 && BASH_REMATCH[1]<4294967296)); then
+                    opened[fd_count]=${BASH_REMATCH[1]}
+                    ((++fd_count))
+                else bad=1; fi ;;
             SSBO_XOR*)
                 if [[ $file == compute && $words == "$got" && ( ( $words == 0 &&
                       $line == 'SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048' ) ||
@@ -697,9 +745,11 @@ gl() {
                 fi ;;
             "IRIS_RCS_$mark"*)
                 ((++got))
-                if ((matched)); then bad=1; fi
+                if ((matched || got>count)); then bad=1; continue; fi
+                if [[ -n $board_seen ]] && ((fd_count!=1+(got-1)/(count/2))); then bad=1; fi
                 if [[ $file == compute ]]; then
                     [[ $words == "$got" && $line =~ $compute ]] && ((BASH_REMATCH[1]<=BASH_REMATCH[2])) || bad=1
+                    if (( !bad )); then done_count[got-1]=${BASH_REMATCH[2]}; fi
                     continue
                 fi
                 [[ $line =~ $frame ]] || { bad=1; continue; }
@@ -717,6 +767,7 @@ gl() {
                 fi
                 ((BASH_REMATCH[1]==got && completed==BASH_REMATCH[3] && BASH_REMATCH[4]==pixels &&
                    completed-previous>=delta)) || bad=1
+                done_count[(got-1)/(count/2)]=$completed
                 previous=$completed ;;
             "PASS adapter=iris-46d4 cycles=2 $result rcs_receipts=$count scanout=NOT_RUN") ((++matched)) ;;
             "UNSUPPORTED stage="*) reason=${line#*=}; if ((status!=77)); then bad=1; fi ;;
@@ -729,6 +780,7 @@ gl() {
         esac
     done <"$file.log"
     if [[ $file == texture && $status == 0 && $stats != 1 ]]; then bad=1; fi
+    if [[ -n $board_seen && $status == 0 ]] && ! iris_trace; then bad=1; fi
     if ((status==0 && !bad && got==count && matched==1)) && [[ $iris == ready ]]; then
         summary "GL $file PASS  $got Iris completions"
     elif ((status==77 && !bad && got==0 && matched==0)); then
@@ -755,6 +807,36 @@ gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixe
 
 # A worker alone cannot certify VCS. Join its process ID with the single
 # park receipt of the matching profile, epoch and team for this boot.
+# Decode order is 3 fixed pictures then 8 private client pictures.
+# Require matching STOP, MFX status and the exact VD0 file at every WAIT.
+avc_samples() {
+    local worker=$1 line serial=0 phase=0 want_file=$c delta=0 dims='128 height=80' n target el=0
+    local sample="^N150_VCS_SAMPLE gen=$g file=([1-9][0-9]{0,9}) seq=([1-8]) target=([1-9][0-9]{0,9}) serial=([1-9][0-9]?) id=([1-9][0-9]?) csb=(2|8194) el=([a-f0-9]{8}) mfx=([a-f0-9]{8}) conceal=([a-f0-9]{8}) width=([0-9]+ height=[0-9]+)$"
+    while IFS= read -r line; do
+        case $line in
+            N150_BCS_VD0_RING*' phase=0 '*) ((phase==0)) || return 1; phase=1 ;;
+            N150_VCS_SAMPLE*)
+                ((phase==1)) && [[ $line =~ $sample ]] || return 1
+                ((++serial))
+                n=$((serial-delta)) target=${BASH_REMATCH[3]} el=$((16#${BASH_REMATCH[7]}))
+                [[ ${BASH_REMATCH[10]} == "$dims" ]] &&
+                    ((BASH_REMATCH[1]==want_file && BASH_REMATCH[2]==n && target<4294967295 &&
+                      (delta || target==21+n%2) && BASH_REMATCH[4]==serial && BASH_REMATCH[5]==serial &&
+                      (el&1) && !(el&((1<<30)|(1<<7)|(15<<1)|(15<<17))) &&
+                      (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))) &&
+                      !(16#${BASH_REMATCH[8]}&0xfbff) && !(16#${BASH_REMATCH[9]}&0xffff))) || return 1 ;;
+            N150_BCS_VD0_RING*' phase=1 '*)
+                ((phase==1 && serial==(delta?11:3))) && [[ $line =~ " el="([a-f0-9]{8})" ctl=" ]] &&
+                    ((el==16#${BASH_REMATCH[1]})) || return 1
+                phase=2 ;;
+            N150_BOARD_BIND*)
+                ((phase==2 && !delta && serial==3)) || return 1
+                phase=0 delta=3 want_file=$worker dims='256 height=144' ;;
+            N150_MEDIA_RETURN*) ((phase==2 && serial==11)) || return 1; phase=3 ;;
+        esac
+    done <kernel.log
+    ((phase==3 && serial==11))
+}
 video_receipt() {
     local id=$1 row=$2 line pid=0 launches=0 matches=0 profile=0 fmt=NV12 n=8
     [[ $media == ready && -z $fatal && ${video_rc:-1} == 0 && -s video/$id.log ]] || return 1
@@ -778,7 +860,7 @@ video_receipt() {
     ((launches==1 && emitted==1 && pid<2147483648)) || return 1
     # NativeMediaPort::nextMedia advances only HCP/tile serials. AVC
     # numbers its eight submissions in NativeVcsEngine instead.
-    local stop=8 last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
+    local worker=0 stop=8 last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
     if ((profile==1024)); then last=0; fi
     if ((continued)); then
         ((profile==1024)) || return 1
@@ -797,9 +879,11 @@ video_receipt() {
             mask=${BASH_REMATCH[1]}
         elif [[ $line == "N150_MEDIA_RETURN "* ]]; then
             [[ $line =~ $expected ]] && ((BASH_REMATCH[1]!=c && BASH_REMATCH[1]<4294967296)) || return 1
+            worker=${BASH_REMATCH[1]}
             ((++matches))
         fi
     done <kernel.log
+    if ((continued)); then avc_samples "$worker" || return 1; fi
     # Mirror MediaReference::valid. AVC must advertise IDR and IP together.
     ((matches==1 && (mask&profile) && !(mask&~allowed) &&
         (!(mask&avc) || (mask&avc)==avc)))
@@ -816,6 +900,7 @@ if [[ -z $fatal ]] && owner_snapshot; then
     log "video_rc=$video_rc media_authority=$media iris_authority=$iris"
     if ((video_rc!=0)); then summary "Video suite FAIL  rc=$video_rc see video.log"; fi
 fi
+avc_done=0
 for id in h264-ip hevc-main hevc-main10 vp9-8 vp9-10 av1-8 av1-10; do
     hits=0
     if [[ -s video/SUMMARY.txt ]]; then
@@ -828,12 +913,74 @@ for id in h264-ip hevc-main hevc-main10 vp9-8 vp9-10 av1-8 av1-10; do
     case $row in
         *' SOFTWARE '*) summary "$id SOFTWARE  VA unavailable ($media)" ;;
         *' BLOCKED '*)
-            if video_receipt "$id" "$row"; then summary "$id PASS  VCS0, pixels, release"
+            if video_receipt "$id" "$row"; then
+                summary "$id PASS  VCS0, pixels, release"
+                if [[ $id == h264-ip && $continued == 1 ]]; then avc_done=1; fi
             else detail=${row#*reason=}; summary "$id BLOCKED  ${detail%% *} ($media)"; fi ;;
         *' NOT TESTED '*) summary "$id NOT TESTED  previous operation unresolved" ;;
         *) summary "$id FAIL  see video/$id.log" ;;
     esac
 done
+# Preserve kernel.log as the proof boundary for video-139. The private
+# MediaPlayer is deliberately the last test. Never overlap two VD0 owners.
+mixed() {
+    local player=/boot/system/data/n150-direct/N150Player
+    local mode=cpu pid ticks=0 status=0 line frames=0 verdict=0 open=0 copied=0 failed=0
+    local before_seq=${seq:-0}
+    if [[ -n $fatal || ${video_rc:-1} != 0 ]]; then
+        summary "Mixed NOT TESTED  ${fatal:-video_failed}"; return
+    fi
+    if [[ $media == ready ]]; then
+        if (( !avc_done )); then summary "Mixed BLOCKED  no reusable AVC return"; return; fi
+        mode=avc-copy
+    fi
+    if ! latest kernel || ! stable || ((seq<before_seq)); then
+        summary "Mixed NOT TESTED  owner_lost"; return
+    fi
+    before_seq=$seq
+    log "begin mixed seconds=$SECONDS"
+    "$player" --suite-window "$mode" </dev/null >mixed.log 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if ((ticks>=20)) || ! /bin/sleep 1; then
+            printf 'unresolved_pid=%s\n' "$pid" >>mixed.log
+            status=124 fatal=player_unresolved
+            break
+        fi
+        ((++ticks))
+    done
+    if ((status!=124)); then
+        wait "$pid"
+        status=$?
+        printf 'suite_pid=%s\n' "$pid" >>mixed.log || exit 1
+    fi
+    log "end mixed rc=$status seconds=$SECONDS"
+    sleep 1
+    if ! snapshot mixed-kernel || ! latest mixed-kernel || ! stable || ((seq<before_seq)); then
+        summary "Mixed BLOCKED  ${fatal:-owner_not_confirmed}"; return
+    fi
+    while IFS= read -r line; do
+        case $line in
+            "N150_PLAYER_FRAME n=$frames pts_us="*) ((++frames)) ;;
+            "N150_PLAYER_WINDOW clip=h264-ip request=$mode frames=8 eof=1 release=1 closed=1 moves=16 copies=8 fills=4 batches=4 video_rgb=294912 desktop_rgb=4915200 bad_rgb=0 late="*" scanout=UNMEASURED hardware_verdict=NONE")
+                ((++verdict))
+                printf '%s\n' "$line" >>metrics.txt ;;
+            "N150_MEDIAKIT open=OK codec=AVC_IP worker="*" output=RAM submit=NOT_RUN") ((++open)) ;;
+            "N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK") ((++copied)) ;;
+            N150_PLAYER_*|unresolved_pid=*|N150_VLD_FAILURE*) failed=1 ;;
+        esac
+    done <mixed.log
+    if ((status || failed || frames!=8 || verdict!=1)); then
+        summary "Mixed BLOCKED  player_rc=$status frames=$frames see mixed.log"
+    elif [[ $mode == cpu ]] && ((!open && !copied)); then
+        summary "Mixed SOFTWARE  Media Kit CPU, 8 video frames, 16 window operations"
+    elif [[ $mode == avc-copy ]] && ((open==1 && copied==1)); then
+        summary "Mixed BLOCKED  8 video frames and 16 window operations, verify VD0 and BCS in mixed-kernel.log"
+    else
+        summary "Mixed BLOCKED  missing private Media Kit playback evidence"
+    fi
+}
+mixed
 log "finished seconds=$SECONDS stop=${fatal:-none}"
 "$report" archive || exit 1
 exit 0

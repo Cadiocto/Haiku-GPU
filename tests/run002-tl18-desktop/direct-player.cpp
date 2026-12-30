@@ -170,7 +170,7 @@ int main(int argc,char** argv)
 		assert(timeline>=4*rate && timeline<=60*rate);
 		return runTimeline(argv[1]);
 	}
-	if (getenv("N150_TEST_COPY")) {
+	if (getenv("N150_TEST_COPY_CLIP")) {
 		setup(profile,ten,8);
 		if (getenv("N150_TEST_COPY_NEGATIVE")) {
 			assert(!open_stream(argv[1],argv[2]));

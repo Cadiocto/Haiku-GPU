@@ -143,6 +143,19 @@ public:
 		return B_OK;
 	}
 #endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+	// Nothing was published. Spend the failed delegation without issuing
+	// a successor. Release isolation only after an idle disconnect.
+	bool abandonUnpublished(CandidateEngineOwner& owner,NativeRcsIrisPeer& peer,
+		const Client& who)
+	{
+		auto& slot=fSlots[fIndex];
+		if (slot.owner!=&owner || slot.executor!=&peer.fDesktop || peer.fOwner
+			|| peer.retained() || !slot.isolated(who) || !enter(Bound,Spent)) return false;
+		fChecks[fIndex].fLost=true;
+		return owner.dropIris(who.epoch,slot.executor,who.serial);
+	}
+#endif
 	// The canonical display service supplies this proof under its mutex,
 	// after VFS removal, clean scrub, DPC completion and exact disconnect.
 	// An expired permission never enables another sample or delegation.

@@ -140,7 +140,18 @@ def main(work):
         if mode == 'measured':
             assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
-            for old, new in (('seq=50 iris=', 'seq=49 iris='), ('iris=1 profiles=', 'iris=0 profiles='),
+            assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
+            assert checks['h264-ip']['observed_with_bootstrap'] == 11
+            for old, new in (('file=90 seq=4', 'file=90 seq=3'), ('target=22 serial=1', 'target=21 serial=1'),
+                             ('mfx=00000000', 'mfx=00000001'), ('conceal=00000000', 'conceal=00000002'),
+                             ('csb=8194', 'csb=3'), ('width=256 height=144', 'width=128 height=80'),
+                             ('id=10 csb=', 'id=9 csb=')):
+                change('kernel.log', old, new, 'h264-ip')
+            change('compute.log', 'IRIS_FD file=52', 'IRIS_FD file=51', 'GL compute')
+            for old, new in (('file=51 seq=2', 'file=51 seq=3'), ('file=52 returned=1', 'file=50 returned=1'),
+                             ('file=53 seq=3', 'file=54 seq=3'), ('bytes=768', 'bytes=360'),
+                             ('bytes=2464', 'bytes=360'), ('issued=1', 'issued=0'), ('stage=return', 'stage=clock'),
+                             ('seq=50 iris=', 'seq=49 iris='), ('iris=1 profiles=', 'iris=0 profiles='),
                              ('profiles=1536', 'profiles=1552'), ('last=11 stop=11', 'last=8 stop=8'),
                              ('serial=3 id=3', 'serial=0 id=0'), ('serial=11 id=11', 'serial=10 id=10')):
                 change('kernel.log', old, new)
@@ -160,7 +171,7 @@ def main(work):
         if mode == 'iris':
             assert checks['GL texture']['client_receipts'] == 36
             change('compute.log', '0x9e377c46', '0x9e377c47', 'GL compute')
-            change('draw.log', 'completed=2 submitted=2', 'completed=1 submitted=1', 'GL draw')
+            change('draw.log', 'completed=4 submitted=4', 'completed=3 submitted=3', 'GL draw')
             change('texture.log', 'new_requests=1', 'new_requests=0', 'GL texture')
             change('texture.log', 'pixels=2304000', 'pixels=16384', 'GL texture')
             change('texture.log', 'panel_pixels=9216000', 'panel_pixels=9215999', 'GL texture')

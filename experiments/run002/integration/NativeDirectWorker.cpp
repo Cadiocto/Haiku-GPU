@@ -239,6 +239,9 @@ public:
 		if (!load()) return error("corpus");
 		// The independent guest reference must never open the render device.
 		int status=referenceOnly ? AVERROR(ENODEV):decoder.openSurfaces(*src,clip.mode,clip.depth);
+		if (!referenceOnly)
+			fprintf(stderr,"N150_VA_OPEN clip=%s stage=%s rc=%d device_rc=%d submit=NOT_RUN\n",
+				clip.name,decoder.openStage(),status,decoder.deviceStatus());
 		if (status==AVERROR(ENODEV)) {
 			const auto* cpu=avcodec_find_decoder_by_name(clip.software);
 			if (!cpu) {
@@ -250,6 +253,7 @@ public:
 			if (cpu->id!=clip.codec || avcodec_open2(src,cpu,nullptr)<0) return error("cpu_open");
 		} else if (status<0) return error("VA_open",status);
 		else hardware=true;
+		const char* selected=hardware ? decoder.activeDecoder():src->codec->name;
 		// Once VA accepts this stream there is no retry on the CPU.
 		const auto start=micros(CLOCK_MONOTONIC),cpuStart=micros(CLOCK_PROCESS_CPUTIME_ID);
 		unsigned sent=0;
@@ -290,6 +294,13 @@ public:
 		}
 		std::sort(latency,latency+done);
 		const auto rank=[&](unsigned p) { return (long long)latency[(p*done+99)/100-1]; };
+		// Distinguish packet-to-plane checking from display cadence. Count
+		// only the visible bytes requested via vaGetImage, not internal
+		// copies or a hypothetical presentation.
+		fprintf(stderr,"N150_DECODE clip=%s backend=%s decoder=%s depth=%u duration_us=%lld cpu_us=%lld "
+			"YUV_read_bytes=%u latency_p50_us=%lld latency_p95_us=%lld latency_p99_us=%lld scanout=NOT_RUN\n",
+			clip.name,hardware ? "VA":"CPU",selected,clip.depth,(long long)(end-start),
+			(long long)(cpuEnd-cpuStart),hardware ? done*frameBytes:0,rank(50),rank(95),rank(99));
 		printf("VIDEO %s %s path=%s format=%s decoded=%u synced=%u retired=%u "
 			"pixels=OK close=OK drops=0 repeats=%u check_fps=%.2f cpu_pct=%.2f "
 			"p95_us=%lld p99_us=%lld\n",clip.name,

@@ -40,7 +40,8 @@ struct MediaPermission {
 struct MediaAuthority {
 	module_info info;
 	uint32_t version,size;
-	// Before sealing the display domain. Requires prior independent
+	// Before offering any file. The deferred Live path can reserve DMA
+	// storage before the seal without publishing profiles. Requires
 	// physical qualification of this publisher's 46D4 stepping, VD0
 	// status/STOP, MOCS3, PAT, AUX policy and output for every profile.
 	// A RAM model, boot grant or successful BCS job cannot supply it.

@@ -46,12 +46,12 @@ struct Input {
 };
 
 struct Times {
-	U p95,p99;
+	U p50,p95,p99;
 };
 inline Times distribution(U* values,unsigned n)
 {
 	std::sort(values,values+n);
-	return {values[(n*95+99)/100-1],values[(n*99+99)/100-1]};
+	return {values[(n*50+99)/100-1],values[(n*95+99)/100-1],values[(n*99+99)/100-1]};
 }
 
 struct Samples {
@@ -59,8 +59,8 @@ struct Samples {
 };
 struct Result {
 	const char* route;
-	unsigned count,misses,late;
-	U period,duration,app,server;
+	unsigned count,misses,late,longest;
+	U period,duration,app,server,begin;
 	Times all,returns,copy,fill,batch;
 
 	int print() const {
@@ -97,7 +97,8 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 		|| !in.number(result.period) || result.period<1000 || result.period>100000
 		|| !in.take("\n")) return false;
 	const unsigned n=result.count=unsigned(count);
-	U first=0,previous=0;
+	U previous=0;
+	unsigned streak=0;
 	for (unsigned i=0;i<n;++i) {
 		const bool copy=i%2==0,fill=i%4==1;
 		const U pixels=copy ? 959*639:fill ? 256*128:379*32+923*48;
@@ -108,10 +109,13 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 			|| !in.take(" start_us=") || !in.number(start) || start<previous
 			|| !in.take(" end_us=") || !in.number(end) || end<start
 			|| !in.take("\n")) return false;
-		if (!i) first=start;
+		if (!i) result.begin=start;
 		else {
 			const U gap=samples.gaps[i-1]=end-previous;
-			if (gap>result.period+result.period/2) ++result.late;
+			if (gap>result.period+result.period/2) {
+				++result.late;
+				result.longest=std::max(result.longest,++streak);
+			} else streak=0;
 		}
 		previous=end;
 		// Store the three groups contiguously, then reuse the same
@@ -120,11 +124,11 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 		samples.work[index]=end-start;
 		if (end-start>result.period) ++result.misses;
 	}
-	if (previous==first || !in.take("TL18_DONE app_cpu_us=") || !in.number(result.app)
+	if (previous==result.begin || !in.take("TL18_DONE app_cpu_us=") || !in.number(result.app)
 		|| !in.take(" server_cpu_us=") || !in.number(result.server)
 		|| !in.take(" bad_rgb=0 moves=") || !in.exact(n)
 		|| !in.take(" scanout=UNMEASURED\n") || in.next!=EOF || ferror(file)) return false;
-	result.duration=previous-first;
+	result.duration=previous-result.begin;
 	result.copy=distribution(samples.work,n/2);
 	result.fill=distribution(samples.work+n/2,n/4);
 	result.batch=distribution(samples.work+3*n/4,n/4);
@@ -132,21 +136,34 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 	result.returns=distribution(samples.gaps,n-1);
 	return true;
 }
+
+template<class Parser>
+inline bool readLog(const char* path,Parser parser)
+{
+	struct stat info{};
+	if (!path || !*path || lstat(path,&info) || !S_ISREG(info.st_mode)
+		|| info.st_size<=0 || info.st_size>32*1024*1024) return false;
+	FILE* file=fopen(path,"rb");
+	if (!file) return false;
+	const bool ok=parser(file) && !ferror(file);
+	return !fclose(file) && ok;
+}
+
+inline bool window(const char* path,Result& result)
+{
+	return readLog(path,[&](FILE* file) {
+		auto* samples=new(std::nothrow) Samples;
+		const bool ok=samples && parse(file,*samples,result);
+		delete samples;
+		return ok;
+	});
+}
 } // namespace n150_suite_stats
 
 // --suite-stats LOG returns 0 with one ASCII record, or 1 for invalid
 // input or an I/O failure. Do not emit partial metrics on a bad input.
 inline int n150SuiteStats(const char* logPath)
 {
-	using namespace n150_suite_stats;
-	struct stat info{};
-	if (!logPath || !*logPath || lstat(logPath,&info) || !S_ISREG(info.st_mode)) return 1;
-	FILE* file=fopen(logPath,"rb");
-	if (!file) return 1;
-	Result result{};
-	auto* samples=new(std::nothrow) Samples;
-	const bool ok=samples && parse(file,*samples,result);
-	delete samples;
-	if (fclose(file) || !ok) return 1;
-	return result.print();
+	n150_suite_stats::Result result{};
+	return n150_suite_stats::window(logPath,result) ? result.print():1;
 }

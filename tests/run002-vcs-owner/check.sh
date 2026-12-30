@@ -45,7 +45,7 @@ echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prio
 "$tmp/test" sequence 19
 "$tmp/test" sequence 20
 "$tmp/test" sequence 21
-for scenario in 22 23 24 25; do "$tmp/test" sequence "$scenario"; done
+for scenario in 22 23 24 25 26 27; do "$tmp/test" sequence "$scenario"; done
 echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
 for scenario in 1 2 3 4 5 6 7 8; do "$tmp/test" "$scenario"; done
 echo 'PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN'
