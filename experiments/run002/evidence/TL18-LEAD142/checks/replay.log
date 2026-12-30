@@ -1,0 +1,19 @@
+REF 19 cycle 1 engine,bytes,slot,objects,slot_ok [('render', 448, 0, 4, 1), ('compute', 360, 1, 4, 1), ('render', 2464, 0, 12, 0), ('compute', 360, 1, 4, 1)] [('render', 448, 0, 4, 1), ('compute', 768, 1, 9, 1)]
+REF 19 cycle 17 engine,bytes,slot,objects,slot_ok [('render', 448, 0, 4, 1), ('compute', 360, 1, 4, 1), ('render', 2464, 0, 12, 0), ('compute', 360, 1, 4, 1)] [('render', 448, 0, 4, 1), ('compute', 768, 1, 9, 1)]
+REF 20 cycle 1 engine,bytes,slot,objects,slot_ok [('render', 448, 0, 4, 1), ('compute', 360, 1, 4, 1), ('render', 2464, 0, 12, 0), ('compute', 360, 1, 4, 1)] [('render', 448, 0, 4, 1), ('compute', 768, 1, 9, 1)]
+REF 20 cycle 17 engine,bytes,slot,objects,slot_ok [('render', 448, 0, 4, 1), ('compute', 360, 1, 4, 1), ('render', 2464, 0, 12, 0), ('compute', 360, 1, 4, 1)] [('render', 448, 0, 4, 1), ('compute', 768, 1, 9, 1)]
+control video_invocations 7 GL draw BLOCKED Iris command rejected, file returned, rc=1 | GL texture PASS 36 Iris completions | Mixed BLOCKED 8 video frames and 16 window operations, verify VD0 and BCS in mixed-kernel.log
+objects_only video_invocations 7 GL draw BLOCKED Iris command rejected, file returned, rc=1 | GL texture PASS 36 Iris completions | Mixed BLOCKED 8 video frames and 16 window operations, verify VD0 and BCS in mixed-kernel.log
+slot_only video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+stage_only video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+trace_shape video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+SIMULATED N150_IRIS_FILE gen=73 team=280 file=53 measure=0 issued=1
+SIMULATED N150_RCS_IRIS gen=73 team=280 file=53 seq=1 slot=0 bytes=448 objects=4 returned=1 state=completed stage=return
+SIMULATED N150_RCS_IRIS gen=73 team=280 file=53 seq=2 slot=1 bytes=360 objects=4 returned=1 state=completed stage=return
+SIMULATED N150_RCS_IRIS gen=73 team=280 file=53 seq=3 slot=0 bytes=2464 objects=12 returned=1 state=refused stage=profile
+SIMULATED N150_IRIS_RETURN gen=73 team=280 file=53 returned=1
+no_return video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+lost video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+wrong_id video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+stale video_invocations 0 GL draw FAIL rc=1 receipts=0 | GL texture NOT TESTED Iris_state_uncertain | Mixed NOT TESTED Iris_state_uncertain
+REPRODUCED_142=YES cases=9 trace_draw_inputs=4 GPU=NOT_RUN

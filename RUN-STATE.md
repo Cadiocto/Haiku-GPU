@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Независимая приёмка №142 · физическая загрузка HOLD
+
+Не загружать Live №142 на Chuwi. Сначала подтвердить завершение сеанса до gKernelShutdown и восстановление GGTT, VT-d и DMA при выключении и перезагрузке. Снять трассу актуального клиента Iris и согласовать фильтр, ручную серию и анализатор. Продолжить 2D окон, полноценные draw/texture, композицию и отдельные профили видео. Сохранить RC2, поворот и предыдущие изменения. Новый допуск только для отдельно проверенной ревизии.
+
+[Исходники №142](https://github.com/Cadiocto/Haiku-GPU/commit/299f56b47f4bbfd1f05661b79519e3eb1ed6eac5) · [Отчёт агента b14c5d43](https://github.com/Cadiocto/Haiku-GPU/commit/b14c5d43d2b68672a3a8e553162a0011b968df5b) · [Заключение](experiments/run002/evidence/TL18-LEAD142/README-RU.md) · [Поручение](experiments/run002/evidence/TL18-LEAD142/01-AGENT-RU.md) · [Повтор](experiments/run002/evidence/TL18-LEAD142/TESTS.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №142 собран и проверен программно. Аппаратная приёмка открыта
 
 [№142, попытка 1](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52694197211), исходники 299f56b47f4bbfd1f05661b79519e3eb1ed6eac5, дерево 8604eaf4277f6df71bf65c1fa589e9dde9508848. Следующий коммит только документирует результат. SHA-256 ISO 94c9f6c73da11e04e13ada2eb5a29b7d12caeca219d143b3df01f341faf40894. Перед загрузкой см. [инструкцию](experiments/run002/research/tl18-coordination/owner-15/README-RU.md). После решения владельца и получения оригинала выполнить `python3 -B experiments/run002/research/tl18-coordination/owner-13/review-suite.py "$RESULT_ZIP" --build 299f56b47f4bbfd1f05661b79519e3eb1ed6eac5`. Проверить первый отказ и возврат каждого файла. Незавершённые ветви разработки включают проверку косвенных ресурсов draw/texture, аппаратное смешивание, отдельные первичные пробы HEVC и VP9, достоверный статус AVP rev 00 и длительную нагрузку MediaPlayer. Не переносить права AVC на другие профили.

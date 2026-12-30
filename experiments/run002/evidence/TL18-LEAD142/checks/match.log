@@ -1,0 +1,44 @@
+CP37D-BCS0-offline-evidence-142.zip 07792f9bb927e572f5f6fd10d4e1f9ad24234452fad843d099633069bbaa584e CRC ok 163
+N150-native-components-142.zip 0d94a99d72609c46b8b1ae7e13c4cb3c532407ce60876c9f0e664b96eb255119 CRC ok 178
+RenkuOS-N150-BCS0-Live-142.zip 98d246c870a8e0518db71a02af14348cf7a9a4fff6966da245437b338d946495 CRC ok 5
+ISO Library == Actions 323813376 94c9f6c73da11e04e13ada2eb5a29b7d12caeca219d143b3df01f341faf40894
+SHA256SUMS 162/162
+API tree 8604eaf4277f6df71bf65c1fa589e9dde9508848 files matched from selected directories 53
+EFI partition evidence
+MBR 0 235 (12288, 614400)
+MBR 1 239 (626688, 5760)
+MBR 2 0 (0, 0)
+MBR 3 0 (0, 0)
+BOOTX64.EFI contiguous matches [320897536] f29ca7f3854aba0dd749dd1654a4d6dee3d501c93604009f86d5217bfdf4b314
+QEMU stored user report OK {'width': 2048, 'height': 2048, 'sync_us': {'p50': 1391, 'p95': 3471, 'p99': 3471}, 'read_us': {'p50': 4937, 'p95': 9023, 'p99': 9023}, 'attempts': 1, 'wait_ticks': 1}
+Stored guest record BCS0 OK
+Stored guest record USER OK
+ELF64 x86_64=11/11 RC2=2/2
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ACTIVATION=all ACTIVE=52 INSTALLED=52
+HPKG_VERSION=2.1 COMPRESSION=2 PATHS=3688
+ISO ELF intel_extreme.accelerant 6ba2e02dde047ccac5dee55b73acf85a7b796a5b412feba6409b74a4f2d095f7
+ISO ELF intel_extreme_n150.accelerant 6f279a1acce635da39331988c823aee0a705e9792f02d3ee63207db784820ef4
+SEPARATE_COMPILE intel_extreme_n150_candidate equals_ISO True
+ISO ELF intel_extreme_n150_candidate ed3cf91c2a8e834f16e243bbe93f0d562cc82922b195fc80e14d99d799491a18
+ISO ELF n150-candidate-report c6802c6ce26ab6b39485fefa84f44545880841007394b8f0ff379007d17f2400
+ISO ELF n150-report 6d463ad79df402cb7e7145e042d8961584b5b13be32412c17e7cd25452b8f7fa
+SEPARATE_COMPILE n150_desktop_run equals_ISO True
+ISO ELF n150_desktop_run 4187eab4b7dafd03552edd0bb93f3c4cb27cc926becf359fc02b2fb873964dff
+SEPARATE_COMPILE n150_display_owner equals_ISO True
+ISO ELF n150_display_owner 48c96b00ae81363a06151575add6ded884802ae324d4db57ddc8f4f682c3dc59
+SEPARATE_COMPILE n150_offscreen_review equals_ISO False
+ISO ELF n150_offscreen_review a97415e653036e55ecb28633b28d50bff2c844b36b689e4debe16866992c5611
+SEPARATE_COMPILE n150_platform_46d4_contract equals_ISO False
+ISO ELF n150_platform_46d4_contract 0096c17e4a121862178255479c40f35e167cdeed4301706bc589e0cc843db0c7
+SEPARATE_COMPILE n150_render equals_ISO False
+ISO ELF n150_render fd2bd1f62228bf40af86615ef290a707e0262aa5622b9731d15d41d0623ddd73
+ISO ELF n150_run002 ab90291f1d9359aea6267c331e1c977a6f349963f2fce7296f70323abb0e7266
+SEPARATE_COMPILE app_server equals_ISO True
+ISO ELF app_server df8cf7df069134a01d1597c2ea919b0316bf17e37208f574eadfad7619b4421a
+ISO manifest 36 files and 5 aliases OK
+BUILD ['299f56b47f4bbfd1f05661b79519e3eb1ed6eac5', '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d'] 19
+ISO shell = source N150-Run.sh 93cf781ae393f641d1a1420745d9e90f04afd02e55e1a6c4043e3794f30d551b
+ISO shell = source run.sh 7e0872cc2fa1c76c504d2ae6dc7a1b193877a88c874a774325dac40a77ebbfb8
+Suite metadata, 16 input files, main script and report executable OK
+IMAGE CHECKS PASSED. PHYSICAL_GPU=NOT_RUN

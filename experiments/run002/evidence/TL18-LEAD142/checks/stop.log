@@ -1,0 +1,4 @@
+HOST active display: recovery enter+leave succeeded, stale epoch refused
+HOST gKernelShutdown set before recovery: enter refused before screen enter
+HOST gKernelShutdown set between enter and leave: leave refused
+PREDICATE_ONLY=1 DEVICE_TEARDOWN=NOT_RUN GPU=NOT_RUN
