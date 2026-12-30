@@ -50,6 +50,9 @@ int main()
 	bad=p; bad.format=AV_PIX_FMT_YUV444P10LE; check(bad,false);
 	puts("PASS HCP Track metadata, modes, depth, dimensions, field order, delay, codec");
 	assert(!requestedConnection("renku-vp9-copy") && !requestedConnection("--copy-vp9-10"));
+	assert(requestedConnection("renku-vp9-8-copy")==copyVp9_8);
+	assert(requestedConnection("renku-vp9-10-copy")==copyVp9_10);
+	assert(!requestedConnection("renku-vp9-12-copy"));
 	context.codec_id=AV_CODEC_ID_VP9;
 	p.codec_id=AV_CODEC_ID_VP9;
 	p.width=256;
@@ -82,5 +85,18 @@ int main()
 	bad=p; bad.codec_id=AV_CODEC_ID_AV1; tile(bad,0);
 	bad=p; bad.width=254; tile(bad,0);
 	bad=p; bad.video_delay=1; tile(bad,0);
-	puts("PASS VP9 exact track depths, no string override, rejected on Direct wire");
+	p.width=1920;
+	p.height=1080;
+	tile(p,copyVp9_8);
+	p.profile=AV_PROFILE_VP9_2;
+	p.format=AV_PIX_FMT_YUV420P10LE;
+	tile(p,copyVp9_10);
+	assert(!includedMovie(p,512,[](size_t,void*,size_t)->int64_t { assert(false); return -1; }));
+	p.height=1088;
+	tile(p,copyVp9_10);
+	bad=p; bad.width=1928; tile(bad,0);
+	bad=p; bad.height=1096; tile(bad,0);
+	bad=p; bad.height=1086; tile(bad,0);
+	bad=p; bad.width=8; tile(bad,0);
+	puts("PASS VP9 exact track depths, explicit HD, no generic override or automatic HD, rejected on Direct wire");
 }

@@ -131,7 +131,8 @@ int main(int argc,char** argv)
 		FILE* input=fopen("setting","r");
 		int profile,ten,count;
 		assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
-		assert(count==8);
+		assert(count==8 || count==16);
+		const bool hd=count==16;
 		const bool wrong=!access("copy-depth",F_OK);
 		if (vp9) {
 			assert(mode==(ten ? Connection::CopyVp9_10:Connection::CopyVp9_8)
@@ -142,7 +143,7 @@ int main(int argc,char** argv)
 			}
 		}
 		TransportDriver driver(VAProfile(profile),ten,avc,hcp);
-		if (vp9) driver.route=[](TransportDriver& d,renku_vld_control& q) {
+		if (vp9 && !hd) driver.route=[](TransportDriver& d,renku_vld_control& q) {
 			if (q.in.op==RENKU_VLD_READ) {
 				d.expectReplay=d.reads==8;
 				assert(d.waits==d.issued && d.reads<=8);
@@ -155,8 +156,37 @@ int main(int argc,char** argv)
 			d.route=route;
 			return rc;
 		};
-		driver.codedWidth=256;
-		driver.codedHeight=144;
+		driver.codedWidth=hd ? 1920:256;
+		driver.codedHeight=hd ? (avc ? 1088:1080):144;
+		// v3 holds one packed VAImage for this pool, including repeats.
+		static unsigned created=0,maps=0,unmaps=0,destroyed=0;
+		static auto createImage=driver.va.vaCreateImage;
+		static auto mapImage=driver.va.vaMapBuffer;
+		static auto unmapImage=driver.va.vaUnmapBuffer;
+		static auto destroyImage=driver.va.vaDestroyImage;
+		driver.va.vaCreateImage=[](VADriverContextP d,VAImageFormat* fmt,int x,int y,VAImage* v) {
+			assert(!created++ && !maps && !destroyed);
+			const auto rc=createImage(d,fmt,x,y,v);
+			if (!rc && !access("copy-layout",F_OK)) v->offsets[1]--;
+			return rc;
+		};
+		driver.va.vaMapBuffer=[](VADriverContextP d,VABufferID id,void** p) -> VAStatus {
+			assert(created==1 && !destroyed && maps==unmaps);
+			++maps;
+			if (!access("copy-map",F_OK)) return VA_STATUS_ERROR_OPERATION_FAILED;
+			return mapImage(d,id,p);
+		};
+		driver.va.vaUnmapBuffer=[](VADriverContextP d,VABufferID id) -> VAStatus {
+			assert(created==1 && !destroyed && maps==unmaps+1);
+			++unmaps;
+			const auto rc=unmapImage(d,id);
+			if (!rc && !access("copy-unmap",F_OK)) return VA_STATUS_ERROR_OPERATION_FAILED;
+			return rc;
+		};
+		driver.va.vaDestroyImage=[](VADriverContextP d,VAImageID id) {
+			assert(created==1 && !destroyed++);
+			return destroyImage(d,id);
+		};
 		if (!access("copy-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
 		if (!access("copy-short",F_OK)) driver.fault=TransportDriver::ShortRead;
 		static auto destroy=driver.va.vaDestroyContext;
@@ -181,6 +211,14 @@ int main(int argc,char** argv)
 			fprintf(stderr,"VP9_DEPTH_REJECT bind=0 submit=0\n");
 			return 1;
 		}
+		if (!access("copy-layout",F_OK) || !access("copy-map",F_OK) || !access("copy-unmap",F_OK)) {
+			const bool layout=!access("copy-layout",F_OK),lost=!access("copy-unmap",F_OK);
+			assert(rc && created==1 && driver.issued==1 && driver.waits==1
+				&& driver.reads==unsigned(!layout) && maps==unsigned(!layout)
+				&& unmaps==unsigned(lost) && destroyed==unsigned(!lost) && driver.context==lost);
+			fprintf(stderr,"COPY_FAULT no_reuse=1 released=%u\n",destroyed);
+			return 1;
+		}
 		if (driver.fault!=TransportDriver::None) {
 			assert(rc && driver.issued==1 && driver.reads==unsigned(driver.fault==TransportDriver::ShortRead));
 			if (vp9) {
@@ -189,8 +227,11 @@ int main(int argc,char** argv)
 			}
 			return 1;
 		}
-		assert(!rc && driver.reads==(vp9 ? 9u:8u) && driver.issued==8 && driver.waits==8
+		assert(!rc && driver.reads==(vp9 && !hd ? 9u:unsigned(count))
+			&& driver.issued==unsigned(count) && driver.waits==unsigned(count)
+			&& created==1 && destroyed==1 && maps==driver.reads && unmaps==maps
 			&& !driver.context && driver.freed==driver.allocated);
+		fprintf(stderr,"COPY_V3 frames=%u images=%u maps=%u closed=1\n",driver.reads,created,maps);
 		return 0;
 	}
 	if (argc==2 && !strcmp(argv[1],"--decode")) {

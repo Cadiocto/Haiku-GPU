@@ -20,6 +20,7 @@ n150LoadRegisteredPlugin(const entry_ref& ref, const char* original, bool probe 
 	const char* mode = getenv("RENKU_N150_PRIVATE_VA");
 	const bool automatic = mode != NULL && (strcmp(mode, "auto-direct") == 0
 		|| strcmp(mode, "renku-ip") == 0 || strcmp(mode, "renku-hcp") == 0
+		|| strcmp(mode, "renku-vp9-8-copy") == 0 || strcmp(mode, "renku-vp9-10-copy") == 0
 		|| strcmp(mode, "renku-ip-copy") == 0 || strcmp(mode, "renku-hcp-copy") == 0);
 	entry_ref ffmpeg;
 	if ((automatic || (mode != NULL && strcmp(mode, "direct") == 0))

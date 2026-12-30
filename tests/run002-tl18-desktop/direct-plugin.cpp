@@ -244,7 +244,8 @@ static AVCodecDecoder decoder;
 extern "C" bool open_stream(const char* path,const char* name)
 {
 	checkReader();
-	if (getenv("N150_TEST_OBSERVE")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip-copy",1));
+	if (getenv("N150_COPY_MODE")) assert(!setenv("RENKU_N150_PRIVATE_VA",getenv("N150_COPY_MODE"),1));
+	else if (getenv("N150_TEST_OBSERVE")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip-copy",1));
 	else if (getenv("N150_TEST_HCP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-hcp",1));
 	else if (getenv("N150_TEST_IP")) assert(!setenv("RENKU_N150_PRIVATE_VA","renku-ip",1));
 	else if (getenv("N150_WINDOW")) assert(!setenv("RENKU_N150_PRIVATE_VA","auto-direct",1));
@@ -261,7 +262,7 @@ extern "C" bool open_stream(const char* path,const char* name)
 	auto* format=&d.fInputFormat;
 	auto* codecParams=d.input->streams[0]->codecpar;
 	PlayerSource movie{};
-	if (getenv("N150_TEST_COPY_CLIP")) {
+	if (getenv("N150_TEST_COPY_CLIP") && !getenv("N150_COPY_MODE")) {
 		assert((movie.file=fopen(path,"rb")));
 		fSource=&movie;
 	}
@@ -356,9 +357,11 @@ extern "C" void checkCopy(bool ten)
 	auto& d=decoder;
 	auto& client=d.fRun002Stream;
 	const bool vp9=d.fCodecContext->codec_id==AV_CODEC_ID_VP9;
-	const unsigned count=vp9 ? 9:8;
+	const bool hd=getenv("N150_COPY_MODE");
+	const unsigned count=hd ? 16:vp9 ? 9:8;
+	const unsigned width=hd ? 1920:256,height=hd ? 1080:144;
 	unsigned prior=0;
-	if (vp9) {
+	if (vp9 && !hd) {
 		FILE* input=fopen(ten ? "corpus/vp9-10.nvp":"corpus/vp9-8.nvp","rb");
 		uint32_t h[8];
 		assert(input && fread(h,sizeof(h),1,input)==1 && !fclose(input)
@@ -373,16 +376,16 @@ extern "C" void checkCopy(bool ten)
 		}
 		assert(d._ResetTempPacket());
 		for (unsigned i=1;i<=count;++i) {
-			const auto tag=i==9 ? prior:i;
+			const auto tag=prior && i==9 ? prior:i;
 			assert(d._DecodeNextVideoFrame()==B_OK && !client.pending());
 			const auto& frame=*d.fRawDecodedPicture;
 			assert(!frame.hw_frames_ctx && frame.format==(ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)
-				&& frame.width==256 && frame.height==144 && frame.pts>=0
+				&& frame.width==int(width) && frame.height==int(height) && frame.pts>=0
 				&& llabs(frame.pts*30-1000000LL*(i-1))<=30000);
 			for (unsigned p=0;p<2;++p)
-				for (unsigned y=0;y<(144u>>p);++y) {
+				for (unsigned y=0;y<(height>>p);++y) {
 					const auto* row=frame.data[p]+frame.linesize[p]*y;
-					for (unsigned x=0;x<256;++x) {
+					for (unsigned x=0;x<width;++x) {
 						const unsigned v=p ? 128:((x+3*y+tag)%17<8 ? 235:16);
 						if (ten) assert(!row[2*x] && row[2*x+1]==v);
 						else assert(row[x]==v);
@@ -390,9 +393,14 @@ extern "C" void checkCopy(bool ten)
 				}
 		}
 		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && client.frames()==count
-			&& client.downloaded()==count*256*144*3/2*(ten?2:1));
+			&& client.downloaded()==count*width*height*3/2*(ten?2:1));
 	}
 	assert(client.stop());
+	if (hd) {
+		printf("PASS Media Kit %s 1920x1080 workers=2 pictures=32 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN\n",
+			getenv("N150_COPY_MODE"));
+		return;
+	}
 	if (vp9) printf("PASS Media Kit VP9 %d-bit, workers=2, per worker issued=8 read=9 repeat=%u VCS=NOT_RUN\n",
 		ten ? 10:8,prior);
 	puts("PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN");

@@ -110,16 +110,18 @@ struct Gen12Av1Wa {
 		for (const auto w:section1) put(w);
 		// Uncompressed Tile Y, no reference, no segmentation or collocated
 		// MV input. Reuse only the row, report and streamout scratch.
-		for (unsigned n=0;n<188;++n) {
-			switch (n) {
-				case 18: put(wa[2].va); break;
-				case 27: put(wa[0].va); break;
-				case 30: put(wa[4].va); break;
-				case 56: put(wa[3].va); break;
-				case 20: case 29: case 32: case 58: put(6); break;
-				default: put(!n || n>=62 ? plan.pipe[n]:0); break;
-			}
-		}
+		// Keep the fixed layout linear. A switch on the position can
+		// become a computed jump with a loop-invariant table base.
+		put(plan.pipe[0]);
+		for (unsigned n=1;n<18;++n) put(0);
+		put(wa[2].va); put(0); put(6);  // 18..20
+		for (unsigned n=21;n<27;++n) put(0);
+		put(wa[0].va); put(0); put(6);  // 27..29
+		put(wa[4].va); put(0); put(6);  // 30..32
+		for (unsigned n=33;n<56;++n) put(0);
+		put(wa[3].va); put(0); put(6);  // 56..58
+		for (unsigned n=59;n<62;++n) put(0);
+		for (unsigned n=62;n<188;++n) put(plan.pipe[n]);
 		put(0x71830004); put(wa[1].va); put(0);
 		put(6); put(wa[1].va+R::page); put(0);
 		for (const auto w:section2) put(w);

@@ -22,6 +22,8 @@ flags=(-std=c++17 -Wall -Wextra -Werror -O2 -I. -isystem "$va" -isystem "$vdbox"
 "${CXX:-g++}" "${flags[@]}" -c "$hw.cpp" -o hw.o
 "${CXX:-g++}" "${flags[@]}" -no-pie "$tests/image.cpp" -o image
 ./image
+"${CXX:-g++}" "${flags[@]}" -no-pie "$tests/av1-linear.cpp" -o linear
+./linear
 for variant in native model; do
     if [[ $variant == model ]]; then flags+=(-DN150_TILE_OWNER_TEST); fi
     "${CXX:-g++}" "${flags[@]}" -no-pie "$tests/avp-proof.cpp" hw.o -o "$variant"

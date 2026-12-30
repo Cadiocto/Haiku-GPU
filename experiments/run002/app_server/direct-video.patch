@@ -68,7 +68,7 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
-+		q.abi=claim ? n150_direct::version:version;
++		q.abi=claim ? n150_direct::version:(n150_direct::copyConnection(connection) ? copyVersion:version);
 @@ -158,0 +203,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
@@ -92,7 +92,16 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -205,0 +264,5 @@
+@@ -188,0 +247,8 @@
++		if (q.abi==copyVersion) {
++			CopyDone done{};
++			if (!socket.receive(&done,sizeof(done)) || done.abi!=q.abi
++				|| done.serial!=serial || done.bytes!=r.bytes) {
++				av_frame_unref(out);
++				return fail();
++			}
++		}
+@@ -205,0 +272,5 @@
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;
 +	n150_direct::Claim claim=nullptr;

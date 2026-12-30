@@ -1,3 +1,17 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Media Kit и контроль возврата
+
+Интеграция выполнена вместе с D24. На Linux x86_64 с ASan/UBSan check-direct.sh для FFmpeg 6.1.5 и 7.1.6 прошёл на пяти вариантах 1920×1080×32. Входные пакеты реальные, результат VLD модельный. Проверки check-reply.sh, подготовки MediaPlayer и заголовков прошли, rc=0. В режиме v3 сокет получает видимую область VAImage, после снятия отображения приходит подтверждение. [Команды](experiments/run002/app_server/DIRECT-PLAYER-RU.md). 124 сценария suite-system.py и 165 отрицательных проверок архива на хосте прошли. В тесте ZIP 59 файлов, проверка CRC и 27 отказов.
+
+[Вход 8ecfb613c9](https://github.com/Cadiocto/Haiku-GPU/commit/8ecfb613c98c0d21ebfbbf041a1d61e613bed7cc)
+
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Генерация AV1, D24 и доставка PBO в окно
+
+Воспроизведён [отказ №144](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52737576424/job/163240306864) на единственном переходе Gen12Av1Wa::emit из 1350 функций. Команды bash tools/verify.sh --replay и bash tools/software-gl.sh из передачи вернули 0. Linux x86_64, GCC 14.2. После переноса обеих правок avp-proof.sh, avp-workload.py, check.sh с FFmpeg 7.1.6 с владельцем и без, check-measurements.sh и check-export.sh на llvmpipe и softpipe вернули 0. В каждом рендерере отказали все 8 ошибочных передач, включая позднюю ошибку fclose. Проверены 4096 пакетов, 4096 повреждений и все 640 коротких буферов.
+
+По двум открытиям из Iris CPU №31 добавлены таблица D24, проверка объектов и результата render → compute. Подключены depth, PBO, BScreen и разбор архива. Проверки RAM с ASan/UBSan, 18 мутаций XML/трасс и check-window.sh rc=0. [Команды и доказательства](experiments/run002/evidence/TL18-16/README-RU.md).
+
+[Вход 8ecfb613c9](https://github.com/Cadiocto/Haiku-GPU/commit/8ecfb613c98c0d21ebfbbf041a1d61e613bed7cc)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · тимлид → исполнитель №16 · №144 FAIL · физический HOLD
 
 Проверен [код №15, 3bd0a78d](https://github.com/Cadiocto/Haiku-GPU/commit/3bd0a78d87878d27c47dda4917ed189c31469cff). После приёмки №142 добавлено 29 коммитов. №143 остановилась из-за ffmpeg, устранено 24c67151. №144 на 766f9a2f02274f9c84d33406e80f799aaa2bd6ad собрала компоненты, затем Stage 5 rc=2, ISO нет. Ветка уже на 12 коммитов и 83 файла впереди этого среза. Ядро и образ с последними изменениями ещё не проверены.

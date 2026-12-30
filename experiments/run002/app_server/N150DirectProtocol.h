@@ -25,11 +25,11 @@ inline bool ipMetadata(const AVCodecParameters& p)
 constexpr uint32_t trustedHcpIp=0x18495002;
 // Player-local choices. These values never travel over the Direct ABI.
 // A copyback worker acquires VD0 only, without an EGL/GL peer. Media Kit
-// receives actual NV12/P010 planes through the existing v1 protocol.
+// receives actual NV12/P010 planes with a v3 completion record.
 constexpr uint32_t copyHighIp=0x18495003,copyHcpIp=0x18495004;
-// These two selections are private to the included corpus. There is no
-// string override for ordinary VP9 tracks. The worker asks only for the
-// measured depth, and a mismatch refuses Open before the first packet.
+// Automatic selection still compares every byte of the included corpus.
+// An explicit prequalified track must select one measured bit depth.
+// Neither mode is allowed on the GL claim or on an ordinary v1 socket.
 constexpr uint32_t copyVp9_8=0x18495005,copyVp9_10=0x18495006;
 inline bool copyConnection(uint32_t mode)
 {
@@ -39,6 +39,8 @@ inline uint32_t requestedConnection(const char* mode)
 {
 	if (mode && !strcmp(mode,"renku-ip-copy")) return copyHighIp;
 	if (mode && !strcmp(mode,"renku-hcp-copy")) return copyHcpIp;
+	if (mode && !strcmp(mode,"renku-vp9-8-copy")) return copyVp9_8;
+	if (mode && !strcmp(mode,"renku-vp9-10-copy")) return copyVp9_10;
 	if (mode && !strcmp(mode,"renku-ip")) return trustedHighIp;
 	if (mode && !strcmp(mode,"renku-hcp")) return trustedHcpIp;
 	return 0;
@@ -61,7 +63,8 @@ inline uint32_t vp9Copy(const AVCodecParameters& p)
 {
 	// The shipped Matroska files have no field-order element. Interlaced
 	// metadata must still be rejected. Match every file byte below.
-	if (p.codec_id!=AV_CODEC_ID_VP9 || p.video_delay || p.width!=256 || p.height!=144
+	if (p.codec_id!=AV_CODEC_ID_VP9 || p.video_delay
+		|| !n150_stream::vp9CopySize(p.width,p.height)
 		|| (p.field_order!=AV_FIELD_PROGRESSIVE && p.field_order!=AV_FIELD_UNKNOWN)) return 0;
 	if (p.profile==AV_PROFILE_VP9_0 && p.format==AV_PIX_FMT_YUV420P) return copyVp9_8;
 	if (p.profile==AV_PROFILE_VP9_2 && p.format==AV_PIX_FMT_YUV420P10LE) return copyVp9_10;

@@ -8,6 +8,7 @@
 #include "NativeRcsIrisVm.h"
 #include "RcsTriangleData.h"
 #include "RcsBlendData.h"
+#include "RcsDepthData.h"
 #endif
 namespace n150_copy {
 namespace {
@@ -415,13 +416,14 @@ bool allZero(const void* ptr,unsigned bytes)
 	return true;
 }
 
-template<class Obj,class Row>
+template<class Obj,class Row,size_t N>
 bool coldDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint64_t& scratch,
-	const Obj (&objects)[14],const Row* lines,unsigned param,unsigned other,uint32_t& value)
+	const Obj (&objects)[N],const Row* lines,unsigned param,unsigned other,uint32_t& value)
 {
-	if (job.sequence!=1 || job.slot || job.previousCookie || job.count!=14
-		|| fine!=objects[13].va) return false;
-	for (unsigned i=0;i<14;++i) {
+	static_assert(N==13 || N==14);
+	if (job.sequence!=1 || job.slot || job.previousCookie || job.count!=N
+		|| fine!=objects[N-1].va) return false;
+	for (unsigned i=0;i<N;++i) {
 		const auto& b=job.objects[i];
 		const auto& expected=objects[i];
 		if (!b.storage || b.gpuVa!=expected.va || b.bytes!=expected.size
@@ -445,7 +447,7 @@ bool coldDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,uint
 	}
 	// Only validated post-sync writes to the workaround BO, then one fine signal.
 	if (!value || scratchOffset(job.objects[1])!=128) return false;
-	refs.aux=job.objects[12].gpuVa;
+	refs.aux=job.objects[N-2].gpuVa;
 	scratch=job.objects[1].gpuVa+128;
 	return true;
 }
@@ -488,11 +490,51 @@ bool renderPixels(const rcs_file::Job& job,unsigned color,bool blend,bool done)
 	return true;
 }
 
+// One Y0 tile per 32x32 view (Mesa ISL tiley_swiz, 128 bytes x 32 rows).
+// A single 256 KiB BO holds color and depth. Its unused upper half stays zero.
+// Validate the two surfaces independently of the linear glReadPixels PBO.
+bool depthPixels(const rcs_file::Job& job,unsigned first,bool done)
+{
+	if (job.count!=depth_ref::count || (first!=1 && first!=17)) return false;
+	const auto& image=job.objects[6];
+	const auto& pack=job.objects[9];
+	const auto& fence=job.objects[12];
+	const auto* signal=static_cast<const uint64_t*>(fence.storage);
+	if (image.bytes!=262144 || pack.bytes!=65536 || fence.bytes!=4096
+		|| signal[0]!=unsigned(done) || !allZero(signal+1,fence.bytes-8)) return false;
+	if (!done) return allZero(image.storage,image.bytes) && allZero(pack.storage,pack.bytes);
+	if (!allZero(static_cast<const uint8_t*>(image.storage)+131072,131072)) return false;
+	const auto* pixels=static_cast<const volatile uint32_t*>(pack.storage);
+	const auto* tiled=static_cast<const volatile uint32_t*>(image.storage);
+	for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+		const unsigned view=4*(y/32)+x/32;
+		const unsigned at=1024*view+128*((x%32)/4)+4*(y%32)+x%4;
+		const unsigned serial=first+view;
+		const unsigned cut=2+(7*serial)%29;
+		const bool near=x%32<cut;
+		const uint32_t rgba=(near ? 0xff0000ffu:0xffff0000u)|(serial<<8);
+		if (pixels[128*y+x]!=rgba || tiled[at]!=rgba) return false;
+		// Window depth = min(1/2, 1/2 + (x+1/2-cut)/128).
+		// Check both integer neighbours of the exact 24-bit UNORM value.
+		// The high X8 byte has no defined depth value.
+		const unsigned units=near ? 129+2*(x%32)-2*cut : 128;
+		const unsigned z=tiled[16384+at]&0xffffffu;
+		if (z!=units*65536 && z!=units*65536-1) return false;
+	}
+	return true;
+}
+
 // Exact independent readback for iris-client.cpp's control dispatch.
 // This is an extra condition on a fence, never a substitute for one.
 // Keep it local to this one SSBO profile, including both guard pages.
 bool controlWords(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done,bool chainedXor)
 {
+	if (refs.depth) {
+		if (chainedXor || refs.triangle || refs.blend || refs.buffer
+			|| !depthPixels(job,refs.depth,done)) return false;
+		if (!done) seed=refs.depth;
+		return seed==refs.depth;
+	}
 	if (refs.triangle || refs.blend) {
 		const auto param=refs.triangle ? refs.triangle:refs.blend;
 		if (chainedXor || (refs.triangle && refs.blend)
@@ -542,6 +584,14 @@ bool primaryWrites(const rcs_file::Job& job,PostSync& ps)
 		if (ps.sequence!=1 || !coldDraw(job,ps.refs,ps.fine,ps.scratch,
 			br::objects,br::lines,br::uniformBo,3,ps.refs.blend)) return false;
 		ps.writes=7;
+		return true;
+	}
+	if (job.sequence==1 && !job.slot && job.bytes==depth_ref::bytes) {
+		namespace dr=depth_ref;
+		static_assert(dr::bytes==3984 && dr::uniformBo==2 && !dr::uniformAt);
+		if (ps.sequence!=1 || !coldDraw(job,ps.refs,ps.fine,ps.scratch,
+			dr::objects,dr::lines,dr::uniformBo,17,ps.refs.depth)) return false;
+		ps.writes=10;
 		return true;
 	}
 	const unsigned n=job.bytes/4;
@@ -706,6 +756,11 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	if (fResources.blend && (fSlot || fSequence!=1 || fSeed!=fResources.blend
 		|| !vm.independent(blend_ref::lines,sizeof(blend_ref::lines))
 		|| !vm.independent(blend_ref::objects,sizeof(blend_ref::objects)))) return false;
+	if (fResources.depth && (fSlot || fSequence!=1 || fSeed!=fResources.depth
+		|| !vm.independent(depth_ref::lines,sizeof(depth_ref::lines))
+		|| !vm.independent(depth_ref::objects,sizeof(depth_ref::objects)))) return false;
+	if (last.state.depth && (fSequence!=2 || !computeSetupOnly()
+		|| last.seed!=last.state.depth || (last.seed!=1 && last.seed!=17))) return false;
 	if (last.state.blend && (fSequence!=2 || !computeSetupOnly()
 		|| last.seed!=last.state.blend || (last.seed!=1 && last.seed!=3))) return false;
 	if (last.state.triangle && (fSequence!=2 || !computeSetupOnly()
@@ -761,7 +816,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 	next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
-	if (fResources.triangle || fResources.blend) next.seed=fSeed;
+	if (fResources.triangle || fResources.blend || fResources.depth) next.seed=fSeed;
 	if (fResources.buffer) {
 		const auto* pool=object(fResources.pool);
 		const auto* dynamic=object(fResources.idd);

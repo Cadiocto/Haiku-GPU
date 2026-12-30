@@ -732,3 +732,37 @@ Run `bash tests/run002-iris/check-file.sh` and
 `bash tests/run002-iris/check-measurements.sh`. These host fixtures use
 RAM for registers and completion events. Their results describe command
 validation and ownership only. Hardware testing requires the actual device.
+
+### TL18 fixed D24 scene on 46D4
+
+The private depth client uses Mesa 236dab66 with CCS, fast clears and HiZ
+disabled for this scene. The reference generator compares two fresh captures
+at each of the two uniform values. Only byte 0 of BO 2 may differ. The
+read-only comparison table is never used to construct the GPU batch.
+
+`3DSTATE_DEPTH_BUFFER` in the pinned gen120.xml encodes Surface Format in
+DW1 bits 26:24. Both active records require D24_UNORM_X8_UINT (3), a
+128×128 surface, 512-byte pitch and write access. The color and Z slices
+are in the first two 64 KiB intervals of BO 6. The unused 128 KiB stays
+zero. BO 9 is a separate linear pixel-pack buffer. Ten post-sync stores
+target only the identified workaround object at +128, followed by one
+fine-fence write. The second submission is the same context's shaderless
+compute initialization with its own fence. Changes to VAs, permissions,
+input bytes, padding or sequence invalidate this profile.
+
+After the independent eviction and cache checks, the validator walks the
+Y0 tiles and compares the color, the 24 defined depth bits and every PBO
+pixel. Each pixel center has an exact rational window depth. The integer
+bounds are floor and ceiling after UNORM conversion. X8 is unspecified.
+The orientation and actual Z representation remain to be tested on the
+physical panel and GPU. Any discrepancy fails the readback.
+
+```sh
+d=experiments/run002
+python3 -B "$d/research/tl18-iris/test-depth.py" "$MESA/src/intel/genxml" "$CAPTURE"
+python3 -B "$d/research/tl18-iris/triangle-reference.py" "$CAPTURE" depth | cmp - "$d/rcs/RcsDepthData.h"
+SANITIZE=address,undefined bash tests/run002-iris/check-file.sh
+```
+
+These tests verify command comparison and simulated writeback in RAM.
+They do not measure display rate, general GL coverage or device completion.

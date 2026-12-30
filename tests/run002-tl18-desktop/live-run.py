@@ -86,7 +86,7 @@ const char* names[] = {"/boot/system/bin/n150_desktop_run","n150.tl18.vcs","n150
     "/boot/system/servers/app_server", "--qualify-vcs", "--qualify-rcs", "--qualify-vcs-ip", "TL18_QUAL op=",
     "/boot/home/Desktop/N150 GPU Test", "/boot/home/config/settings/N150-Run.sh",
     "/boot/home/Desktop/N150-Results.zip", "application/x-vnd.RenkuOS-N150GPUTest",
-    "--check-view", "TL18_VIEW_CHECK w=", "TL18_VIEW_TIMES screen=", "TL18_RUN route=", "TL18_DONE app_cpu_us="};
+    "--present-gl", "N150_GL_WINDOW w=", "--check-view", "TL18_VIEW_CHECK w=", "TL18_VIEW_TIMES screen=", "TL18_RUN route=", "TL18_DONE app_cpu_us="};
 void client() {
     _get_next_image_info(); fs_stat_dev(); read_port_etc(); write_port_etc();
     int init; BApplication app("view", &init); _get_next_team_info();
@@ -111,6 +111,7 @@ void client() {
                          ('BAlert().Go();', 'BAlert::Go'), ('posix_spawn();', 'posix_spawn'),
                          ('waitpid();', 'waitpid'), ('pthread_create();', 'pthread_create'),
                          ('pthread_join();', 'pthread_join'), ('N150 GPU Test', 'N150 GPU Test'),
+                         ('--present-gl', '--present-gl'), ('N150_GL_WINDOW w=', 'N150_GL_WINDOW w='),
                          ('N150-Run.sh', 'N150-Run.sh'), ('N150-Results.zip', 'N150-Results.zip'),
                          ('RenkuOS-N150GPUTest', 'RenkuOS-N150GPUTest'),
                          ('BScreen window(nullptr);', 'BScreen::BScreen'),

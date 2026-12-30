@@ -61,6 +61,31 @@ def inputs(folder, seed, scene='triangle'):
     return render, meta, blobs, trace
 
 
+def check_depth(data, meta):
+    """Reconstruct the relationships directly, including archives made before the XML fix."""
+    batch = data[0, 0]
+    _, capacity, color, flags, _ = meta[0,6]
+    _, length, output, access, _ = meta[0,9]
+    require((capacity, length) == (262144, 65536) and flags & access & 4, 'output roles')
+    # GFX12 Y-major RGBA8 and D24_X8 occupy disjoint 64 KiB slices of the same slab.
+    for offset, mocs in ((1168, 0x60), (2828, 4)):
+        cmd, mode, base, size, policy, tail, pitch = struct.unpack_from('<IIQ4I', batch, offset)
+        require((cmd, mode, base, size, policy, tail, pitch) ==
+                (0x78050006, 0x330001ff, color+65536, 0xfe00fe, mocs, 1<<26, 32),
+                'D24 layout, store or compression drift')
+    for offset in (2008, 3668):
+        require(struct.unpack_from('<8I', batch, offset) ==
+                (0x78050006, 0xe1000000, 0, 0, 0, 4, 0, 0), 'depth unbind')
+    # WM_DEPTH_STENCIL selects LESS and enables both test and writes. The
+    # following stencil-only update must leave the depth state untouched.
+    require(struct.unpack_from('<4I', batch, 2772) == (0x784e0102, 0x100143, 0, 0)
+            and struct.unpack_from('<4I', batch, 2804) == (0x784e1e02, 0, 0, 0), 'Z test drift')
+    for at, address in ((192, color), (256, color), (448, color), (320, output)):
+        require(struct.unpack_from('<Q', data[0,4], at+32)[0] == address, 'color/PBO address')
+    require(meta[0,11] == meta[1,2] and meta[0,1] == meta[1,1]
+            and not any(data[0,11]), 'setup AUX/WA identity')
+
+
 def generate(folder, scene='triangle'):
     render, meta, data, trace = inputs(folder, 1, scene)
     other, variant, second, _ = inputs(folder, 17, scene)
@@ -71,21 +96,26 @@ def generate(folder, scene='triangle'):
             for pos, (x, y) in enumerate(zip(v, second[k])) if x != y]
     require(len(diff) == 1 and diff[0][0][0] == 0, 'expected one color change')
     key, pos = diff[0]
-    require((data[key][pos], second[key][pos]) == (1, 17 if scene=='triangle' else 3), 'uniform')
+    require((data[key][pos], second[key][pos]) == (1, 3 if scene=='blend' else 17), 'uniform')
     require(not any(data[0, 0][render:]) and not any(data[1, 0][360:]), 'batch padding')
-    require(scene in ('triangle','blend'), 'unexpected shader')
-    triangle = scene == 'triangle'
-    expected = {1, 7 if triangle else 5, 10, 13}
-    require((render, key, pos) == (3032 if triangle else 2192, (0, 3 if triangle else 4), 0)
-            and set(meta) == {(0, i) for i in range(14)} | {(1, i) for i in range(4)}
+    profiles = {'triangle': (3032, 3, 14, 7, 9), 'blend': (2192, 4, 14, 5, 8),
+                'depth': (3984, 2, 13, 6, 11)}
+    require(scene in profiles, 'unexpected shader')
+    size, uniform, count, target, syncs = profiles[scene]
+    expected = {1, target, count-4, count-1}
+    require((render, key, pos) == (size, (0, uniform), 0)
+            and set(meta) == {(0, i) for i in range(count)} | {(1, i) for i in range(4)}
             and {i for n,i in meta if not n and (n,i) not in data} == expected
             and {i for n,i in meta if n and (n,i) not in data} == {1,3}, 'role drift')
+    if scene == 'depth':
+        check_depth(data, meta)
+        check_depth(second, variant)
     for index in expected - {1}:
         for record in (meta, variant):
             require(record[0,index][-1] == sha256(bytes(record[0,index][1])).hexdigest(),
                     'nonempty initial target')
     writes = [row for row in trace if row.startswith('POST_SYNC ')]
-    require(writes == ['POST_SYNC '+('9' if triangle else '8')+' wa 0x7effdff080 fine 0x7effdfe000',
+    require(writes == ['POST_SYNC '+str(syncs)+' wa 0x7effdff080 fine 0x7effdfe000',
                        'POST_SYNC 3 wa 0x7effdff080 fine 0x7effddb000'], 'post-sync drift')
     puts = print
     puts('// SPDX-License-Identifier: MIT')
@@ -120,6 +150,6 @@ def generate(folder, scene='triangle'):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (2,3) or (len(sys.argv)==3 and sys.argv[2] != 'blend'):
-        raise SystemExit('usage: triangle-reference.py TRACE [blend]')
+    if len(sys.argv) not in (2,3) or (len(sys.argv)==3 and sys.argv[2] not in ('blend', 'depth')):
+        raise SystemExit('usage: triangle-reference.py TRACE [blend|depth]')
     generate(Path(sys.argv[1]), *sys.argv[2:])

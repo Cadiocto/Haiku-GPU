@@ -219,6 +219,16 @@ if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_
         done
         rm "$fault"
     done
+    for fault in copy-layout copy-map copy-unmap; do
+        touch "$fault"
+        N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_LOST=1 \
+            ./unexported corpus/h264-ip.mkv h264 8 >"$fault.log" 2>&1
+        grep -Fxq 'IP_SUBMIT_FAILURE CPU_REPLAY=0' "$fault.log"
+        grep -Fq 'COPY_FAULT no_reuse=1 released=' "$fault.log"
+        echo "PASS $fault, incomplete image withheld, VCS=NOT_RUN"
+        rm "$fault"
+    done
+    if [[ ${N150_TEST_COPY_HD:-0} == 1 ]]; then source "$tests/check-copy-hd.inc"; fi
     if [[ ${N150_TEST_COPY:-0} == only ]]; then exit 0; fi
 fi
 if [[ ${N150_TEST_RENKU_IP:-0} != 0 ]]; then

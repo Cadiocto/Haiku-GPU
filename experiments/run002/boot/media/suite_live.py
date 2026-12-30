@@ -38,10 +38,12 @@ MANUAL = {
     'data/n150-direct/N150Player': (b'--suite-window', b'N150_PLAYER_FRAME ', b'N150_PLAYER_WINDOW ',
         b'--suite-av', b'N150_AV_METRICS ', b'N150_AV_RESULT ', b'N150_AV_ROUTE ', b'n150-av-reference.mkv',
         b'--suite-av30', b'--suite-av60', b'N150_AV_MINUTE ', b'n150-av-30.mkv', b'n150-av-60.mkv'),
-    'data/n150-va/iris-client': (b'IRIS_FD file=',),
+    'data/n150-va/iris-client': (b'IRIS_FD file=', b'--blend-iris', b'--depth-iris',
+                                   b'N150_WINDOW_OUTPUT', b'FAIL picture transport'),
     'data/n150-va/n150-va-direct': (b'N150_VA_OPEN clip=', b'N150_DECODE clip='),
 }
 REPORT = (b'N150_STATS', b'N150_PACING ', b'N150_SCREEN ', b'N150_COPIES ', b'N150_FRONT ',
+          b'pbo-begin', b'pbo-pair', b'pbo-both', b'depth.log', b'present.log',
           b'RESULTS.tsv', b'mixed.log', b'mixed-kernel.log', b'/boot/home/Desktop/N150-Results.zip')
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
 

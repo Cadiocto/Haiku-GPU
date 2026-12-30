@@ -125,6 +125,16 @@ def main(work):
             rejected += 1
         else:
             assert expected
+    # A transport failure may preserve independent evidence, but can never
+    # produce a GL window or completion for that client.
+    failed = cli(produce(work, 'pbo_closed'), 1)
+    assert failed['status'] == 'INCOMPLETE' and failed['release']['restored']
+    assert {'h264-ip', 'GL blend'} <= failed['evidence'].keys()
+    assert not {'GL depth', 'GL window'} & failed['evidence'].keys()
+    for refused, key in (('pbo_refused', 'depth'), ('pbo_noblend', 'blend')):
+        rejected_pair = cli(produce(work, refused), 0)
+        assert rejected_pair['iris_refused'][key]['stage'] == 'command'
+        assert 'GL window' not in rejected_pair['evidence'] and 'h264-ip' in rejected_pair['evidence']
     for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers', 'measured', 'reject_trace'):
         path = produce(work, mode)
         result = cli(path, 0)
@@ -195,6 +205,25 @@ def main(work):
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
             assert checks['GL triangle']['files'] == [57, 58] and result['audio']['state'] == 'BLOCKED'
             assert checks['GL blend']['files'] == [59,60]
+            assert checks['GL depth']['files'] == [61,62]
+            window = checks['GL window']
+            assert window['files'] == [59,60,61,62] and window['scope'] == 'BScreen'
+            assert window['upload'] == 'CPU' and window['scanout'] == 'UNMEASURED'
+            change('depth.log', 'DEPTH=17', 'DEPTH=1', 'GL depth')
+            change('depth.log', 'depth=24', 'depth=16', 'GL window')
+            change('depth.log', 'file=62', 'file=60', 'GL depth')
+            change('kernel.log', 'bytes=3984 objects=13', 'bytes=3984 objects=14', 'GL depth')
+            change('kernel.log', 'file=62 returned=1', 'file=61 returned=1', 'GL window')
+            change('kernel.log', 'file=62 seq=2 slot=1', 'file=62 seq=2 slot=0', 'GL depth')
+            for old, new in (('copies=4', 'copies=3'), ('36d826607d192e25', '36d826607d192e24'),
+                             ('read_us=11', 'read_us=60000001'), ('upload=CPU', 'upload=GPU'),
+                             ('scanout=UNMEASURED', 'scanout=PASS'), ('bad_rgb=0', 'bad_rgb=1'),
+                             ('N150_GL_WINDOW', 'extra\nN150_GL_WINDOW')):
+                change('present.log', old, new, 'GL window')
+            change('protocol.txt', 'depth=61,62', 'depth=62,61', 'GL window')
+            change('protocol.txt', 'bytes=131072/131072', 'bytes=131071/131073', 'GL window')
+            change('protocol.txt', 'end present rc=0', 'end present rc=1', 'GL window')
+            change('RESULTS.tsv', 'BScreen\tCPU_upload', 'BScreen\tIris_RCS0', 'RESULTS.tsv')
             change('blend.log', 'BLEND=17', 'BLEND=1', 'GL blend')
             change('blend.log', 'pixels=16384', 'pixels=1024', 'GL blend')
             change('blend.log', 'file=60', 'file=57', 'GL blend')

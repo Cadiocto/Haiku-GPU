@@ -120,14 +120,15 @@ public:
 		if (used) return false;
 		used=true;
 		Pipe pipe(fd);
+		const auto abi=mode==Connection::General ? version:copyVersion;
 		for (uint64_t id=1;id;++id) {
 			Request q{};
 			Reply r{};
-			r.abi=version;
+			r.abi=abi;
 			r.serial=id;
 			// A paused track can be idle for a long time. Once a command
 			// begins, the client's timeout also bounds a stalled child.
-			if (!pipe.start(2147483647) || !pipe.receive(&q,sizeof(q)) || q.abi!=version
+			if (!pipe.start(2147483647) || !pipe.receive(&q,sizeof(q)) || q.abi!=abi
 				|| q.serial!=id || q.reserved || q.bytes>limit || q.key>1
 				|| (id==1)!=(q.op==Open) || !pipe.start()) return false;
 			int result=process(q,r,pipe,mode);
@@ -136,7 +137,9 @@ public:
 			else if (result==AVERROR_EOF) r.status=End;
 			else r.status=Failed;
 			if (!pipe.transmit(&r,sizeof(r),write) || r.status==Failed) return false;
-			if (r.status==Frame) {
+			if (r.status==Frame && abi==copyVersion) {
+				if (!writeCopy(r,pipe)) return false;
+			} else if (r.status==Frame) {
 				const unsigned pitch=r.width*(r.depth==10 ? 2 : 1);
 				const auto emit=[&](const uint8_t* data,size_t n) { return pipe.transmit(data,n,write); };
 				for (unsigned i=0;i<2;++i)
@@ -158,6 +161,17 @@ private:
 	}
 	bool finish()
 	{
+		// The iHD context must outlive its VAImage. On uncertain teardown
+		// retain the device in this disposable process until the fd closes.
+		// In particular the destructor must not retry a failed unmap.
+		if (imageUncertain) return false;
+		if (hasImage) {
+			if (vaDestroyImage(display,image.image_id)!=VA_STATUS_SUCCESS) {
+				imageUncertain=true;
+				return false;
+			}
+			hasImage=false;
+		}
 		av_frame_free(&frame);
 		av_packet_free(&packet);
 		// If teardown must be retried, a retained probe still needs its
@@ -173,10 +187,10 @@ private:
 		hcp=mode==Connection::TrustedHcpIp;
 		restricted=mode==Connection::TrustedHighIp || hcp;
 		// The VP9 copy worker is bound to the exact depth on its command
-		// line. No depth or profile can be selected by a v1 socket packet.
+		// line. No depth or profile can be selected by a socket packet.
 		const unsigned vp9=mode==Connection::CopyVp9_8 ? 8:mode==Connection::CopyVp9_10 ? 10:0;
 		if (vp9) {
-			if (source || q.codec!=4 || q.width!=256 || q.height!=144 || requiredDepth)
+			if (source || q.codec!=4 || !vp9CopySize(q.width,q.height) || requiredDepth)
 				return AVERROR(EINVAL);
 			requiredDepth=vp9;
 		}
@@ -344,19 +358,81 @@ private:
 		if (token) *token=found;
 		return 0;
 	}
+	// Only the private Renku iHD worker promises packed, little-endian
+	// NV12/P010 with Y first. Reuse one image for this immutable VA pool.
+	// Keep the decoded AVFrame alive until both planes have been sent.
+	bool readCopy(const AVHWFramesContext& pool,Reply& r)
+	{
+		const bool ten=pool.sw_format==AV_PIX_FMT_P010LE;
+		if ((!ten && pool.sw_format!=AV_PIX_FMT_NV12) || !sizeOk(pool.width,pool.height)
+			|| frame->width<1 || frame->height<1 || frame->width>pool.width
+			|| frame->height>pool.height || frame->crop_left>=unsigned(frame->width)
+			|| frame->crop_right>=unsigned(frame->width)-frame->crop_left
+			|| frame->crop_top>=unsigned(frame->height)
+			|| frame->crop_bottom>=unsigned(frame->height)-frame->crop_top
+			|| ((frame->crop_top|frame->crop_left)&1)) return false;
+		r.width=frame->width-frame->crop_left-frame->crop_right;
+		r.height=frame->height-frame->crop_top-frame->crop_bottom;
+		r.depth=ten ? 10:8;
+		if (!sizeOk(r.width,r.height)) return false;
+		const unsigned b=ten ? 2:1;
+		const unsigned stride=pool.width*b,yBytes=stride*pool.height;
+		const unsigned fourcc=ten ? VA_FOURCC_P010:VA_FOURCC_NV12;
+		if (!hasImage) {
+			VAImageFormat fmt{};
+			fmt.fourcc=fourcc;
+			fmt.byte_order=VA_LSB_FIRST;
+			fmt.bits_per_pixel=12*b;
+			if (vaCreateImage(display,&fmt,pool.width,pool.height,&image)) return false;
+			hasImage=true;
+		}
+		return image.image_id!=VA_INVALID_ID && image.buf!=VA_INVALID_ID
+			&& image.format.fourcc==fourcc && image.format.byte_order==VA_LSB_FIRST
+			&& image.format.bits_per_pixel==12*b && image.num_planes==2
+			&& image.width==pool.width && image.height==pool.height
+			&& image.pitches[0]==stride && image.pitches[1]==stride
+			&& !image.offsets[0] && image.offsets[1]==yBytes && image.data_size==yBytes*3/2
+			&& !vaGetImage(display,currentId,0,0,pool.width,pool.height,image.image_id)
+			&& samePicture();
+	}
+	bool writeCopy(const Reply& r,Pipe& pipe)
+	{
+		void* mapped=nullptr;
+		if (!hasImage || vaMapBuffer(display,image.buf,&mapped)) return false;
+		const auto emit=[&](const uint8_t* data,size_t n) { return pipe.transmit(data,n,write); };
+		const unsigned b=r.depth==10 ? 2:1;
+		bool sent=mapped && uintptr_t(mapped)<=UINTPTR_MAX-image.data_size;
+		for (unsigned i=0;sent && i<2;++i) {
+			const auto offset=image.offsets[i]+(frame->crop_top>>i)*image.pitches[i]+frame->crop_left*b;
+			sent=transferPlane(static_cast<uint8_t*>(mapped)+offset,image.pitches[i],
+				r.width*b,r.height>>i,emit);
+		}
+		if (vaUnmapBuffer(display,image.buf)!=VA_STATUS_SUCCESS) {
+			imageUncertain=true;
+			return false;
+		}
+		if (!sent || !samePicture()) return false;
+		av_frame_unref(frame);
+		const CopyDone done{r.serial,r.abi,r.bytes};
+		return pipe.transmit(&done,sizeof(done),write);
+	}
 	int receive(Reply& r)
 	{
 		uint32_t token=0;
 		const auto status=readySurface(r.stamp,&token);
 		if (status<0) return status;
 		const auto* pool=reinterpret_cast<AVHWFramesContext*>(frame->hw_frames_ctx->data);
-		if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
-			|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
-			|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
+		if (r.abi==copyVersion) {
+			if (!readCopy(*pool,r)) return AVERROR(EIO);
+		} else {
+			if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
+				|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
+				|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
+			r.width=frame->width;
+			r.height=frame->height;
+			r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;
+		}
 		r.surface=token;
-		r.width=frame->width;
-		r.height=frame->height;
-		r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;
 		r.bytes=r.width*r.height*3/2*(r.depth==10 ? 2 : 1);
 		r.matrix=frame->colorspace;
 		r.range=frame->color_range;
@@ -402,12 +478,14 @@ private:
 	AVCodecContext* codec=nullptr;
 	AVPacket* packet=nullptr;
 	AVFrame* frame=nullptr;
+	VAImage image{};
+	bool hasImage=false,imageUncertain=false;
 	VADisplay display=nullptr;
 	n150_media::VaDecoder gate;
 };
 
 // The trusted subset is selected by the private worker invocation.
-// It cannot be negotiated or changed by packet data on the v1 socket.
+// It cannot be negotiated or changed by packet data on the socket.
 inline int copyStream(Connection mode)
 {
 	// Called exclusively by the disposable child, never in Media Kit.

@@ -8,6 +8,22 @@ using namespace n150_suite_stats;
 constexpr char cpuLog[]="/boot/home/Desktop/N150-Results/cpu.log";
 constexpr char serverLog[]="/boot/home/Desktop/N150-Results/server.log";
 
+// Independent opens of the same new file, both kept by the launcher.
+// Remove its name before the first GL call. Never include RGBA in the ZIP.
+// BFS may still report one link on an unlinked, open vnode.
+bool windowStream(off_t expected)
+{
+	struct stat out{},in{},entry{};
+	if (fstat(8,&out) || fstat(9,&in) || !S_ISREG(out.st_mode)
+		|| !n150_archive::detail::same(out,in) || out.st_size!=expected
+		|| in.st_size!=expected || lseek(8,0,SEEK_CUR)!=expected
+		|| lseek(9,0,SEEK_CUR)!=0) return false;
+	if (expected) return true;
+	const char* path="/boot/home/Desktop/N150-Results/.iris-rgba";
+	return out.st_nlink==1 && !(out.st_mode&0077) && !lstat(path,&entry)
+		&& n150_archive::detail::same(out,entry) && !unlink(path);
+}
+
 // Separate from N150_STATS so its single-record protocol remains stable.
 bool pacingLine(const Result& r)
 {
@@ -295,6 +311,9 @@ bool traffic()
 int main(int argc,char** argv)
 {
 	if (argc!=2) return 2;
+	if (!strcmp(argv[1],"pbo-begin")) return windowStream(0) ? 0:1;
+	if (!strcmp(argv[1],"pbo-pair")) return windowStream(131072) ? 0:1;
+	if (!strcmp(argv[1],"pbo-both")) return windowStream(262144) ? 0:1;
 	if (!strcmp(argv[1],"archive"))
 		return n150_archive::save("/boot/home/Desktop/N150-Results",
 			"/boot/home/Desktop/N150-Results.zip");

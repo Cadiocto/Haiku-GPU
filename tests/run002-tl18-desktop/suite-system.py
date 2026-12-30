@@ -54,6 +54,9 @@ int main(int argc,char** argv) {
 # The reader, boot gate, join of counters/IDs, metrics and archive are real.
 MODEL = r'''#!/bin/bash
 set -eu
+if [[ $1 != --blend-iris && $1 != --depth-iris ]]; then
+    [[ -z ${N150_WINDOW_OUTPUT+x} ]] || exit 5
+fi
 printf '%s\n' "$*" >>"$LAB/commands"
 kernel() {
     local msg="$*" dest=syslog header="2026-12-29 12:00:00 KERN: "
@@ -97,6 +100,15 @@ iris_file() {
         if ((i==2)); then size=360 slot=1; if ((id<=52)); then size=768 nbo=9; fi; fi
         if ((i==1)); then size=448 slot=0; fi
         if ((i==1 && id>=57)); then size=3032 nbo=14; if ((id>=59)); then size=2192; fi; fi
+        if ((i==1 && id>=61)); then size=3984 nbo=13; fi
+        if [[ $FAULT == pbo_owner && $id == 62 && $i == 1 ]]; then nbo=14; fi
+        if [[ $i == 1 && ( ( $FAULT == pbo_refused && $id == 61 ) ||
+                ( $FAULT == pbo_noblend && $id == 59 ) ) ]]; then
+            kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=1 slot=0 bytes=$size objects=$nbo returned=1 state=refused stage=command"
+            kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"
+            echo 'FAIL unsupported Iris submission'
+            exit 1
+        fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
         if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
             local state=refused stage=command seq=3
@@ -120,6 +132,7 @@ iris_file() {
         kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=$nbo returned=1 state=completed stage=return"
     done
     if [[ $MODE == iris_missing_return && $id == 52 ]]; then return; fi
+    if [[ $FAULT == pbo_no_return && $id == 62 ]]; then return; fi
     kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"
 }
 vd0() {
@@ -321,17 +334,42 @@ case "$*" in
         fi
         echo 'N150_AV_RESULT state=BLOCKED phase=output closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
         exit 2 ;;
-    --blend-iris)
+    --present-gl)
+        cmp "$LAB/ordered" - || exit 1
+        if [[ $FAULT == pbo_owner_lost ]]; then kernel 'N150_BCS_FAILED result=1'; fi
+        echo 'N150_GL_WINDOW w=400 h=256 copies=4 rgba_pixels=65536 rgb_pixels=102400 bad_rgb=0 bgr_fnv64=36d826607d192e25 read_us=11 upload=CPU scanout=UNMEASURED'
+        if [[ $FAULT == pbo_extra ]]; then echo extra; fi ;;
+    --blend-iris|--depth-iris)
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
-        fid=58
+        fid=58 mark=BLEND
+        data=blend
+        detail='blends=2 exact_pixels=32768 turns=1,3'
+        if [[ $1 == --depth-iris ]]; then
+            fid=60 mark=DEPTH data=depth
+            detail='views=32 draws=2 exact_pixels=32768 depth=24'
+        fi
         for color in 1 17; do
             iris_file "$((++fid))" 2
-            echo "IRIS_RCS_BLEND=$color completed=2 submitted=2 pixels=16384"
+            echo "IRIS_RCS_$mark=$color completed=2 submitted=2 pixels=16384"
         done
-        echo 'PASS adapter=iris-46d4 cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=2 scanout=NOT_RUN' ;;
+        if [[ $MODE != iris && $FAULT != pbo_stale ]]; then
+            [[ ${N150_WINDOW_OUTPUT:-none} == 3 && ! -e .iris-rgba ]]
+            case $FAULT:$data in
+                pbo_short:depth) head -c 131071 "$LAB/$data" >&3 ;;
+                pbo_double:blend) cat "$LAB/$data" "$LAB/$data" >&3 ;;
+                pbo_repeat:depth) cat "$LAB/blend" >&3 ;;
+                pbo_swap:blend) cat "$LAB/depth" >&3 ;;
+                pbo_swap:depth) cat "$LAB/blend" >&3 ;;
+                pbo_corrupt:depth) printf X >&3; tail -c 131071 "$LAB/depth" >&3 ;;
+                pbo_closed:depth) echo 'FAIL picture transport'; exit 1 ;;
+                *) cat "$LAB/$data" >&3 ;;
+            esac
+        fi
+        echo "PASS adapter=iris-46d4 cycles=2 contexts=2 $detail stale_refused=2 rcs_receipts=2 scanout=NOT_RUN" ;;
     --triangle-iris)
         if [[ $IRIS == absent ]]; then echo 'UNSUPPORTED stage=software-renderer'; exit 77; fi
         fid=56
+        if [[ $FAULT == pbo_stale ]]; then echo stale >.iris-rgba; fi
         for color in 1 17; do
             iris_file "$((++fid))" 2
             echo "IRIS_RCS_TRIANGLE=$color completed=2 submitted=2 pixels=1024"
@@ -470,6 +508,11 @@ def prepare(work):
     data = system / 'data/n150-test'
     data.mkdir(parents=True)
     (data / 'BUILD.txt').write_text(BUILD+'\n')
+    # Distinct images in each pair make a cross-mode or cross-cycle swap visible.
+    ordered = b''.join(bytes([n])*65536 for n in range(4))
+    (work/'ordered').write_bytes(ordered)
+    (work/'blend').write_bytes(ordered[:131072])
+    (work/'depth').write_bytes(ordered[131072:])
     (work / 'view').write_text(VIEW+'\n'+TIMES+'\n')
     executable(work / 'mock/finddir', '#!/bin/bash\n[[ $1 == B_SYSTEM_LOG_DIRECTORY ]] && echo "$LAB"\n')
     # Five virtual ticks before syslog_sender publishes queued records.
@@ -570,9 +613,9 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
-    if (mode.startswith('reject_') or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse')) or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+    if (mode.startswith(('reject_', 'pbo_')) or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse')) or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
         iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
-    env = dict(LAB=str(work), MODE='measured' if mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse') else mode, FAULT=mode,
+    env = dict(LAB=str(work), N150_WINDOW_OUTPUT='7', MODE='measured' if mode.startswith('pbo_') or mode in ('hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse') else mode, FAULT=mode,
                IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
@@ -584,7 +627,15 @@ def run(work, mode):
     launch(0)
     archive = desk / 'N150-Results.zip'
     with zipfile.ZipFile(archive) as z:
-        assert z.testzip() is None
+        assert z.testzip() is None and not any('rgba' in name for name in z.namelist())
+        private = desk/'N150-Results/.iris-rgba'
+        if mode == 'pbo_stale':
+            assert private.read_bytes() == b'stale\n'
+        else:
+            assert not private.exists()
+        if mode in ('measured', 'slow_return', 'reject_trace'):
+            assert {'blend.log', 'depth.log', 'present.log'} <= set(z.namelist())
+            assert b'blend=59,60 depth=61,62 bytes=131072/131072' in z.read('protocol.txt')
         assert z.read('BUILD.txt').decode() == BUILD+'\n'
         summary = z.read('SUMMARY.txt').decode().splitlines()
         assert z.read('protocol.txt') and 'kernel.log' in z.namelist()
@@ -597,7 +648,7 @@ def run(work, mode):
             assert state in ('CPU', 'PASS', 'NOT_RUN', 'BLOCKED', 'FAIL')
             assert (backend == 'CPU') == (state == 'CPU')
             labels.add(label)
-        assert {'CPU', '2D', 'Window', 'Layers', 'GL compute', 'RCS0', 'VCS0 IP', 'Mixed', 'av1-10'} <= labels
+        assert {'CPU', '2D', 'Window', 'Layers', 'GL compute', 'GL depth', 'GL window', 'RCS0', 'VCS0 IP', 'Mixed', 'av1-10'} <= labels
         metrics = z.read('metrics.txt').decode() if 'metrics.txt' in z.namelist() else ''
     data = archive.read_bytes()
     calls = (work / 'commands').read_text()
@@ -608,7 +659,9 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'av_fault', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('pbo_short', 'pbo_double', 'pbo_repeat', 'pbo_swap', 'pbo_corrupt', 'pbo_stale',
+             'pbo_closed', 'pbo_no_return', 'pbo_owner', 'pbo_refused', 'pbo_noblend', 'pbo_extra', 'pbo_owner_lost',
+             'normal', 'av_fault', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -648,6 +701,33 @@ def verify(work):
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
             require(has('Release PASS'), 'missing terminal evidence')
+        elif mode in ('pbo_owner', 'pbo_no_return'):
+            require(has('GL depth FAIL') and has('GL window NOT TESTED'), 'missing owner or transport failure')
+            no_calls('--present-gl', '--verify-stream')
+        elif mode == 'pbo_closed':
+            require(has('GL depth FAIL') and has('GL window FAIL') and has('Release PASS'),
+                    'transport failure hidden or confirmed return discarded')
+            require(calls.count('--verify-stream ') >= 7, 'transport failure blocked video')
+            no_calls('--present-gl')
+        elif mode == 'pbo_noblend':
+            require(has('GL blend BLOCKED') and has('GL depth PASS') and has('GL window BLOCKED')
+                    and has('Release PASS'), 'refused blend misattributed to depth')
+            require(calls.count('--verify-stream ') >= 7, 'refusal blocked media')
+            no_calls('--present-gl')
+        elif mode == 'pbo_refused':
+            require(has('GL depth BLOCKED') and has('GL window BLOCKED') and has('Release PASS'),
+                    'clean depth refusal lost')
+            require(calls.count('--verify-stream ') >= 7, 'refusal blocked media')
+            no_calls('--present-gl')
+        elif mode == 'pbo_owner_lost':
+            require(has('GL window FAIL'), 'lost desktop owner')
+            no_calls('--verify-stream')
+        elif mode.startswith('pbo_'):
+            require(has('GL window FAIL') and has('Release PASS'), 'accepted invalid input or lost owner')
+            if mode in ('pbo_short', 'pbo_double', 'pbo_stale'):
+                no_calls('--present-gl')
+            else:
+                require(calls.count('--present-gl') == 1, 'expected exactly one transfer')
         elif mode == 'av_fault':
             require(has('Release PASS') and has('Audio30 FAIL') and has('Audio60 NOT TESTED'), 'audio retention')
             no_calls('--suite-av60')
@@ -667,7 +747,7 @@ def verify(work):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('measured', 'slow_return', 'reused_tag'):
-            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'GL blend PASS', 'Audio BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
+            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'GL blend PASS', 'GL depth PASS', 'GL window PASS', 'Audio BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
                 require(has(field), 'missing '+field)
             require(has('h264-ip PASS') == (mode != 'reused_tag'), 'bad serial handoff')
             require(calls.count('--qualify-') == (6 if mode != 'reused_tag' else 2), 'repeated qualification')

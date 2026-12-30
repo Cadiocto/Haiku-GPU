@@ -1,3 +1,15 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Media Kit и контроль возврата
+
+Первый интеграционный запуск включает D24, окно и режим копирования v3. Далее проверить реальные ELF, образы, переход VD0 за предел 2046 без повторного использования непогашенного задания и длительный вывод. Для воспроизведения начать с bash tests/run002-vcs-owner/check.sh.
+
+[Вход 8ecfb613c9](https://github.com/Cadiocto/Haiku-GPU/commit/8ecfb613c98c0d21ebfbbf041a1d61e613bed7cc)
+
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №16 · Генерация AV1, D24 и доставка PBO в окно
+
+Новый прогон [desktop session] должен проверить Stage 5 на свежих ELF. После загрузки evidence выполнить python3 -B tests/run002_native_stack.py "$NEW_NATIVE". Старое воспроизведение сохранено в experiments/run002/evidence/TL18-16. Проверить новый эталон Iris и оба гостевых запуска. Дальше общий draw/texture, рабочий стол и плеер. №142 HOLD.
+
+[Вход 8ecfb613c9](https://github.com/Cadiocto/Haiku-GPU/commit/8ecfb613c98c0d21ebfbbf041a1d61e613bed7cc)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · тимлид → исполнитель №16 · №144 FAIL · физический HOLD
 
 После 3bd0a78d продолжать с актуального HEAD. №144 на 766f9a2f сорвалась на аудите стека. Первая команда в комплекте №16 — bash tools/verify.sh --replay. Затем bash tools/software-gl.sh. Проверить и перенести proposals/01-av1-linear.patch и 02-pbo-export.patch с регрессиями, не ослабляя аудит. Сверить новые ELF на Stage 5 в объединённой сборке [desktop session]. Параллельно завершать depth и передачу 4 PBO в --present-gl, draw/texture, аппаратный путь окон, композиции, видео и звука. Проверить ранний возврат и kernel SHA в BFS. Повтор job по старому SHA не включает последние 12 коммитов.

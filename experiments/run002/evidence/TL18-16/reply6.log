@@ -1,0 +1,30 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=31 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=32 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=33 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=34 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=35 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=36 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+v1 UINT32_MAX REFUSED, client CPU bytes=0
+COPYBACK bits=8 bytes=3110400 read_calls=16 largest_request=2073600 GPU=NOT_RUN
+COPYBACK bits=10 bytes=6220800 read_calls=100 largest_request=4147200 GPU=NOT_RUN
+PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused
+PASS v1 payload and allocation checks, NV12/P010, row padding, truncated Y/UV, VA zero to token 2

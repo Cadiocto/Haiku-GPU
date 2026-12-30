@@ -1,0 +1,6 @@
+ordered: OK
+PASS llvmpipe RGBA blend 1,17 depth 1,17 bytes=262144 transport_refusals=8 GPU=NOT_RUN
+rc=0
+ordered: OK
+PASS softpipe RGBA blend 1,17 depth 1,17 bytes=262144 transport_refusals=8 GPU=NOT_RUN
+rc=0

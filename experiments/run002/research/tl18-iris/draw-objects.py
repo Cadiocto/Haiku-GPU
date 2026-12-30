@@ -80,8 +80,17 @@ def pointers(objects, ops):
             if address:
                 pitch = 1+(words[1] & 0x3ffff)
                 width, height = 1+((words[4] >> 1) & 0x3fff), 1+((words[4] >> 17) & 0x3fff)
-                print('DEPTH', (words[1] >> 18) & 7, width, height, pitch, hex(address))
+                # GFX12 moved Surface Format to 26:24. Bit 19 is now Control Surface Enable.
+                print('DEPTH', (words[1] >> 24) & 7, width, height, pitch, hex(address))
                 read('depth_base', address, pitch*height)
+        elif name in ('3DSTATE_CONSTANT_VS', '3DSTATE_CONSTANT_PS'):
+            require(len(words) == 11, 'constant packet')
+            for n in range(4):
+                length = (words[1+n//2] >> (16*(n%2))) & 0xffff
+                if length:
+                    va = qword(words, 3+2*n)
+                    require(not (va & 31), 'unaligned constant buffer')
+                    read(f'{name[-2:]}_constant_{n}', va, 32*length)
         elif name == '3DSTATE_VERTEX_BUFFERS':
             require(len(words) % 4 == 1, 'vertex records')
             for n in range(1, len(words), 4):

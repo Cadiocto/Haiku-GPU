@@ -15,6 +15,15 @@ extern "C" {
 
 namespace n150_stream {
 constexpr uint32_t version=0x18415601;
+// Only the app-local copy worker uses v3. Each Frame reply is followed
+// by the two visible planes, then a retirement record after successful
+// unmap. The original v1 and Direct v2 protocols remain unchanged.
+constexpr uint32_t copyVersion=0x18415603;
+struct CopyDone {
+	uint64_t serial;
+	uint32_t abi,bytes;
+};
+static_assert(sizeof(CopyDone)==16,"copy completion ABI");
 constexpr uint32_t limit=16u<<20;
 enum Op : uint32_t { Open=1, Send, Receive, Drain, Close };
 enum Status : uint32_t { Success=1, Again, End, Failed, Frame };
@@ -63,6 +72,12 @@ inline unsigned codecBit(AVCodecID id)
 inline bool sizeOk(unsigned w,unsigned h)
 {
 	return w>=16 && h>=16 && w<=4096 && h<=4096 && !(w%2 || h%2);
+}
+// Match NativeTileSession's bounds. A metadata pass alone grants no
+// codec, fd or picture. The stream and VA pool must still match exactly.
+inline bool vp9CopySize(unsigned w,unsigned h)
+{
+	return sizeOk(w,h) && w<=1920 && h<=1088 && !((w|h)&7);
 }
 // Copyback v1 transmits visible bytes only. For a packed plane the
 // existing nonblocking pipe can transfer many rows per poll. A crop can

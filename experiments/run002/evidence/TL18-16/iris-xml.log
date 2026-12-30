@@ -1,0 +1,13 @@
+IRIS_D24_XML=PASS seeds=1,17 bindings=4 mutations=18 GPU=NOT_RUN
+GEN12_DRAW_POINTERS=PASS post_sync_refusals=16 indirect_gaps=3 GPU=NOT_RUN
+GEN12_PRIMITIVE=PASS unique=155 legal=4 rejected=12
+db94313ec31e789103b24c7ff04d96bc23dc4b9040921e1ccefbc91df27ef61e  experiments/run002/rcs/RcsDepthData.h
+34536b789a89fcd8dd33c27d3594fff395feffebb5c6d8ef15c39ea420a36b7c  experiments/run002/rcs/RcsTriangleData.h
+d27b7ba436c9dafce6bd7590de3710876a471dc9e5a2b9c798d4913b1d174737  experiments/run002/rcs/RcsBlendData.h
+client-depth-1.txt seq=1 context=1 render slot=0 flags=0xc1800 bytes=3984 objects=13 pages=1842 fences=1 workaround_bo=3 wa_base=0x7effdff000
+client-depth-1.txt seq=2 context=1 compute slot=1 flags=0xc1801 bytes=360 objects=4 pages=546 fences=1 workaround_bo=3 wa_base=0x7effdff000
+TRACE_SHA256 client-depth-1.txt 9eed89a2f979842a86a0787d8f06173facad91593c727316ef1831a4203179c1
+client-depth-17.txt seq=1 context=1 render slot=0 flags=0xc1800 bytes=3984 objects=13 pages=1842 fences=1 workaround_bo=3 wa_base=0x7effdff000
+client-depth-17.txt seq=2 context=1 compute slot=1 flags=0xc1801 bytes=360 objects=4 pages=546 fences=1 workaround_bo=3 wa_base=0x7effdff000
+TRACE_SHA256 client-depth-17.txt be114bc50954a1aa7a1988f314a91d18e42bcbcc1a02d190b8c75e5b4a144afb
+CLIENT_ROUTES=PASS RECEIPTS=0 GPU=NOT_RUN

@@ -14,7 +14,9 @@ if [[ -n ${N150_DIRECT_FFMPEG6:-} ]]; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+copy=()
+if [[ -f "$src/N150DirectProtocol.h" ]]; then copy=(-DN150_STAGED_COPY); fi
+"${CXX:-g++}" "${copy[@]}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
     -fno-sanitize-recover=all -I"$src" -isystem "$sdk" \
     -DN150_TEST_STREAM_PROGRAM="\"$work/client\"" "$tests/reply.cpp" \
     -Wl,--wrap=read,--wrap=av_frame_get_buffer "${libs[@]}" -ldl -o "$work/client"

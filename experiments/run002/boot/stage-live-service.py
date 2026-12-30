@@ -142,14 +142,14 @@ def stage(tree, manifest, desktop=False):
     }
     # Only these nested headers may be staged below the otherwise flat
     # module. Preserve their directory so that ../ resolves in the module.
-    nested = {'rcs/RcsContext.h','rcs/RcsStage.h','rcs/IrisReceipts.h','rcs/RcsDrawGenerated.h','rcs/RcsTriangleData.h','rcs/RcsBlendData.h'}
+    nested = {'rcs/RcsContext.h','rcs/RcsStage.h','rcs/IrisReceipts.h','rcs/RcsDrawGenerated.h','rcs/RcsTriangleData.h','rcs/RcsBlendData.h','rcs/RcsDepthData.h'}
     checked = set()
     pending = ['NativeRenderDriver.cpp', 'NativeRenderService.cpp',
                'LiveRender.h', 'LiveRender.inc']
     if desktop:
         pending = ['NativeRenderDriver.cpp','NativeRenderService.cpp','NativeFrameArena.cpp',
                    'NativeVcsEngine.cpp','FrameRing.cpp','NativeRcsWindow.cpp','NativeRcsGgtt.cpp',
-                   'PinnedRcsMemory.cpp','rcs/RcsDrawGenerated.h','rcs/RcsTriangleData.h','rcs/RcsBlendData.h']
+                   'PinnedRcsMemory.cpp','rcs/RcsDrawGenerated.h','rcs/RcsTriangleData.h','rcs/RcsBlendData.h','rcs/RcsDepthData.h']
         if (target/'rcs').exists() or (target/'rcs').is_symlink():
             raise ValueError('unexpected RCS stage')
         shared.update({'MapPinnedPages.h','BcsCsb.h','GgttPlan.h','BcsDeviceState.h',

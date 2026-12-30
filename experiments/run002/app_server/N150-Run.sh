@@ -4,6 +4,7 @@
 set -u
 set -f
 umask 077
+unset N150_WINDOW_OUTPUT
 export PATH=/bin:/system/bin:/boot/system/bin LC_ALL=C
 desk=/boot/home/Desktop
 dir=$desk/N150-Results
@@ -699,8 +700,9 @@ owner_snapshot() {
 # Initializers alone never demonstrate a shader dispatch or a drawn image.
 iris_trace() {
     local row stage=0 active=0 team=0 id=0 jobs=0 prefix pos=0 renders=0
-    local first_bytes=3032
+    local first_bytes=3032 first_objects=14
     if [[ $file == blend ]]; then first_bytes=2192; fi
+    if [[ $file == depth ]]; then first_bytes=3984 first_objects=13; fi
     local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
     local job='^seq=([1-9][0-9]{0,3}) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=completed stage=return$'
     while IFS= read -r row; do
@@ -708,15 +710,16 @@ iris_trace() {
         case $row in
             N150_IRIS_FILE*)
                 [[ $row =~ $start ]] && ((stage<2 && !active && BASH_REMATCH[2]==opened[stage] &&
-                    (!team || team==BASH_REMATCH[1]) && BASH_REMATCH[2]>id)) || return 1
+                    BASH_REMATCH[1]<2147483648 && (!team || team==BASH_REMATCH[1]) &&
+                    BASH_REMATCH[2]>id && BASH_REMATCH[2]>c)) || return 1
                 team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} active=1 jobs=0 renders=0
                 prefix="N150_RCS_IRIS gen=$g team=$team file=$id " ;;
             N150_RCS_IRIS*)
                 ((active)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
                     ((BASH_REMATCH[1]==jobs+1 && (jobs>=2 || BASH_REMATCH[2]==jobs) &&
                     BASH_REMATCH[3]%4==0)) || return 1
-                if [[ $file == triangle || $file == blend ]]; then
-                    (( (jobs==0 && BASH_REMATCH[3]==first_bytes && BASH_REMATCH[4]==14) ||
+                if [[ $file == triangle || $file == blend || $file == depth ]]; then
+                    (( (jobs==0 && BASH_REMATCH[3]==first_bytes && BASH_REMATCH[4]==first_objects) ||
                        (jobs==1 && BASH_REMATCH[3]==360 && BASH_REMATCH[4]==4) )) || return 1
                     if ((jobs==0)); then renders=1; fi
                 elif ((jobs==0)); then ((BASH_REMATCH[3]==448)) || return 1
@@ -781,7 +784,7 @@ iris_rejected() {
                     step=2
                 elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
                      (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
-                     [[ $file != triangle && $file != blend && ( $jobs == 0 || $file != compute ) ]]; then
+                     [[ $file != triangle && $file != blend && $file != depth && ( $jobs == 0 || $file != compute ) ]]; then
                     ((++jobs))
                 else return 1; fi ;;
             N150_IRIS_RETURN*)
@@ -811,7 +814,14 @@ gl() {
             prior=${BASH_REMATCH[1]}
         fi
     done <kernel.log
-    run "$file" "$mesa" "$flag"
+    local export_pair=0 export_failed=0
+    if ((stream)) && [[ $file == blend || $file == depth ]]; then
+        export_pair=1
+        # The child has a write-only duplicate and no reader or second writer.
+        N150_WINDOW_OUTPUT=3 run "$file" "$mesa" "$flag" 3>&8 8>&- 9<&-
+    else
+        run "$file" "$mesa" "$flag"
+    fi
     local status=$rc
     sleep 1
     if ! owner_snapshot; then summary "GL $file FAIL  $fatal"; return; fi
@@ -848,13 +858,13 @@ gl() {
                 delta=1
                 if [[ $file == texture ]]; then
                     pixels=$((n>16?2304000:16384)) delta=${BASH_REMATCH[5]}
-                elif [[ $file == blend ]]; then pixels=16384
+                elif [[ $file == blend || $file == depth ]]; then pixels=16384
                 elif ((n>=5 && n<=8)); then pixels=1280
                 elif ((n>=9 && n<=12)); then pixels=1152
                 else pixels=1024
                 fi
                 local expected=$got
-                if [[ $file == triangle || $file == blend ]]; then
+                if [[ $file == triangle || $file == blend || $file == depth ]]; then
                     expected=$((16*(got-1)+1))
                     ((completed==2)) || bad=1
                 fi
@@ -868,9 +878,13 @@ gl() {
                 if [[ $file != texture || $got != "$count" ]] || ((stats || matched)); then bad=1; fi
                 ((++stats))
                 printf '%s\n' "$line" >>metrics.txt ;;
+            'FAIL picture transport')
+                ((++failures))
+                ((status==1 && export_pair && got==count && fd_count==2)) || bad=1
+                export_failed=1 ;;
             FAIL\ *) ((++failures)); if ((status!=1)); then bad=1; fi ;;
             IRIS_TEXTURE_METRICS*|IRIS_RCS_*|FAIL*|PASS*) bad=1 ;;
-            *) if ((status==0)); then bad=1; fi ;;
+            *) if ((status==0 || export_failed)); then bad=1; fi ;;
         esac
     done <"$file.log"
     if [[ $file == texture && $status == 0 && $stats != 1 ]]; then bad=1; fi
@@ -896,6 +910,22 @@ gl() {
     if [[ -n $board_seen && $status == 0 ]] && ! iris_trace; then bad=1; fi
     if ((status==0 && !bad && got==count && matched==1)) && [[ $iris == ready ]]; then
         summary "GL $file PASS  $got Iris completions"
+        if ((export_pair)); then
+            local boundary=pbo-pair
+            if [[ $file == depth && -n $blend_pair ]]; then boundary=pbo-both; fi
+            if ! "$report" "$boundary"; then
+                transport=invalid
+            elif [[ $file == blend ]]; then
+                blend_pair="${opened[0]},${opened[1]}"
+            else
+                depth_pair="${opened[0]},${opened[1]}"
+            fi
+        fi
+    elif ((export_failed && !bad && failures==1 && !matched)) && iris_trace; then
+        # Both owners are back. A userspace stream error must not suppress
+        # independent video runs or FINISH, or become a graphics PASS.
+        transport=invalid
+        summary "GL $file FAIL  picture transport, files returned"
     elif iris_rejected; then
         summary "GL $file BLOCKED  Iris command rejected, file returned, rc=$status"
     elif ((status==77 && !bad && got==0 && matched==0 && !fd_count)) && iris_unstarted; then
@@ -916,11 +946,55 @@ elif ((rc==77)); then
 else
     summary "EGL reference FAIL  loader=$loader rc=$rc"
 fi
+stream=0
 gl compute --compute-iris 2 'COMPUTE ' 'compute=2 checked_words=6144'
 gl draw --require-iris 32 'FRAME=' 'contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32'
 gl texture --texture-iris 36 'TEXTURE=' 'contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2'
 gl triangle --triangle-iris 2 'TRIANGLE=' 'contexts=2 triangles=2 exact_pixels=2048 stale_refused=2'
+# Keep separate read and write offsets in a private, unlinked file.
+# The terminal client checks exact EOF, alpha and the ordered pixel digest.
+# A private reservation without independent retirement events is insufficient.
+transport=unavailable blend_pair= depth_pair=
+if [[ -z $fatal && -n $board_seen && $iris == ready && $loader == 0 ]]; then
+    transport=invalid
+    set -C
+    if [[ ! -e .iris-rgba && ! -L .iris-rgba ]] && exec 8>.iris-rgba 9<.iris-rgba; then
+        if "$report" pbo-begin; then stream=1 transport=ready; fi
+    fi
+    set +C
+fi
 gl blend --blend-iris 2 'BLEND=' 'contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2'
+gl depth --depth-iris 2 'DEPTH=' 'contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2'
+exec 8>&-
+present_gl() {
+    local row extra
+    local expected='^N150_GL_WINDOW w=400 h=256 copies=4 rgba_pixels=65536 rgb_pixels=102400 bad_rgb=0 bgr_fnv64=36d826607d192e25 read_us=(0|[1-9][0-9]{0,7}) upload=CPU scanout=UNMEASURED$'
+    if [[ -n $fatal ]]; then
+        summary "GL window NOT TESTED  $fatal"
+    elif [[ $transport == invalid ]]; then
+        summary "GL window FAIL  PBO stream creation or size"
+    elif [[ -z $blend_pair || -z $depth_pair ]]; then
+        summary "GL window BLOCKED  need two measured Iris pairs"
+    elif ! owner_snapshot; then
+        summary "GL window NOT TESTED  $fatal"
+    else
+        local before=$seq
+        run present "$bin" --present-gl <&9 9<&-
+        if ! owner_snapshot; then
+            summary "GL window FAIL  $fatal"
+        elif ((rc==0)) && {
+            IFS= read -r row && [[ $row =~ $expected ]] && ((BASH_REMATCH[1]<=60000000)) &&
+            ! IFS= read -r extra && [[ -z $extra ]]
+        } <present.log; then
+            log "window_rgba gen=$g client=$c seq=$before/$seq blend=$blend_pair depth=$depth_pair bytes=131072/131072"
+            summary "GL window PASS  BScreen 102400 RGB, CPU upload, scanout unmeasured"
+        else
+            summary "GL window FAIL  rc=$rc readback or transport"
+        fi
+    fi
+}
+present_gl
+exec 9<&-
 
 # A worker alone cannot certify VCS. Join its process ID with the single
 # park receipt of the matching profile, epoch and team for this boot.
@@ -1367,6 +1441,7 @@ result_index() {
             RCS0) layer=fixed_draw backend=RCS0 trace=rcs.log ;;
             'VCS0 IP') layer=fixed_avc backend=VCS0 trace=vcs.log ;;
             'EGL reference') layer=EGL backend=CPU trace=reference.log ;;
+            'GL window') layer=BScreen backend=CPU_upload trace=present.log ;;
             'GL '*) layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
             'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
             'HCP Main') layer=decode backend=VCS0 trace=mainclip.log ;;

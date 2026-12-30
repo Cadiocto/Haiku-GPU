@@ -35,7 +35,7 @@ def routes(trace, distinct):
 
 if __name__ == '__main__':
     out = Path(sys.argv[1])
-    for name in ('compute', 'draw', 'texture', 'repeat'):
+    for name in ('compute', 'draw', 'texture', 'repeat', 'triangle', 'blend', 'depth'):
         for first in ((1,) if name == 'repeat' else (1, 17)):
             routes(out/f'client-{name}-{first}.txt', name in ('draw', 'texture'))
     print('CLIENT_ROUTES=PASS RECEIPTS=0 GPU=NOT_RUN')

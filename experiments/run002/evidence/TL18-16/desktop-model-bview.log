@@ -1,0 +1,17 @@
+Component staging complete. 222 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+HOST_RENKU_DESKTOP_HEADERS=PASS HEADERS=45 CLIENT=1 SERVER_UNITS=4 TARGET_LINK=NOT_RUN
+TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED
+PASS desktop and VGA host fixtures, 17 expected RGB images, 18 read faults, startup and move failures
+PASS GL window readback, 4 images, 102400 pixels, 12 refusals, logical framebuffer only
+PASS two Direct loaders after BView, ten missing, duplicate, provider, GPU and exit mutations refused
+PASS registrar startup and silent retry, 8 inconsistent startup reports refused
+PASS foreign VGA gate, both Mesa profiles, 12 startup attempts max, no retry after read error, QEMU=NOT_RUN
+PASS two guest wait budgets and five raw-image wakeup controls
+PASS simulated packagefs identity, sender and expiry checks for RCS and VCS
+PASS mock sync and receipts 1920x1200 samples=480 negative=18 regional and full
+PASS mock sync and receipts 960x640 samples=480 negative=18 regional and full
+PASS staged workload and synthetic logs, host Interface Kit fixture only, GPU=NOT_RUN
+PASS synthetic ELF and HPKG reader fixtures, 26 client/package, 15 service and 12 peer rejections, no target execution

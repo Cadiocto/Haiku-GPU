@@ -14,6 +14,7 @@ for mode in --software --depth-software --blend-software --triangle-software --c
     timeout 60 "${base[@]}" GALLIUM_DRIVER=llvmpipe ./client-control "$mode" | tee -a "$out/client-sw.txt"
 done
 test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 7
+"${base[@]}" GALLIUM_DRIVER=llvmpipe bash "$here/../../../../tests/run002-iris/check-export.sh" mesa/include | tee "$out/export.txt"
 client_run() {
     local mode=$1 id=$2
     shift 2
@@ -105,6 +106,8 @@ for pass in 1 2; do
     done
     cmp "$out/depth-layout-1.txt" "$out/depth-layout-17.txt"
 done
+python3 -B "$here/triangle-reference.py" "$out" depth | cmp - "$src/RcsDepthData.h"
+python3 -B "$here/test-depth.py" mesa/src/intel/genxml "$out" | tee "$out/depth-fields.txt"
 python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'
 # Independent continuation of each writer up to glReadPixels and the

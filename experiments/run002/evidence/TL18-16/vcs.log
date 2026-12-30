@@ -1,0 +1,89 @@
+PASS 32 measured subsets, bounded team args, AVC/HEVC/VP9 family selection, AVP closed
+PASS freestanding kernel IDR object, no user copy or module lookup
+PASS VD0 eviction scenarios=79 STOP=checked ELSQ=empty CSB=matched MMIO_writes=0 VCS=NOT_RUN
+PASS delegated VA requires current VCS epoch, role and serial, no stale restart
+PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return
+PASS VCS queue fixture blank=REJECTED Y_errors=6912 UV_errors=3456 VCS=NOT_RUN
+PASS Gen12 VCS0 submission cases=23 ELSQ=5 CSB=2 MFX=checked UC=model VCS=NOT_RUN
+PASS private VCS backing scenarios=50 walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN
+PASS VD0 eviction scenarios=79 STOP=checked ELSQ=empty CSB=matched MMIO_writes=0 VCS=NOT_RUN
+PASS delegated VA requires current VCS epoch, role and serial, no stale restart
+PASS desktop gate BCS7/RCS18/VCS6 mutually exclusive, 512 drifts, revocation, exact return
+PASS VCS queue fixture blank=REJECTED Y_errors=6912 UV_errors=3456 VCS=NOT_RUN
+PASS Gen12 VCS0 submission cases=23 ELSQ=5 CSB=2 MFX=checked UC=model VCS=NOT_RUN
+PASS private VCS backing scenarios=50 walks=3,4 union=BCS+RCS+VCS activations=0 VCS=NOT_RUN
+PASS VCS 3x IP, 9 loads simulated, 2 UC remaps, stale serial/tag rejected, suspended detach
+PASS VCS GGTT v4 nonzero originals, neighbours and repeated IP turn
+PASS VCS VM recheck split=0 leaves=16033 queries=133 interior-change=refused short=refused VCS=NOT_RUN
+PASS pre-seal VCS pool walk=3 targets=20 capacity=1920x1088 roots=19/0/19 STOP=3 denied=1 UC=model VCS=NOT_RUN
+PASS VCS VM recheck split=1 leaves=16033 queries=135 interior-change=refused short=refused VCS=NOT_RUN
+PASS pre-seal VCS pool walk=4 targets=20 capacity=1920x1088 roots=19/0/19 STOP=3 denied=1 UC=model VCS=NOT_RUN
+PASS VCS VM recheck split=0 leaves=16033 queries=133 interior-change=refused short=refused VCS=NOT_RUN
+PASS pre-seal VCS pool with single-shot queue, extra targets denied, VCS=NOT_RUN
+PASS terminal VCS receipt cannot restart a fresh owner, unchanged registers and GGTT
+PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prior ring drift, NV12=CPU_fixture VCS=NOT_RUN
+PASS VCS 3x IP, 9 loads simulated, 2 UC remaps, stale serial/tag rejected, suspended detach
+PASS NativePeerSession two IP turns, one intervening BCS completion, no stale caller
+PASS failed BCS handoff retains suspended provider, no third issue
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS VP9 corrupt depth, prior resident or HCP status rejected
+PASS VP9 corrupt depth, prior resident or HCP status rejected
+PASS VP9 corrupt depth, prior resident or HCP status rejected
+PASS VP9 corrupt depth, prior resident or HCP status rejected
+PASS VP9 corrupt depth, prior resident or HCP status rejected
+PASS VP9 skipped BCS completion never authorizes second depth
+PASS VP9 failed handoff retains instance, no publication
+PASS AVP 8/10 protected key+inter+inter, independent status and read handoff, model only
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN
+PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN
+PASS VCS fixed IP to two independent files, 9 model LOADs, two remaps, exact GGTT return GPU=NOT_RUN
+PASS changed STOP prevents new VCS file attachment
+PASS failed bootstrap BCS handoff never admits successor
+PASS idle new file cannot replay predecessor STOP or issue twice
+PASS forced drain after lost WAIT or MFX error cannot authorize another file
+PASS forced drain after lost WAIT or MFX error cannot authorize another file
+PASS VD0 AVC to HEVC Main to Main10 to AVC, 18 model LOADs, CSB/CABAC/DEC, STOP, Y+UV, VCS=NOT_RUN
+PASS HCP fault=29 STOP retained without next profile GPU=NOT_RUN
+PASS HCP fault=30 STOP retained without next profile GPU=NOT_RUN
+PASS HCP fault=31 STOP retained without next profile GPU=NOT_RUN
+PASS HCP fault=32 STOP retained without next profile GPU=NOT_RUN
+PASS HCP fault=33 STOP retained without next profile GPU=NOT_RUN
+PASS independent HCP policy required after AVC, no LOAD
+PASS AVC 3-11-19, HCP 22-25 publication, exact BCS resumes, model only, VCS=NOT_RUN
+PASS HCP skipped BCS completion never authorizes second depth
+PASS HCP corrupt depth rejected, no publication
+PASS HCP corrupt depth rejected, no publication
+PASS HCP failed BCS handoff retains instance, no publication
+PASS HCP unstarted, no VD0 submissions, no publication
+PASS HCP unstarted, no VD0 submissions, no publication
+PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN
+PASS VD0 close scenarios=8 no-LOAD, drift, revoked lease, pin refusal, release failure VCS=NOT_RUN
+PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN
+PASS HEVC IPP bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS HEVC IPP bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+PASS VP9 key+inter+inter bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS VP9 key+inter+inter bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+PASS AV1 key+inter+inter bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS AV1 key+inter+inter bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+PASS VCS syslog cross-check synthetic=6 negative=162 VCS=NOT_RUN hardware_verdict=NONE
+PASS IP syslog cross-check synthetic=6 negative=168 IP=NOT_RUN hardware_verdict=NONE
+PASS RCS syslog cross-check synthetic=6 negative=156 RCS=NOT_RUN hardware_verdict=NONE
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS render media discovery BCS_ONLY codecs=0 vcs_submit=0 malformed=32 team closed copyin copyout ready cold quarantine backend_error
+PASS isolated legacy and component stages, VLD headers=6 active_codecs=0 VCS=NOT_RUN
+rc=0

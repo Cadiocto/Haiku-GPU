@@ -90,6 +90,10 @@ public:
 			|| !frame.hw_frames_ctx->data || displayOf(fOwner->hw_device_ctx)!=fDisplay)
 			return false;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
+		if (fRequiredDepth && fOwner->codec_id==AV_CODEC_ID_VP9
+			&& (frame.width!=fVisibleWidth || frame.height!=fVisibleHeight
+				|| frame.crop_top || frame.crop_bottom || frame.crop_left || frame.crop_right))
+			return false;
 		if (restricted() && (!poolSize(pool->initial_pool_size)
 			|| frame.width!=fVisibleWidth || frame.height!=fVisibleHeight
 			|| (frame.pict_type!=AV_PICTURE_TYPE_I && frame.pict_type!=AV_PICTURE_TYPE_P)
@@ -167,6 +171,11 @@ private:
 		// same AV1 profile). Match the *stream* before allocating a
 		// surface pool or binding a VLD context for the fixed corpus.
 		if (gate.fRequiredDepth && gate.fRequiredDepth!=(ten ? 10u:8u)) return AV_PIX_FMT_NONE;
+		if (gate.fRequiredDepth && codec->codec_id==AV_CODEC_ID_VP9
+			&& (codec->profile!=(ten ? AV_PROFILE_VP9_2:AV_PROFILE_VP9_0)
+				|| codec->coded_width!=gate.fVisibleWidth || codec->coded_height!=gate.fVisibleHeight
+				|| (codec->field_order!=AV_FIELD_UNKNOWN && codec->field_order!=AV_FIELD_PROGRESSIVE)))
+			return AV_PIX_FMT_NONE;
 		const bool ip=gate.fCodecs==RENKU_N150_CODEC_AVC_IP_ONLY;
 		if (ip && (codec->codec_id!=AV_CODEC_ID_H264 || codec->profile!=AV_PROFILE_H264_HIGH
 			|| ten || codec->has_b_frames || codec->refs!=1 || codec->extra_hw_frames>0

@@ -37,7 +37,7 @@ def stage(os):
         plugin / "AVCodecDecoder.cpp": "c8e536484e69424d21446b2e71624e997c9416354493c65f673185cd42c710da",
         plugin / "Run002StreamClient.h": "8f67ed355adbd5e044dcbe0477dd69628e87ae3f0c9cd8c94ee89cdd96becd1a",
         plugin / "Run002TimeWindow.h": "7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0",
-        plugin / "Run002StreamWire.h": "e46634e3001609037bb1f9f159bbf46ef2294ff53bc28c212771bd668e5bbbd6",
+        plugin / "Run002StreamWire.h": "a891b04e1c1657c20fa9cb154d5a3b6b84f390b3e5d0ecc79799dde3da80aa41",
         player / "VideoProducer.cpp": "ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88",
     }
     worker = os / "src/apps/n150-va-direct"

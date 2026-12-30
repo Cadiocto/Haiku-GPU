@@ -68,4 +68,11 @@ main()
 	setenv("RENKU_N150_PRIVATE_VA", "renku-hcp-copy", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
 	assert(originalCalls == 9 && privateCalls == 9);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-vp9-8-copy", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-vp9-10-copy", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-vp9-copy", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
+	assert(originalCalls == 10 && privateCalls == 11);
 }
