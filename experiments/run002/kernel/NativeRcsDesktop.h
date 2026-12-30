@@ -306,7 +306,8 @@ public:
 		if (!snapshot) return fail();
 		if (stage) *stage="command";
 		RcsIrisContext cold;
-		if (!cold.stage(profile,layout.ring,layout.context,globals,*snapshot,ticket)) return fail();
+		if (!cold.stage(profile,layout.ring,layout.context,globals,*snapshot,ticket)
+			|| !irisColdControlSlot(job.slot,job.sequence)) return fail();
 		if (stage) *stage="window";
 		if (!lease.install(lease.cookie,layout.ring,layout.context,globals,fIrisSerial)
 			|| fIrisSerial!=fTicket.serial || !lease.live(lease.cookie,fIrisSerial)) return fail();

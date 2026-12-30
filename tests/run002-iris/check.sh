@@ -69,6 +69,21 @@ if [[ $# -eq 2 ]]; then
         # A failed log write must not overwrite the submission errno.
         FIXTURE_FAIL_COMPUTE=1 N150_IRIS_TRACE=1 "$w/validation" 2>/dev/full
         echo 'PASS mock i915 EIO rejected, original errno retained on full trace sink'
+        # Only the disposable test client opts into fail-stop behaviour.
+        # Neither path can return to Mesa and signal a synthetic fence.
+        FIXTURE_FAIL_COMPUTE=1 FIXTURE_UNSUPPORTED=1 "$w/validation"
+        N150_IRIS_STOP_ON_ERROR=1 "$w/validation"
+        for code in 1 2; do
+            extra=()
+            if (( code == 1 )); then extra=(FIXTURE_UNSUPPORTED=1); fi
+            rc=0
+            env FIXTURE_FAIL_COMPUTE=1 N150_IRIS_STOP_ON_ERROR=1 "${extra[@]}" \
+                N150_IRIS_TRACE=1 "$w/validation" 2>"$w/issue" || rc=$?
+            test "$rc" = "$code"
+            test "$(grep -c '^N150_END$' "$w/issue")" = 2
+            grep -Eq '^N150_REQ compute 2 0 64 0xc1801 5 2 -[1-9][0-9]*$' "$w/issue"
+        done
+        echo 'PASS disposable Iris client stops at unsupported ioctl (1) or EIO (2) before Mesa recovery'
         test "$(git hash-object "$w/mesa/$pci")" = 34f2b1b2b647016d80452a240a08e7061f3d4dba
         test "$(git hash-object "$w/mesa/$manager")" = 589e26fac0df6f2ad89b7abc0df2d438b306b22b
     else

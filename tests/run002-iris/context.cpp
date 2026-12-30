@@ -459,9 +459,16 @@ int main()
 	int status=0;
 	assert(waitpid(fileChild,&status,0)==fileChild && WIFEXITED(status) && !WEXITSTATUS(status));
 	puts("PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN");
-	assert(irisControlSlot(0,1) && irisControlSlot(1,2) && irisControlSlot(1,2046));
-	assert(!irisControlSlot(1,1) && !irisControlSlot(1,0) && !irisControlSlot(0,3)
-		&& !irisControlSlot(2,3) && !irisControlSlot(1,2047) && !irisControlSlot(1,UINT64_MAX));
+	// The initial pair is ordered. Subsequent requests encode the
+	// physical RCS0 alias chosen by Iris, not a parity or size rule.
+	assert(irisControlSlot(0,1) && irisControlSlot(1,2) && irisControlSlot(0,3));
+	assert(irisControlSlot(1,3) && irisControlSlot(0,4) && irisControlSlot(1,4));
+	assert(irisControlSlot(1,2046) && irisControlSlot(0,2046));
+	assert(irisColdControlSlot(0,1) && irisColdControlSlot(1,2)
+		&& irisColdControlSlot(1,3) && !irisColdControlSlot(0,3));
+	assert(!irisControlSlot(1,1) && !irisControlSlot(1,0) && !irisControlSlot(0,2)
+		&& !irisControlSlot(0,0) && !irisControlSlot(2,3) && !irisControlSlot(0,2047)
+		&& !irisControlSlot(1,2047) && !irisControlSlot(1,UINT64_MAX));
 	const auto repeat=fork();
 	assert(repeat>=0);
 	if (!repeat) {

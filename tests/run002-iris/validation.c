@@ -61,7 +61,7 @@ i915_gem_execbuf_ioctl(int fd, const struct intel_device_info *info,
    assert(execbuf->num_cliprects==execbuf->rsvd1 && execbuf->cliprects_ptr);
    assert(execbuf->flags==0xc1801 && !execbuf->rsvd2);
    if (getenv("FIXTURE_FAIL_COMPUTE") && execbuf->rsvd1==2) {
-      errno=EIO;
+      errno=getenv("FIXTURE_UNSUPPORTED") ? EOPNOTSUPP : EIO;
       return -1;
    }
    return 0;
@@ -114,8 +114,9 @@ int main(void)
          bool locked=true, *bo_deps_lock=&locked;
          const bool refused=test==1 && getenv("FIXTURE_FAIL_COMPUTE");
 #include "submit.inc"
-         assert(!locked && ret==(refused ? -EIO : 0));
-         assert(!refused || (ret < 0 && errno==EIO));
+         const int expected=getenv("FIXTURE_UNSUPPORTED") ? EOPNOTSUPP : EIO;
+         assert(!locked && ret==(refused ? -expected : 0));
+         assert(!refused || (ret < 0 && errno==expected));
       }
       free(validation_list);
    }

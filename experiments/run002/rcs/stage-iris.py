@@ -119,6 +119,19 @@ def i915(source):
       funlockfile(stderr);
       errno = saved_errno;
    }
+   /* A private, disposable test process must never signal a syncobj
+    * for an unsubmitted request or replace the context after EIO.
+    * Stop before _iris_batch_flush runs either recovery path. VFS
+    * release and the independent kernel return remain mandatory.
+    * Only an explicit unsupported request can be a clean refusal. */
+   if (ret) {
+      const char *stop = getenv("N150_IRIS_STOP_ON_ERROR");
+      if (stop && !strcmp(stop, "1")) {
+         if (ret == -EOPNOTSUPP)
+            fputs("FAIL unsupported Iris submission\n", stderr);
+         _Exit(ret == -EOPNOTSUPP ? 1 : 2);
+      }
+   }
 #endif
    /* N150 trace end */''')
     # Iris omits the scratch page from its normal write-dependency bitmap.

@@ -383,6 +383,13 @@ python3 -B tests/run002-iris/check-trace.py compute.trace
 ```
 
 Record the exit codes separately. A client exit of 77 is unsupported.
+The private hardware client flushes its file identity before issuing work.
+If EXECBUFFER2 fails, it opts out of Mesa's normal failed-batch syncobj
+signal and context recovery by terminating the process at that boundary.
+Status 1 on EOPNOTSUPP requires an independent pre-submit refusal and
+a matching file return in the kernel log before the suite can continue.
+Other submission errors exit 2. Missing or contradictory evidence remains
+terminal. The exit status alone cannot prove a return or a completion.
 The trace includes only request metadata, file-local GEM and syncobj
 handles, GPU virtual addresses, access masks, the scratch destination and
 the last fine fence. The checker compares the raw BO list to the final

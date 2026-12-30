@@ -164,6 +164,8 @@ private:
 		fSlot=j.slot;
 		fBytes=j.bytes;
 		fObjects=j.count;
+		// Check the actual map alias, then the current owner. Granting a
+		// slot never allows crossing into another context or address space.
 		if (fSerial==UINT64_MAX || !irisControlSlot(j.slot,j.sequence)
 			|| j.sequence!=1+fDone.sequence || !j.context || !j.vm
 			|| (fContext && (fContext!=j.context || fVm!=j.vm)))

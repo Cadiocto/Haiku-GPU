@@ -23,12 +23,21 @@ struct RcsIrisProgram {
 	const uint8_t* bytes;
 	uint32_t size;
 };
-// Render initializer then a shaderless compute setup, or separately
-// validated compute control dispatches. Physical tags
-// never wrap and may exhaust earlier if the owner served another file.
+// A slot is an index into the context engine map. Both aliases bind
+// RCS0. Only the two startup submissions have a fixed order. The
+// third request can be a render after shaderless compute setup, or a
+// compute repeat, independently of command size and object count.
 inline bool irisControlSlot(unsigned slot,uint64_t sequence)
 {
-	return sequence && sequence<=2046 && slot==(sequence==1 ? 0u:1u);
+	return sequence && sequence<=2046 && slot<2
+		&& (sequence>2 || slot==sequence-1);
+}
+// Routing never admits a batch for execution. The current cold parser
+// can run the initial render state and validated compute controls. Keep
+// a late render (including a replayed startup batch) out of publication.
+inline bool irisColdControlSlot(unsigned slot,uint64_t sequence)
+{
+	return irisControlSlot(slot,sequence) && (slot || sequence==1);
 }
 // Cold image only. No engine submission or policy admission is implied.
 // An independent validator must admit the complete private command stream

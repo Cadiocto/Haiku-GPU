@@ -259,15 +259,18 @@ private:
 		// Iris puts the batch first and soft-pins every BO. No relocations,
 		// unprivileged register access, arbitrary engines or extensions.
 		constexpr uint64_t flags=(1u<<11)|(1u<<12)|(1u<<18),fenceArray=1u<<19;
-		if (!load(req,user) || (req.flags&~(1u|fenceArray))!=flags
+		constexpr uint64_t ringMask=0x3f; // I915_EXEC_RING_MASK
+		if (!load(req,user) || (req.flags&~(ringMask|fenceArray))!=flags
 			|| req.start || !req.bytes || req.bytes%8 || req.dr1 || req.dr4 || req.reserved
 			|| !req.context || req.context>UINT32_MAX || fSubmitted==UINT64_MAX
 			|| !array(fObjects,req.buffers,req.count)) return B_BAD_VALUE;
 		auto* ctx=find(fContexts,uint32_t(req.context));
 		// With an explicit engine map the low bits are slot indices.
 		// Only the legacy path aliases DEFAULT and RENDER unconditionally.
-		if (!ctx || !ctx->vm || (ctx->slots && (req.flags&1u)>=ctx->slots))
+		const auto index=uint32_t(req.flags&ringMask);
+		if (!ctx || !ctx->vm || index>1 || (ctx->slots && index>=ctx->slots))
 			return B_BAD_VALUE;
+		const auto slot=ctx->slots ? index:0u;
 		for (unsigned i=0;i<req.count;++i) {
 			const auto& o=fObjects[i];
 			const auto* b=find(fBo,o.handle);
@@ -294,7 +297,7 @@ private:
 		}
 		if (!ready()) return B_NOT_ALLOWED;
 		Job job{fGeneration,fSubmitted+1,ctx->id,ctx->vm,req.start,req.bytes,
-			req.count,fBindings,ctx->slots ? uint32_t(req.flags&1u):0u};
+			req.count,fBindings,slot};
 		// Record only an independently retired predecessor. A user signal,
 		// reset or a different syncobj cannot attest that dependency. The
 		// provider classifies the command form on a private snapshot.

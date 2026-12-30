@@ -70,14 +70,29 @@ static void drawSetupPair()
 	static uint8_t program[65536]{1};
 	win::frame(setup,second,{program,sizeof(program)},2,true);
 	assert(file[545][0]==1 && !result[5][0]);
-	// A shaderless setup never creates the right to replay a control
-	// dispatch. The client's first full 3D draw remains a separate job.
+	// Distinguish an invalid slot from an unsupported render. A stale
+	// initializer, an alternate object count or a different command
+	// length cannot turn an ordinary slot 0 draw into a control dispatch.
 	setup.sequence=3;
-	setup.slot=0;
 	const auto stored=win::sets;
-	assert(win::desktop.submitIris(win::globals,owner,win::gate,win::platform,
-		win::quiet,win::screen,nullptr,0,profile,setup,{9,3,73},{},100)==Event::Refused);
-	assert(win::sets==stored && win::desktop.retiredIris(epoch,second));
+	const auto reject=[&](unsigned slot,unsigned bytes,unsigned count,const char* expected) {
+		const char* stage=nullptr;
+		auto j=setup;
+		j.slot=slot;
+		j.bytes=bytes;
+		j.count=count;
+		assert(win::desktop.submitIris(win::globals,owner,win::gate,win::platform,
+			win::quiet,win::screen,nullptr,0,profile,j,{9,3,73},{},100,&stage)==Event::Refused);
+		assert(stage && !strcmp(stage,expected));
+		assert(win::sets==stored && win::desktop.retiredIris(epoch,second));
+		assert(win::desktop.close() && owner.releasable() && !win::held && !win::bound);
+	};
+	reject(2,360,4,"gate");
+	reject(0,360,4,"command");
+	reject(0,2464,4,"command");
+	reject(0,2048,5,"command");
+	reject(1,360,4,"command");
+	puts("PASS Iris render slot after shaderless compute reached command, no LOAD, old receipt intact");
 	assert(owner.releaseGeneration(epoch,second) && owner.cleanForOpen(&old,epoch,plan));
 	attached=false;
 	assert(win::globals.discard()==B_OK && owner.discard()==B_OK);

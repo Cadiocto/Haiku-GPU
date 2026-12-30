@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 #include <sys/wait.h>
+#include <initializer_list>
 #include <unistd.h>
 using namespace n150_copy;
 using namespace n150_copy::rcs_file;
@@ -30,7 +31,10 @@ RcsIrisPool snapshots{{pageTables,{0x100000,sizeof(pageTables)}},
 NativeRcsIrisVm renderSpace;
 Event submit(void*,const Job& job,Ticket& out) {
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
-	assert(job.slot==unsigned(job.sequence%4==0));
+	// Prefix from both desktop reference runs. Later requests exercise
+	// the legacy alias and the explicit map independently.
+	static constexpr unsigned observed[]={0,1,0,1};
+	assert(job.slot==(job.sequence<=4 ? observed[job.sequence-1]:unsigned(job.sequence%4==0)));
 	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
 	assert(job.objects[0].bytes==4096 && job.objects[1].bytes==8192);
 	assert(*static_cast<const uint32_t*>(job.objects[0].storage)==0x12345678);
@@ -272,6 +276,11 @@ int main() {
 	Pair dropSingle{single.id,0};
 	assert(run(ContextDestroy,dropSingle)==B_OK);
 	exec.context=ctx.id;
+	for (unsigned index:{2u,3u,32u,63u}) {
+		exec.flags=0xc1800u+index;
+		assert(run(Exec,exec)==B_BAD_VALUE && !submitted);
+	}
+	exec.flags=0xc1801;
 	objects[1].va=gtt.value-4096;
 	assert(run(Exec,exec)==B_BAD_VALUE);
 	objects[1].va=objects[0].va;
@@ -292,8 +301,8 @@ int main() {
 	n150_gl::RcsFrames frames;
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {
-		exec.context=(i&1) ? legacy.id:ctx.id;
-		exec.flags=(i%4==2) ? 0xc1800:0xc1801;
+		exec.context=i<=4 ? ctx.id:(i&1) ? legacy.id:ctx.id;
+		exec.flags=i<=4 ? 0xc1800u+unsigned(!(i&1)):(i%4==2) ? 0xc1800:0xc1801;
 		assert(run(Exec,exec)==B_OK);
 		assert(run(GemBusy,readBusy)==B_OK && readBusy.flags==0x10000);
 		assert(run(GemBusy,writeBusy)==B_OK && writeBusy.flags==0x10001);
@@ -337,6 +346,7 @@ int main() {
 			assert(serial>=0);
 			if (!serial) {
 				finishOnWait=true;
+				exec.flags=0xc1801;
 				assert(run(Exec,exec)==B_OK && submitted==2 && limit==INT64_MAX);
 				assert(run(Query,receipt)==B_OK && receipt.completed==1 && receipt.submitted==2);
 				assert(run(Wait,w)==-ETIME);

@@ -353,7 +353,7 @@ private:
 		if (!fHaveSetup || !last.cookie || job.previousCookie!=last.cookie
 			|| last.generation!=job.generation || last.context!=job.context
 			|| last.vm!=job.vm || last.root!=fVm.root() || last.sequence<2
-			|| !irisControlSlot(job.slot,job.sequence) || job.sequence!=last.sequence+1
+			|| job.slot!=1 || !irisColdControlSlot(job.slot,job.sequence) || job.sequence!=last.sequence+1
 			|| job.objects[0].bytes<kFullBytes) return false;
 		auto* batch=static_cast<uint8_t*>(const_cast<void*>(job.objects[0].storage));
 		// Copy into disjoint ranges before overwriting the original prefix.

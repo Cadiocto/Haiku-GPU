@@ -850,7 +850,10 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			return false;
 		}
 		check(hardware.begin(receipt),"invalid or reused RCS owner");
-		std::printf("IRIS_FD file=%llu\n",(unsigned long long)receipt.openGeneration);
+		// Record the actual file before the first EXECBUFFER2. The private
+		// refusal path exits without flushing user buffers or draining GL.
+		check(std::printf("IRIS_FD file=%llu\n",(unsigned long long)receipt.openGeneration)>0
+			&& std::fflush(stdout)==0,"Iris file receipt");
 	}
 	if (dispatch) {
 		const auto initial=receipt.submitted;
@@ -968,6 +971,8 @@ int main(int argc,char** argv)
 	if (!sw && !dispatch && !texture && std::strcmp(argv[1],"--require-iris")) return 2;
 #ifdef __HAIKU__
 	if (sw && setenv("GALLIUM_DRIVER","softpipe",1)) return 1;
+	// Opt in only in this isolated test process, before any GL workers.
+	if (!sw && setenv("N150_IRIS_STOP_ON_ERROR","1",1)) return 2;
 #endif
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;

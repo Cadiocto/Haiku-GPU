@@ -46,7 +46,7 @@ public:
 			|| !io.exclusive || !io.enter || !io.leave || !io.refreshStatus
 			|| !io.bindStatus || !io.park || !io.unbind || !io.release || !io.clock
 			|| !b.fBound || !b.fCheckFine || b.fContradiction || !b.fVm.pending(t)
-			|| !b.fCold.fResources.aux || !irisControlSlot(b.fCold.fSlot,t.sequence)
+			|| !b.fCold.fResources.aux || !irisColdControlSlot(b.fCold.fSlot,t.sequence)
 			|| (uintptr_t(io.regs)|uintptr_t(io.hwsp))%kGpuPage
 			|| uintptr_t(io.regs)==uintptr_t(io.hwsp) || !io.status.offset
 			|| !ggttSpan(io.status) || io.status.bytes!=kGpuPage || io.status.offset%kGpuPage

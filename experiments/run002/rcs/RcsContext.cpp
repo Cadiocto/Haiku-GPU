@@ -573,7 +573,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 {
 	if (&last==&next) return false;
 	next={};
-	if (!fResources.aux || !matches(vm,t) || !irisControlSlot(fSlot,fSequence)
+	if (!fResources.aux || !matches(vm,t) || !irisColdControlSlot(fSlot,fSequence)
 		|| (!fSlot && fResources.buffer)) return false;
 	const uint64_t expected=fSlot ? fSequence-1:1;
 	if (fFineSequence!=expected || fBefore!=expected-1) return false;
