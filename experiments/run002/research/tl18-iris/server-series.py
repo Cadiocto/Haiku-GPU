@@ -32,4 +32,19 @@ text = replace(text, 'SERIES_SOURCE workload=%s first=%u frames=5 wait=shim',
 if text.count('SERIES_FRAME seq=')!=2:
     raise ValueError('expected two submit loops')
 text = text.replace('SERIES_FRAME seq=', 'SERVER_ENQUEUED seq=')
+
+# The original five-frame program is still generated and run separately.
+# Keep the loops, graphics operations and resize conditions from the client.
+if sys.argv[2:]:
+    if sys.argv[2:] != ['--sixteen'] or text.count('if(seq==first+4) return true;') != 2 or (
+            text.count('for (unsigned seq=first;seq<first+16;++seq)') != 2):
+        raise ValueError('server loop drift')
+    text = text.replace('if(seq==first+4) return true;', 'if(seq==first+15) return true;')
+    text = replace(text, 'enqueued=5 wait=server', 'enqueued=16 wait=server')
+    marker = r'"SERVER_ENQUEUED seq=%u GPU=NOT_RUN\n",seq'
+    dims = r'"SERVER_ENQUEUED seq=%u width=%d height=%d GPU=NOT_RUN\n",seq,'
+    for pair in ('128, 128', 'width, height'):
+        start = text.index('submitReader(exchange, t, '+pair+');')
+        at = text.index(marker, start)
+        text = text[:at]+dims+pair+text[at+len(marker):]
 Path('server-source.cpp').write_text(text)

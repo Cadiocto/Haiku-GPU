@@ -1,0 +1,4 @@
+SNAPSHOT_TEST=PASS mode=legacy cap=16 attempts=16 exit=0 files=32 GPU=NOT_RUN
+SNAPSHOT_TEST=PASS mode=legacy cap=16 attempts=17 exit=-6 files=32 GPU=NOT_RUN
+SNAPSHOT_TEST=PASS mode=server16 cap=35 attempts=35 exit=0 files=35 GPU=NOT_RUN
+SNAPSHOT_TEST=PASS mode=server16 cap=35 attempts=36 exit=-6 files=35 GPU=NOT_RUN

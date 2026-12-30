@@ -18,7 +18,21 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
  const bool draw=getenv("N150_CAPTURE_DRAW")!=NULL;
  const bool repeat=getenv("N150_REPEAT_DISPATCH")!=NULL;
  if(repeat && (!draw || batch>=5))abort();
- if(batch>=(draw?16:2) || (draw && getenv("N150_CAPTURE_INPUTS")))abort();
+ /* Only the extra 16-frame server fixture. The five-frame sample has
+  * three setup jobs plus two per frame. Run 34 peaked at 7232 KiB of
+  * read-only state per request. Keep at most 256 MiB including primaries. */
+ const bool series16=getenv("N150_SERVER16")!=NULL;
+ static unsigned series_bytes;
+ const unsigned series_limit=256u<<20;
+ if(series16 && (!draw || repeat || !getenv("N150_CAPTURE_CONTEXTS") ||
+    !getenv("N150_CAPTURE_READER") || a->buffer_count>20 || a->batch_start_offset ||
+    !a->batch_len || a->batch_len>16384 || a->batch_len%8 ||
+    (objs[0].flags & EXEC_OBJECT_WRITE)))abort();
+ if(batch>=(series16?35:(draw?16:2)) || (draw && getenv("N150_CAPTURE_INPUTS")))abort();
+ if(series16) {
+   if(a->batch_len>series_limit-series_bytes)abort();
+   series_bytes+=a->batch_len;
+ }
  for(unsigned i=0;i<a->buffer_count;i++) {
    struct shim_bo *bo=drm_shim_bo_lookup(sf,objs[i].handle);
    if(!bo) abort();
@@ -46,7 +60,11 @@ static int n150_shim_exec(int fd,unsigned long req,void *arg) {
    const bool full=getenv("N150_CAPTURE_INPUTS")!=NULL;
    const bool immutable=!draw && batch==1 && i && !(objs[i].flags & EXEC_OBJECT_WRITE) &&
       (bo->size==65536 || bo->size==524288 || bo->size==2097152);
-   if(full || immutable || repeat || graphics) {
+   if(full || immutable || repeat || (graphics && (!series16 || !(objs[i].flags & EXEC_OBJECT_WRITE)))) {
+     if(series16) {
+       if(bo->size>2097152 || bo->size>series_limit-series_bytes)abort();
+       series_bytes+=bo->size;
+     }
      if(graphics && (repeat || !bo->size || bo->size%4096 || bo->size>(128u<<20)))
        abort();
      if((full || repeat) && (a->buffer_count!=(batch?9:4) || !bo->size ||

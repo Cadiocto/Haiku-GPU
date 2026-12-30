@@ -1,0 +1,4 @@
+PARSER_ONLY=PASS input=GENERATED workload=draw first=1 jobs=35 bad_sizes=3 Mesa=NOT_RUN GPU=NOT_RUN
+PARSER_ONLY=PASS input=GENERATED workload=draw first=17 jobs=35 bad_sizes=3 Mesa=NOT_RUN GPU=NOT_RUN
+PARSER_ONLY=PASS input=GENERATED workload=texture first=1 jobs=35 bad_sizes=3 Mesa=NOT_RUN GPU=NOT_RUN
+PARSER_ONLY=PASS input=GENERATED workload=texture first=17 jobs=35 bad_sizes=3 Mesa=NOT_RUN GPU=NOT_RUN

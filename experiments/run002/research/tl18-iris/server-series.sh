@@ -21,3 +21,39 @@ for workload in draw texture; do
     done
 done
 rm -f SeriesExchange.h server-source.cpp server-source
+
+# Independent full-client runs. Only traces and sparse, checked constants
+# leave this directory. The private shim never saves writable BOs in this mode.
+(
+    test ! -e /dev/dri && test ! -L /dev/dri || exit 77
+    python3 -B "$here/server-series.py" "$src" --sixteen
+    g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
+        server-source.cpp -ldl -o server-source
+    program=$PWD/server-source
+    for policy in uncompressed reemit; do
+        flags=noccs,nofc
+        if [[ $policy == reemit ]]; then flags+=,reemit; fi
+        for workload in draw texture; do
+            for num in 1 17; do
+                extra=()
+                if ((num==17)); then extra=(N150_SECOND_CONTEXT=1); fi
+                stem="server16-$policy-$workload-$num"
+                trace="$out/$stem.txt"
+                (
+                    scratch=$(mktemp -d "$PWD/server16.XXXXXXXX")
+                    trap 'rm -rf -- "$scratch"' EXIT
+                    cd "$scratch"
+                    mkdir state
+                    timeout 45 "${base[@]}" N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 \
+                        N150_CAPTURE_READER=1 N150_SERVER16=1 INTEL_DEBUG="$flags" "${extra[@]}" \
+                        LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
+                        INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
+                        "$program" "$workload" 2>"$trace"
+                    python3 -B "$here/server-reader.py" "$trace" . "$workload" "$num" >"$out/$stem-state.txt"
+                    grep -E '^SERVER16_METADATA ' "$out/$stem-state.txt"
+                )
+            done
+        done
+    done
+    rm -f SeriesExchange.h server-source.cpp server-source
+)

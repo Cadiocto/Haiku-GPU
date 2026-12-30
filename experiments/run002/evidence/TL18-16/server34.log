@@ -1,0 +1,4 @@
+SERVER_REPLAY=PASS workload=draw first=1 frames=5 jobs=13 files=108 bytes=69318040 mutations=5 GPU=NOT_RUN
+SERVER_REPLAY=PASS workload=draw first=17 frames=5 jobs=13 files=108 bytes=69318040 mutations=5 GPU=NOT_RUN
+SERVER_REPLAY=PASS workload=texture first=1 frames=5 jobs=13 files=113 bytes=69575120 mutations=5 GPU=NOT_RUN
+SERVER_REPLAY=PASS workload=texture first=17 frames=5 jobs=13 files=113 bytes=69575120 mutations=5 GPU=NOT_RUN

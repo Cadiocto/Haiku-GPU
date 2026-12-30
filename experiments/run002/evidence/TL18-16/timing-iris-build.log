@@ -1,0 +1,23 @@
+CLIENT_SHA256=d7c867b70313abb5e54a7a72892c23d36e4a27019431c88a3b1ab497ed77f955
+COMPUTE_SHA256=c48537811e7b823cebccc040e7ed51e07dd4ddc12f52c2268c1616d0f6ef4035
+PROGRAM_SHA256=51f02b8aed55519c815a70271f03698f03a6b4036b0b2de62ed229efef54ca25
+TRIANGLE_SHA256=28e86dcc7e981b57d7795a0ec60e4f982f92e269cf1ca09449d60d0d85194af0
+BLEND_SHA256=8cb5e53f4bc60596bd2c193d7719c5a5309a81139bdc5d2176ef64bd92ccab8d
+DEPTH_SHA256=f84900e673be3a5f6c4c45b8384c8f55a1205a45fc52c59728f92b6c22569b7a
+SETUP_SHA256=87dc6fc09c322e54b5f5347fccd8aba4ac019e37d4377c93f3af40d07cd7b9a2
+DRAW_SHA256=3829228fdfdced86709b1e1377705f5f7715844904e090e98f0c0c3300c6a93d
+TEXTURE_SHA256=6c922cc97f214571d4c227fb41b55f9c9e4143e81158b01c6c74e64526792754
+TEXTURE_PROGRAM_SHA256=8f2a38689f1d1daeea265b6ec3a74765979ca21cd8fb9137c9a80fc91d1aa3a5
+READ_SHA256=10beed687621388885b5783c0b82e2211a588c50c769e0eb622d110b02366129
+                std::fprintf(stderr,"SERVER_ENQUEUED seq=%u GPU=NOT_RUN\n",seq);
+                if(seq==first+4) return true;
+                std::fprintf(stderr,"SERVER_ENQUEUED seq=%u GPU=NOT_RUN\n",seq);
+                if(seq==first+4) return true;
+    std::fprintf(stderr,"SERVER_SOURCE workload=%s first=%u enqueued=5 wait=server gpu=NOT_RUN\n",
+SERVER_GENERATION=5 CXX=PASS NO_SHIM=REFUSED
+                std::fprintf(stderr,"SERVER_ENQUEUED seq=%u width=%d height=%d GPU=NOT_RUN\n",seq,128, 128);
+                if(seq==first+15) return true;
+                std::fprintf(stderr,"SERVER_ENQUEUED seq=%u width=%d height=%d GPU=NOT_RUN\n",seq,width, height);
+                if(seq==first+15) return true;
+    std::fprintf(stderr,"SERVER_SOURCE workload=%s first=%u enqueued=16 wait=server gpu=NOT_RUN\n",
+SERVER_GENERATION=16 CXX=PASS NO_SHIM=REFUSED
