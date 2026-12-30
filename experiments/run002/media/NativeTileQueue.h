@@ -120,6 +120,7 @@ public:
 private:
 	friend class NativeTileFile;
 	friend class NativeTileSession;
+	friend class n150_media::NativeVp9Probe;
 	NativeTileAccess access{};
 	// Acquire the decoded image and temporal MV before either becomes a
 	// resident reference. The batch stamp alone is not a cache operation.

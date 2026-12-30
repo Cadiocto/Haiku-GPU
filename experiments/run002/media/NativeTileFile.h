@@ -62,8 +62,19 @@ public:
 			inFlight=false;
 			visible=true;
 			if (auto* chain=d.link.queue.continuation) {
-				if (d.cdf || !current() || !chain->visibleHcp(&d,ticket.epoch,number))
-					return fail(B_BAD_DATA);
+				if (d.cdf || !current()) return fail(B_BAD_DATA);
+				const auto* sample=chain->visibleHcp(&d,ticket.epoch,number);
+				if (!sample) return fail(B_BAD_DATA);
+#ifdef __HAIKU__
+				if (ticket.sequence<=16 || !(ticket.sequence%120))
+					dprintf("N150_HCP_SAMPLE gen=%llu profile=%lu file=%lu seq=%llu target=%lu "
+						"serial=%llu id=%lu csb=%lu el=%08lx cabac=%08lx dec=%08lx\n",
+						(unsigned long long)ticket.epoch,(unsigned long)d.binding.profile,
+						(unsigned long)(ticket.owner>>32),(unsigned long long)ticket.sequence,
+						(unsigned long)ticket.target,(unsigned long long)sample->serial,
+						(unsigned long)sample->id,(unsigned long)sample->cursor,(unsigned long)sample->status,
+						(unsigned long)sample->error,(unsigned long)sample->conceal);
+#endif
 			}
 		}
 		if (!current()) return fail(B_BAD_DATA);
@@ -76,6 +87,17 @@ public:
 	// A user's address is checked for range/alias only, never dereferenced.
 	status_t read(renku_vld_control& q,uintptr_t control,uint8_t* dst,size_t length)
 	{
+		return readOwned(q,dst,length,control,false);
+	}
+	status_t close()
+	{
+		lost=true;
+		return jobs.close();
+	}
+private:
+	friend class n150_media::NativeVp9Probe;
+	status_t readOwned(renku_vld_control& q,uint8_t* dst,size_t length,uintptr_t control,bool kernel)
+	{
 		const auto& x=q.in;
 		if (!matches(q,RENKU_VLD_READ)) return B_NOT_ALLOWED;
 		if (!visible || inFlight) return B_BUSY;
@@ -83,8 +105,9 @@ public:
 		const bool ten=b.profile==RENKU_AV1_MAIN10 || b.profile==RENKU_VP9_2;
 		const unsigned pitch=b.width*(ten ? 2:1);
 		if (x.timeout_ns || length!=uint64_t(pitch)*b.height*3/2 || x.bytes!=length
-			|| !userSpan(x.address,x.bytes) || !userSpan(control,sizeof(q))
-			|| (x.address<control+sizeof(q) && control<x.address+x.bytes)
+			|| (kernel ? (x.address || control):(!userSpan(x.address,x.bytes)
+				|| !userSpan(control,sizeof(q))
+				|| (x.address<control+sizeof(q) && control<x.address+x.bytes)))
 			|| !d.backing->separateHcpCopy(ticket.epoch,dst,length)) return B_BAD_VALUE;
 		if (!current()) return fail(B_BAD_DATA);
 		const auto& out=d.plan.spans[1];
@@ -116,12 +139,6 @@ public:
 		q.out.bytes=x.bytes;
 		return B_OK;
 	}
-	status_t close()
-	{
-		lost=true;
-		return jobs.close();
-	}
-private:
 	static bool userSpan(uint64_t a,unsigned bytes)
 	{
 		return a && bytes && a<=(UINT64_C(1)<<47)-bytes;

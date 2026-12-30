@@ -21,7 +21,7 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed main mainback ten tenback mainclip tenclip finish'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish'.split()
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
 NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'hcp-kernel', 'final'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
@@ -370,7 +370,7 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              'GL compute', 'GL draw', 'GL texture', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'Video suite', *PROFILES]
+              'GL compute', 'GL draw', 'GL texture', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
@@ -394,6 +394,7 @@ def result_index(files, build, claims):
               'Layers': ('opaque_layers', 'BCS0', 'desktop.log'), 'Window': ('WindowBuffer', 'BCS0', 'desktop.log'),
               'RCS0': ('fixed_draw', 'RCS0', 'rcs.log'), 'VCS0 IP': ('fixed_avc', 'VCS0', 'vcs.log'),
               'EGL reference': ('EGL', 'CPU', 'reference.log'), 'HCP Main': ('decode', 'VCS0', 'mainclip.log'), 'HCP Main10': ('decode', 'VCS0', 'tenclip.log'),
+              'VP9 Profile0': ('decode', 'VCS0', 'vpclip.log'), 'VP9 Profile2': ('decode', 'VCS0', 'deepclip.log'),
               'Release': ('session', 'owner', 'finish.log'),
               'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
               'Video suite': ('loader', 'UNKNOWN', 'video.log')}
@@ -685,7 +686,7 @@ def hcp(files, codes, claims, owner, mixed):
             require(m, 'HCP submission order')
             target = int(m[1])
             status, cabac, dec = (int(s, 16) for s in m.groups()[1:])
-            require(target < 2**32-1 and target != last and (fd != client or target == 23-seq),
+            require(target < 2**32-1 and target != last and (fd != client or target == (23 if profile < 32 else 15)-seq),
                     'HCP output alias')
             require(status & 1 and not status & ((1 << 30) | (1 << 7) | (15 << 1) | (15 << 17))
                     and (not status & 0xc000 or (status & 0x8000 and not status & 0x3000))
@@ -697,7 +698,7 @@ def hcp(files, codes, claims, owner, mixed):
         return after
 
     result = {}
-    for name, op, profile, mask in [('main', 65543, 8, 1536), ('ten', 65544, 16, 1560)]:
+    def probe(name, op, profile, mask, labels, remaining):
         work()
         key = f'gen={gen} client={client} profile={profile}'
         reply = lines(files, name+'.log')
@@ -712,10 +713,9 @@ def hcp(files, codes, claims, owner, mixed):
                     'unsafe HCP refusal')
             work(answer)
             work()
-            require(not events and not ({'mainclip', 'tenclip'} & codes.keys()) and
-                    (name == 'ten' or 'ten' not in codes) and claims.get('HCP Main') == 'BLOCKED'
-                    and claims.get('HCP Main10') == 'NOT TESTED', 'continued after HCP refusal')
-            return {}
+            require(not events and not remaining.intersection(codes) and claims.get(labels[0]) == 'BLOCKED'
+                    and all(claims.get(k) == 'NOT TESTED' for k in labels[1:]), 'continued after HCP refusal')
+            return False
         proof = turn(profile, client, 3)
         stop = proof['serial']
         require(events and events.pop(0) == f'N150_HCP_PROBE {key} first={stop-2} last={stop} id={stop} '
@@ -724,8 +724,11 @@ def hcp(files, codes, claims, owner, mixed):
         require(events and events.pop(0) == f'N150_HCP_RESUME {key} completed={answer+1} profiles={mask}',
                 'unconfirmed HCP profile')
 
-    for name, label, clip, profile, fmt in [('mainclip', 'HCP Main', 'hevc-main', 8, 'NV12'),
-                                            ('tenclip', 'HCP Main10', 'hevc-main10', 16, 'P010')]:
+        return True
+
+    def stream(name, label, clip, profile, fmt):
+        nonlocal file_id
+        images = 8 if profile < 32 else 9
         work()
         require(codes.get(name) == 0 and claims.get(label) == 'PASS', 'missing HCP worker')
         raw = lines(files, name+'.log')
@@ -733,7 +736,7 @@ def hcp(files, codes, claims, owner, mixed):
         require(pid < 2**31 and raw[-1] == f'suite_pid={pid}' and
                 not any(s.startswith('unresolved_pid=') for s in raw), 'HCP worker status')
         latency = numbers(f'VIDEO {clip} BLOCKED reason=VCS_receipt_missing path=VA format={fmt} '
-                          'decoded=8 synced=8 retired=8 pixels=OK close=OK drops=0 repeats=0 '
+                          f'decoded={images} synced={images} retired={images} pixels=OK close=OK drops=0 repeats={images-8} '
                           r'check_fps=[0-9]{1,12}\.[0-9]{2} cpu_pct=[0-9]{1,12}\.[0-9]{2} '
                           f'p95_us={N} p99_us={N}', one(raw, 'VIDEO '), 'HCP pixels')
         stop = previous['serial']+8
@@ -744,10 +747,28 @@ def hcp(files, codes, claims, owner, mixed):
         file_id = fd
         proof = turn(profile, fd, 8)
         events.pop(0)
+        counts = '8 pictures' if images == 8 else '9 pictures 8 submissions'
         require(one(lines(files, 'SUMMARY.txt'), label+' ') ==
-                f'{label} PASS  {fmt} 8 pictures STOP={stop}', 'HCP summary')
-        result[label] = dict(file=fd, team=pid, profile=profile, format=fmt, vd0=proof, samples=8,
+                f'{label} PASS  {fmt} {counts} STOP={stop}', 'HCP summary')
+        result[label] = dict(file=fd, team=pid, profile=profile, format=fmt, vd0=proof, samples=8, pictures=images,
                              p95_us=latency[0], p99_us=latency[1])
+
+    stages = [
+        (('main', 65543, 8, 1536), ('ten', 65544, 16, 1560),
+         ('mainclip', 'HCP Main', 'hevc-main', 8, 'NV12'), ('tenclip', 'HCP Main10', 'hevc-main10', 16, 'P010')),
+        (('vpzero', 65545, 32, 1560), ('vptwo', 65546, 64, 1656),
+         ('vpclip', 'VP9 Profile0', 'vp9-8', 32, 'NV12'), ('deepclip', 'VP9 Profile2', 'vp9-10', 64, 'P010')),
+    ]
+    for i, stage in enumerate(stages):
+        pending = [x for group in stages[i:] for x in group]
+        labels = [x[1] for x in pending if type(x[1]) is str]
+        for request in stage[:2]:
+            pending.pop(0)
+            remaining = {x[0] for x in pending} | {x[0]+'back' for x in pending if type(x[1]) is int}
+            if not probe(*request, labels, remaining):
+                return result
+        for clip in stage[2:]:
+            stream(*clip)
     work()
     require(not events, 'trailing HCP evidence')
     return result
@@ -1069,7 +1090,7 @@ def review(path, expected=None):
         except ValueError as exc:
             errors.append(str(exc))
     for key, state in claims.items():
-        if state != 'PASS' or key in ('HCP Main', 'HCP Main10'):
+        if state != 'PASS' or key in ('HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2'):
             continue
         try:
             if key == 'Release':
@@ -1158,12 +1179,12 @@ def review(path, expected=None):
                 report['rejected']['Mixed'] = str(exc)
     elif claims.get('Mixed') == 'SOFTWARE':
         report['rejected']['Mixed'] = 'missing CPU run'
-    if {'main', 'mainback', 'ten', 'tenback', 'mainclip', 'tenclip'} & codes.keys() or 'hcp-kernel.log' in files:
+    if {'main', 'mainback', 'ten', 'tenback', 'mainclip', 'tenclip', 'vpzero', 'vpzeroback', 'vptwo', 'vptwoback', 'vpclip', 'deepclip'} & codes.keys() or 'hcp-kernel.log' in files:
         try:
             report['evidence'].update(hcp(files, codes, claims, owner, report.get('mixed')))
         except ValueError as exc:
             report['rejected']['HCP'] = str(exc)
-    elif any(claims.get(k) == 'PASS' for k in ('HCP Main', 'HCP Main10')) or any(
+    elif any(claims.get(k) == 'PASS' for k in ('HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2')) or any(
             row.startswith('N150_HCP_') for row in (lines(files, 'final.log') if 'final.log' in files else [])):
         report['rejected']['HCP'] = 'missing HCP proof'
     try:

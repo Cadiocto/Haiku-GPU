@@ -45,7 +45,7 @@ public:
 	}
 #ifdef N150_DESKTOP_LIVE_PORTS
 	// No general profile setter. The only post-publication transition is
-	// the service-owned, noncopyable evidence for both measured HCP turns.
+	// the next measured HCP pair, using service-owned, noncopyable evidence.
 	bool publishHcp(MediaReference& board,NativeHcpQualification& test,
 		VcsContinuation& chain,uint64_t epoch,uint32_t display,uint32_t lastWorker)
 	{
@@ -65,6 +65,33 @@ public:
 		test.state=NativeHcpQualification::Published;
 		return true;
 	}
+#ifdef N150_DESKTOP_TILE_FILE
+	bool publishVp9(MediaReference& board,NativeVp9Qualification& test,
+		const NativeHcpQualification& hevc,VcsContinuation& chain,
+		uint64_t epoch,uint32_t display,uint32_t lastWorker)
+	{
+		constexpr uint32_t avc=RENKU_AVC_HIGH_IDR|RENKU_AVC_HIGH_IP;
+		constexpr uint32_t hcp=RENKU_HEVC_MAIN|RENKU_HEVC_MAIN10;
+		constexpr uint32_t vp9=RENKU_VP9_0|RENKU_VP9_2;
+		if (!owns(board) || !drained() || fPinned || !display || !lastWorker
+			|| board.profiles!=(avc|hcp) || board.disablePrefetch || fRecipient.offer.serial!=lastWorker
+			|| fRecipient.offer.epoch!=epoch || fRecipient.offer.profiles!=hcp
+			|| hevc.state!=NativeHcpQualification::Published || hevc.retained || hevc.proved!=hcp
+			|| hevc.source!=board.publisher || hevc.generation!=epoch || hevc.client!=display
+			|| hevc.continuation!=&chain || !hevc.final.valid(epoch) || hevc.final.serial!=25
+			|| test.state!=NativeVp9Qualification::Pair || test.retained || test.proved!=vp9
+			|| test.source!=board.publisher || test.generation!=epoch || test.client!=display
+			|| !test.parent || test.parent!=hevc.parent || !test.final.newer(hevc.final)
+			|| test.continuation!=&chain || !chain.ready(epoch) || chain.last()!=47
+			|| !test.final.valid(epoch) || test.final.serial!=47 || test.final.id!=47)
+			return false;
+		const MediaReference next{board.publisher,avc|hcp|vp9,0};
+		if (!next.valid(board.publisher)) return false;
+		fBoard=board=next;
+		test.state=NativeVp9Qualification::Published;
+		return true;
+	}
+#endif
 #endif
 	bool delegate(uint64_t publisher,int32_t team,uint64_t epoch,uint32_t serial,
 		uint32_t profiles,uint32_t width,uint32_t height)

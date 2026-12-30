@@ -482,7 +482,8 @@ bool FrameClient::qualify(uint32_t op)
 	// Both VCS tests consume the same exclusive pause.
 	const unsigned bit=(op==N150_FRAME_VCS_IDR || op==N150_FRAME_VCS_IP) ? 1:
 		op==N150_FRAME_RCS_DRAW ? 2:op==N150_FRAME_FINISH ? 4:
-		op==N150_FRAME_HEVC_MAIN ? 8:op==N150_FRAME_HEVC_MAIN10 ? 16:0;
+		op==N150_FRAME_HEVC_MAIN ? 8:op==N150_FRAME_HEVC_MAIN10 ? 16:
+		op==N150_FRAME_VP9_0 ? 32:op==N150_FRAME_VP9_2 ? 64:0;
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination

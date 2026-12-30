@@ -815,7 +815,8 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 	}
 	if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP
 		|| q.operation==N150_FRAME_RCS_DRAW || q.operation==N150_FRAME_FINISH
-		|| q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10) {
+		|| q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10
+		|| q.operation==N150_FRAME_VP9_0 || q.operation==N150_FRAME_VP9_2) {
 		if (!c->frames || q.client!=serial || q.generation!=sEpoch || q.source!=source
 			|| q.destination!=destination || q.completed!=c->completed || q.verified
 			|| q.count || q.submitted || q.input || q.output) return B_BAD_VALUE;
@@ -835,11 +836,14 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			return rc;
 		}
 		if (sOwner->paused()) return B_BUSY;
-		if (q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10) {
+		if (q.operation==N150_FRAME_HEVC_MAIN || q.operation==N150_FRAME_HEVC_MAIN10
+			|| q.operation==N150_FRAME_VP9_0 || q.operation==N150_FRAME_VP9_2) {
 #if defined(N150_DESKTOP_LIVE_PORTS) && defined(N150_DESKTOP_VCS)
 			if (!q.completed || sMeasure.file()!=serial || !(sMeasure.ready()&LiveQualification::Video))
 				return B_NOT_ALLOWED;
-			const uint32_t profile=q.operation==N150_FRAME_HEVC_MAIN ? RENKU_HEVC_MAIN:RENKU_HEVC_MAIN10;
+			const uint32_t profile=q.operation==N150_FRAME_HEVC_MAIN ? RENKU_HEVC_MAIN
+				:q.operation==N150_FRAME_HEVC_MAIN10 ? RENKU_HEVC_MAIN10
+				:q.operation==N150_FRAME_VP9_0 ? RENKU_VP9_0:RENKU_VP9_2;
 			const auto rc=measureHcp(serial,q.completed,profile);
 			if (sOwner->paused() || sQuarantined || !online()) {
 				sQuarantined=true;

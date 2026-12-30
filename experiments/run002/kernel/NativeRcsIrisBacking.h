@@ -105,6 +105,23 @@ public:
 	// The owner must validate the private commands and addresses before
 	// bind(). After this point a lost posting read retains the binding.
 #ifdef N150_DESKTOP_IRIS
+	// Mesa initializes the reader before submitting the writer's first
+	// draw. The transition is local to this file and PPGTT. Prove the
+	// shaderless reader pair from its actual eviction, not user lengths,
+	// then permit private inspection. Publication still needs controlStep.
+	bool writerTransition(const rcs_file::Job& job,const rcs_file::Ticket& prior,
+		uint32_t reader) const {
+		const auto& last=fRetired;
+		return releasable() && fVm.lastCompleted(prior) && !fCheckFine
+			&& !fContradiction && !fHaveSetup && !fPendingStep.cookie
+			&& reader && last.context==reader && last.context!=job.context
+			&& job.context && job.vm && job.vm==last.vm && job.generation==last.generation
+			&& prior.sequence==2 && last.sequence==2 && last.cookie==prior.cookie
+			&& prior.generation==last.generation && last.root==fPool.tables.device.start
+			&& last.fineSequence==1 && last.fineBo && last.scratchBo && last.auxBo
+			&& last.state.aux && !last.state.buffer && !last.programBo && !last.targetBo
+			&& job.sequence==3 && !job.slot && !job.previousCookie;
+	}
 	// The owner must retain the GGTT pages until restore. Keep a value
 	// copy so a temporary description cannot outlive its storage.
 	// The resident owner retains the reference until restore or quarantine.

@@ -131,7 +131,24 @@ static void drawSetupPair()
 	pipe(2436,0x10007021,draw[11].gpuVa,1);
 	reinterpret_cast<uint32_t*>(fixture[0])[2460/4]=0x05000000;
 	setup.objects=draw;
+	setup.context=2;
+	setup.slot=0;
+	assert(owner.writerTransition(setup,second,1));
+	assert(!owner.writerTransition(setup,first,1) && !owner.writerTransition(setup,second,2)
+		&& !owner.writerTransition(setup,{9,2,71},1) && !owner.writerTransition(setup,{10,2,72},1));
+	for (unsigned i=0;i<7;++i) {
+		auto changed=setup;
+		if (!i) changed.generation++;
+		else if (i==1) changed.context=0;
+		else if (i==2) changed.context=1;
+		else if (i==3) changed.vm++;
+		else if (i==4) changed.sequence++;
+		else if (i==5) changed.slot=1;
+		else changed.previousCookie=72;
+		assert(!owner.writerTransition(changed,second,1));
+	}
 	reject(0,2464,12,"command");
+	assert(owner.writerTransition(setup,second,1));
 	assert(!fixture[1315][0] && !fixture[32][16] && !fixture[721][0]);
 	assert(owner.releaseGeneration(epoch,second) && owner.cleanForOpen(&old,epoch,plan));
 	attached=false;

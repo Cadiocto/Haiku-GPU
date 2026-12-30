@@ -55,6 +55,7 @@ private:
 			&& observed.id==serial && clean(observed);
 	}
 	friend class NativeHevcProbe;
+	friend class NativeVp9Probe;
 	friend class NativeVcsPlatform;
 	friend class NativeVcsPark;
 	friend class NativeVcsQueue;

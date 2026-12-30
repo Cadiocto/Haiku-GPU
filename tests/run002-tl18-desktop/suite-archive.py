@@ -12,6 +12,7 @@ NAMES = """SUMMARY.txt BUILD.txt RESULTS.tsv RENKU-N150-EARLY.txt RENKU-N150-RUN
 metrics.txt protocol.txt kernel.log before.log desktop.log after.log view.log cpu.log server.log rcs.log
 vcs.log resume.log return.log loader.log compute.log draw.log texture.log reference.log video.log mixed.log mixed-kernel.log finish.log final.log
 main.log mainback.log ten.log tenback.log mainclip.log tenclip.log hcp-kernel.log
+vpzero.log vpzeroback.log vptwo.log vptwoback.log vpclip.log deepclip.log
 video/SUMMARY.txt video/player.log video/window.log video/h264-ip.log video/hevc-main.log
 video/hevc-main10.log video/vp9-8.log video/vp9-10.log video/av1-8.log video/av1-10.log""".split()
 CLIENT = r'''

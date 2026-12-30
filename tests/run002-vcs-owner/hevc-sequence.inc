@@ -58,9 +58,16 @@ static bool observe(void* p,uint64_t e)
 	return result;
 }
 static NativeMediaIssuer issuer;
+#ifdef N150_DESKTOP_TILE_FILE
+#include "vp9-sequence.inc"
+#endif
 static void publish(n150_copy::CandidateEngineOwner& owner,VcsContinuation& chain)
 {
 	assert(owner.turns==3 && submitted==19 && chain.last()==19 && !owner.paused());
+#ifdef N150_DESKTOP_TILE_FILE
+	if (scenario>=Vp9Publish) assert(NativeVcsBacking::planHcp(1920,1088,budget));
+	else
+#endif
 	assert(NativeVcsBacking::planHcp(128,80,budget));
 	const auto time=model.now;
 	model={};
@@ -130,6 +137,9 @@ static void publish(n150_copy::CandidateEngineOwner& owner,VcsContinuation& chai
 	assert(!issuer.publishHcp(board,q,chain,epoch,file,worker+1));
 	assert(attempt() && !attempt() && issuer.owns(board) && !q.blocked());
 	assert(board.profiles==1560 && !issuer.delegate(pub,18,epoch,worker+1,RENKU_VP9_0,1920,1088));
+#ifdef N150_DESKTOP_TILE_FILE
+	if (scenario>=Vp9Publish) return publishVp9(owner,chain,board,q,pub,file,worker);
+#endif
 	assert(issuer.delegate(pub,18,epoch,worker+1,RENKU_HEVC_MAIN,3840,2160) && issuer.revoke(worker+1));
 	assert(issuer.delegate(pub,18,epoch,worker+2,RENKU_HEVC_MAIN10,3840,2160) && issuer.revoke(worker+2));
 	assert(table.info.ops(B_MODULE_UNINIT)==B_OK);

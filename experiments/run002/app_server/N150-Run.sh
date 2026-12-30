@@ -535,7 +535,7 @@ vd0_ok() {
     local expected=$1 row phase sample mi el gfx tag=0 i=0 previous=0 split=0 last_el=0
     local end=$expected
     local input=${2:-kernel} turn=0
-    local -a stops=(3 11 19 22 25 33 41)
+    local -a stops=(3 11 19 22 25 33 41 44 47 55 63)
     if ((expected==11)) || [[ $input != kernel ]]; then expected=3; fi
     local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
     local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
@@ -545,7 +545,7 @@ vd0_ok() {
             previous=3 expected=11 split=1 turn=1 i=0
         fi
         [[ $row == N150_BCS_VD0_* ]] || continue
-        if ((i==7 && split && expected<end && turn<6)); then
+        if ((i==7 && split && expected<end && turn+1<${#stops[@]})); then
             ((tag==expected)) || return 1
             previous=$expected
             ((++turn))
@@ -1023,7 +1023,7 @@ hcp_samples() {
         [[ $row =~ $re ]] || return 1
         status=$((16#${BASH_REMATCH[6]}))
         ((++i==BASH_REMATCH[1] && BASH_REMATCH[3]==first+i && BASH_REMATCH[4]==first+i &&
-          BASH_REMATCH[2]!=target && BASH_REMATCH[2]<4294967295 && (worker!=c || BASH_REMATCH[2]==23-i) &&
+          BASH_REMATCH[2]!=target && BASH_REMATCH[2]<4294967295 && (worker!=c || BASH_REMATCH[2]==(p<32?23:15)-i) &&
           (status&1) && !(status&((1<<30)|(1<<7)|(15<<1)|(15<<17))) &&
           (!(status&0xc000) || (!(status&0x3000) && (status&0x8000))) &&
           !(16#${BASH_REMATCH[7]}&0x0879) && !(16#${BASH_REMATCH[8]}>>18))) || return 1
@@ -1082,7 +1082,9 @@ hcp_clip() {
     printf 'suite_pid=%s\n' "$pid" >>"$name.log" || return 1
     log "end $name rc=$status seconds=$SECONDS"
     ((status==0 && pid>0 && pid<2147483648)) || return 1
-    local expected="VIDEO $id BLOCKED reason=VCS_receipt_missing path=VA format=$fmt decoded=8 synced=8 retired=8 pixels=OK close=OK drops=0 repeats=0 "
+    # VP9 show_existing_frame presents one extra image without a VD0 submission.
+    local repeat=$((p>=32)) frames=$((8+(p>=32)))
+    local expected="VIDEO $id BLOCKED reason=VCS_receipt_missing path=VA format=$fmt decoded=$frames synced=$frames retired=$frames pixels=OK close=OK drops=0 repeats=$repeat "
     local metrics='^check_fps=[0-9]+[.][0-9]{2} cpu_pct=[0-9]+[.][0-9]{2} p95_us=(0|[1-9][0-9]{0,17}) p99_us=(0|[1-9][0-9]{0,17})$'
     while IFS= read -r row; do
         if [[ $row == VIDEO* ]]; then
@@ -1138,6 +1140,21 @@ hcp_phase() {
     fi
     summary "HCP Main $a"
     summary "HCP Main10 $b"
+    local low='NOT TESTED  HEVC chain unavailable'; local high=$low
+    if [[ -z $fatal && $b == PASS* ]]; then
+        hcp_probe vpzero --qualify-vp9-0 65545 32 41 1560 && hcp_probe vptwo --qualify-vp9-2 65546 64 44 1656
+        code=$?
+        if ((code==77)); then low='BLOCKED  VP9 preflight refused'
+        elif ((code)); then fatal=vp9_probe_unconfirmed; low='FAIL  VP9 return or BCS resume'
+        elif ! hcp_clip vpclip vp9-8 32 NV12 47; then fatal=vp9_zero_unconfirmed; low='FAIL  VP9 profile 0 stream'
+        else
+            low='PASS  NV12 9 pictures 8 submissions STOP=55'
+            if hcp_clip deepclip vp9-10 64 P010 55; then high='PASS  P010 9 pictures 8 submissions STOP=63'
+            else fatal=vp9_two_unconfirmed; high='FAIL  VP9 profile 2 stream'; fi
+        fi
+    fi
+    summary "VP9 Profile0 $low"
+    summary "VP9 Profile2 $high"
 }
 
 # Preserve kernel.log as the proof boundary for video-139. The private
@@ -1267,6 +1284,8 @@ result_index() {
             'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
             'HCP Main') layer=decode backend=VCS0 trace=mainclip.log ;;
             'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
+            'VP9 Profile0') layer=decode backend=VCS0 trace=vpclip.log ;;
+            'VP9 Profile2') layer=decode backend=VCS0 trace=deepclip.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;

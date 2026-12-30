@@ -480,6 +480,8 @@ int main(int argc,char** argv)
 #endif
 	if (argc==2 && !strcmp(argv[1],"--qualify-main")) return manual(N150_FRAME_HEVC_MAIN);
 	if (argc==2 && !strcmp(argv[1],"--qualify-main10")) return manual(N150_FRAME_HEVC_MAIN10);
+	if (argc==2 && !strcmp(argv[1],"--qualify-vp9-0")) return manual(N150_FRAME_VP9_0);
+	if (argc==2 && !strcmp(argv[1],"--qualify-vp9-2")) return manual(N150_FRAME_VP9_2);
 	if (argc==2 && !strcmp(argv[1],"--finish-session")) return manual(N150_FRAME_FINISH);
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs-ip")) return manual(N150_FRAME_VCS_IP);
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs")) return manual(N150_FRAME_VCS_IDR);
@@ -487,7 +489,7 @@ int main(int argc,char** argv)
 	const bool check=argc==2 && !strcmp(argv[1],"--check-view");
 	if (!check && (argc!=4 || (strcmp(argv[1],"--cpu") && strcmp(argv[1],"--server"))
 		|| (strcmp(argv[2],"full") && strcmp(argv[2],"window")))) {
-		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-vcs-ip|--qualify-rcs|--qualify-main|--qualify-main10|--finish-session\n");
+		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-vcs-ip|--qualify-rcs|--qualify-main|--qualify-main10|--qualify-vp9-0|--qualify-vp9-2|--finish-session\n");
 		return 2;
 	}
 	char* end=nullptr;

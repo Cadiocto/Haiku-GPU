@@ -15,8 +15,19 @@ PIN = {
     KIT+"PluginManager.cpp": "a2e82e01ee4c897dde07ef76ac424f62442c140768babdafc65ce2ff606d6a4c",
     APP+"Controller.cpp": "0180f2acf61425a7d4e1c58d24722361b1e00aab17e56f3a2584d2d84cbf5fde",
     APP+"media_node_framework/NodeManager.cpp": "82bda1b62c8f69adad0966324cf480ef766710abda0a5fa166db3b8c6a30f478",
+    APP+"media_node_framework/NodeManager.h": "9f1b8f51507d55523b96499458f39704e6fce38ab257e441b983b8dc0da460d7",
+    APP+"media_node_framework/PlaybackManager.cpp": "459b146c04488c26662af3354fd8e90c8c357dc2a669139984dd10ae82deac5e",
+    APP+"media_node_framework/PlaybackManager.h": "91213a7b2d3976ec429d38a7ab82d958bcbd609e898bc1a291adc6a089d2b337",
     APP+"media_node_framework/audio/AudioProducer.cpp": "381185444a155465e56ca395f4dff8150e106f4c30e569677fb1648048e44fcf",
     APP+"media_node_framework/audio/AudioProducer.h": "6fa8a3fa9a5437085576f203a793efc9773a857a766ed0378e480d390ad2c964",
+    APP+"media_node_framework/video/VideoConsumer.cpp": "ccd2544401902213cfa163742544b9318c936c0809902ec6611a5e54f192b40e",
+    APP+"media_node_framework/video/VideoConsumer.h": "94d30605c2d70c916e75fe0c5eebec9c1edf7a5d61e7f47bb52bb627359ae154",
+    APP+"media_node_framework/video/VideoProducer.cpp": "039f5d101f4a085cf3f4dc4a4393fe06a96c9b4b7e921f224316d38848b933f5",
+    APP+"media_node_framework/video/VideoProducer.h": "1d57ca51bb31ac4e32b463148ccd8beceac4282be08f71ac04b67769a728a461",
+    APP+"playlist/PlaylistItem.h": "97c87a9fd57dca950d1adf8f5de1d7f48d2b1c9e51f9a8738dafde13b3e42119",
+    APP+"supplier/AudioTrackSupplier.h": "0606e14d9d3c03e05ef6d7f1316990a8e4e597bb9c8b315aead5f121d1bad4a6",
+    APP+"supplier/MediaTrackAudioSupplier.cpp": "32a0630ce26a78cbbf0cf4dde544b362b57b551d0ecced90482fcd42873c9347",
+    APP+"supplier/MediaTrackAudioSupplier.h": "91647381b26476ec162196de8e7b13125169419b8cff436cb0c5998334cc78e4",
     APP+"supplier/ProxyAudioSupplier.cpp": "14202ac06462faf60acec4dd5aba1fcafa4db6b0ae678625ce3a4d52d70cac46",
     KIT+"Jamfile": "04d6fb6d2c45451414a8d4b5f572745e8c2754de58253c27d8ae570aac501f20",
 }
@@ -57,7 +68,8 @@ def stage(root):
     check = root / APP / "N150PlayerCheck.h"
     window = root / APP / "N150PlayerWindow.h"
     scene = root / APP / "N150DesktopRun.h"
-    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene)):
+    trace = root / APP / "media_node_framework/N150PlaybackTrace.h"
+    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene, trace)):
         raise ValueError("overlay exists")
     def patch(name, before, after):
         if src[name].count(before) != 1:
@@ -89,7 +101,7 @@ def stage(root):
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
-    for item in (header, check, window):
+    for item in (header, check, window, trace):
         item.write_bytes((HERE/item.name).read_bytes())
     scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
     subprocess.run(apply, check=True)

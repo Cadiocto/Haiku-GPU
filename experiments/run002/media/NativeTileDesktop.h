@@ -5,6 +5,7 @@
 #include "Gen12TileResources.h"
 #include "../kernel/NativeVcsPark.h"
 
+namespace n150_media { class NativeVp9Probe; }
 namespace n150_tiles {
 class NativeTileDesktop {
 	using L=n150_media::AvcLayout;
@@ -82,6 +83,7 @@ private:
 	friend class NativeTileQueue;
 	friend class NativeTileFile;
 	friend class NativeTileSession;
+	friend class n150_media::NativeVp9Probe;
 	bool immutable(const DecodeTicket& t)
 	{
 		if (!enabled || !pending.sequence || !pending.same(t) || !held(this,binding.epoch,&pool)

@@ -162,6 +162,13 @@ def main(work):
                              ('first=20 last=22', 'first=21 last=22'), ('serial=33 id=33', 'serial=33 id=32'),
                              ('last=41 stop=41', 'last=40 stop=41'), ('profile=8 completed=51', 'profile=8 completed=52')):
                 change('hcp-kernel.log', old, new, 'HCP')
+            assert checks['VP9 Profile0']['vd0']['serial'] == 55 and checks['VP9 Profile2']['vd0']['serial'] == 63
+            assert checks['VP9 Profile2']['pictures'] == 9 and checks['VP9 Profile2']['samples'] == 8
+            for old, new in (('profiles=1656', 'profiles=1560'), ('target=14 serial=42', 'target=22 serial=42'),
+                             ('last=63 stop=63', 'last=62 stop=63'), ('file=102 seq=4', 'file=101 seq=4')):
+                change('hcp-kernel.log', old, new, 'HCP')
+            change('vpclip.log', 'repeats=1', 'repeats=0', 'HCP')
+            change('deepclip.log', 'synced=9', 'synced=8', 'HCP')
             change('tenclip.log', 'format=P010', 'format=NV12', 'HCP')
             change('mainclip.log', 'pixels=OK', 'pixels=BAD', 'HCP')
             change('final.log', ' restored=1', ' restored=0', 'Release')

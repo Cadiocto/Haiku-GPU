@@ -1,29 +1,56 @@
 diff --git a/src/apps/mediaplayer/Controller.cpp b/src/apps/mediaplayer/Controller.cpp
-index 1db1465..f901078 100644
+index 1db1465..f9c8e5f 100644
 --- a/src/apps/mediaplayer/Controller.cpp
 +++ b/src/apps/mediaplayer/Controller.cpp
-@@ -246,2 +246,3 @@ Controller::SetTo(const PlaylistItemRef& item)
+@@ -246,2 +246,10 @@ Controller::SetTo(const PlaylistItemRef& item)
 -	if (fItem == item) {
 -		if (InitCheck() == B_OK) {
++	if (PlaybackTrace())
++		PlaybackTrace()->Record(!item.IsSet() ? "CLOSE" : "OPEN_REQUEST",
++			-1, -1, 0, -1, item.IsSet() ? item->PlaybackItemID() : 0);
++
 +	if (fItem == item && (!item.IsSet() || (InitCheck() == B_OK
 +		&& (fAudioTrackSupplier || fVideoTrackSupplier)))) {
 +		if (item.IsSet()) {
-@@ -354 +355 @@ Controller::SetTo(const PlaylistItemRef& item)
++			if (PlaybackTrace())
++				PlaybackTrace()->Record(fAutoplay ? "REPLAY" : "UNCHANGED",
++					-1, PlaybackBase());
+@@ -354 +362 @@ Controller::SetTo(const PlaylistItemRef& item)
 -		Init(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
 +		err = Init(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
-@@ -358 +359 @@ Controller::SetTo(const PlaylistItemRef& item)
+@@ -358 +366 @@ Controller::SetTo(const PlaylistItemRef& item)
 -		FormatChanged(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
 +		err = FormatChanged(BRect(0, 0, width - 1, height - 1), fVideoFrameRate,
-@@ -363 +364,3 @@ Controller::SetTo(const PlaylistItemRef& item)
+@@ -363 +371,3 @@ Controller::SetTo(const PlaylistItemRef& item)
 -	_NotifyFileChanged(item.Get(), B_OK);
 +	_NotifyFileChanged(item.Get(), err);
 +	if (err != B_OK)
 +		return err;
+@@ -856,0 +867,2 @@ Controller::SetFramePosition(int64 value)
++	if (PlaybackTrace())
++		PlaybackTrace()->Record("SEEK", -1, -1, 0, -1, fSeekFrame);
+@@ -874,0 +887,7 @@ Controller::SetFramePosition(int64 value)
++		if (fAudioTrackSupplier && fSeekFrame >= 0 && fVideoFrameRate > 0) {
++			const double time = double(fSeekFrame) * 1000000.0 / fVideoFrameRate;
++			const bool queued = time >= 0 && time < double(INT64_MAX)
++				&& fAudioTrackSupplier->PrefetchAt(bigtime_t(time));
++			if (PlaybackTrace())
++				PlaybackTrace()->Record(queued ? "PREFETCH" : "PREFETCH_SKIP");
++		}
+@@ -1140,0 +1160,3 @@ Controller::_NotifyFileChanged(PlaylistItem* item, status_t result) const
++	if (PlaybackTrace())
++		PlaybackTrace()->Record("OPEN_RESULT", -1, result == B_OK ? PlaybackBase() : -1,
++			0, -1, result);
+@@ -1361,0 +1384,2 @@ Controller::NotifySeekHandled(int64 seekedFrame) const
++	if (PlaybackTrace())
++		PlaybackTrace()->Record("SEEK_HANDLED", -1, -1, 0, -1, seekedFrame);
 diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
-index 8062f6d..bee6b7e 100644
+index 8062f6d..925a8d4 100644
 --- a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
-@@ -722,0 +723,9 @@ NodeManager::_StartNodes()
+@@ -482,0 +483 @@ NodeManager::_SetUpAudioNodes(float audioFrameRate, uint32 audioChannels)
++	fAudioProducer->SetPlaybackTrace(PlaybackTrace());
+@@ -722,0 +724,9 @@ NodeManager::_StartNodes()
 +	// AudioProducer uses an earlier first fill, then stamps the buffer
 +	// at the shared base. Include that lead in the common start once.
 +	const bigtime_t audioLead = fAudioProducer ? fAudioProducer->StartupLead() : 0;
@@ -33,14 +60,40 @@ index 8062f6d..bee6b7e 100644
 +	}
 +	if (audioLead > initLatency)
 +		initLatency = audioLead;
-@@ -731,0 +741,2 @@ NodeManager::_StartNodes()
+@@ -731,0 +742,2 @@ NodeManager::_StartNodes()
 +	if (perf < audioLead)
 +		return B_BAD_VALUE;
-@@ -748 +759 @@ NodeManager::_StartNodes()
+@@ -748 +760 @@ NodeManager::_StartNodes()
 -		status = fMediaRoster->StartNode(fAudioConnection.producer, perf);
 +		status = fMediaRoster->StartNode(fAudioConnection.producer, perf - audioLead);
+diff --git a/src/apps/mediaplayer/media_node_framework/NodeManager.h b/src/apps/mediaplayer/media_node_framework/NodeManager.h
+index a616aa3..02ea208 100644
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.h
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.h
+@@ -47,0 +48 @@ public:
++			bigtime_t			PlaybackBase() const { return fPerformanceTimeBase; }
+diff --git a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+index fe098bf..dd6e305 100644
+--- a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+@@ -107,0 +108 @@ PlaybackManager::PlaybackManager()
++	fTiming(N150PlaybackTrace::Create(), true),
+@@ -1266,0 +1268,3 @@ PrintState(lastState);
++	if (fTiming.IsSet())
++		fTiming->Record("STATE", -1, TimeForFrame(activationFrame),
++			activationFrame, state->current_frame, playingDirection);
+diff --git a/src/apps/mediaplayer/media_node_framework/PlaybackManager.h b/src/apps/mediaplayer/media_node_framework/PlaybackManager.h
+index d228bc7..788a6e1 100644
+--- a/src/apps/mediaplayer/media_node_framework/PlaybackManager.h
++++ b/src/apps/mediaplayer/media_node_framework/PlaybackManager.h
+@@ -17,0 +18 @@
++#include "N150PlaybackTrace.h"
+@@ -53,0 +55 @@ public:
++			N150PlaybackTrace*	PlaybackTrace() const { return fTiming.Get(); }
+@@ -238,0 +241 @@ private:
++			BReference<N150PlaybackTrace> fTiming;
 diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
-index 036763a..3ac981d 100644
+index 036763a..0edd923 100644
 --- a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
 @@ -147,0 +148 @@ AudioProducer::AudioProducer(const char* name, AudioSupplier* supplier,
@@ -62,14 +115,179 @@ index 036763a..3ac981d 100644
 +				}
 +				fStartTime = event->event_time + fStartupLead;
 +				media_timed_event firstBufferEvent(event->event_time,
+@@ -646 +654,4 @@ AudioProducer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+-				BBuffer* buffer = _FillNextBuffer(event->event_time);
++				N150PlaybackTrace::CacheMiss() = false;
++				bool supplied = false;
++				bigtime_t duration = 0;
++				BBuffer* buffer = _FillNextBuffer(event->event_time, supplied, duration);
+@@ -647,0 +659,3 @@ AudioProducer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
++					// SendBuffer transfers ownership. Copy both fields first.
++					const media_node_id source = buffer->Header()->time_source;
++					const bigtime_t at = buffer->Header()->start_time;
+@@ -652,0 +667,9 @@ AudioProducer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
++					if (fTiming.IsSet()) {
++						BTimeSource* clock = TimeSource();
++						fTiming->Record(err != B_OK ? "AUDIO_DROP"
++								: !supplied ? "AUDIO_SILENCE"
++								: N150PlaybackTrace::CacheMiss() ? "AUDIO_CACHE_MISS"
++								: "AUDIO",
++							source, at, duration,
++							clock && clock->ID() == source ? clock->Now() : -1, err);
++					}
+@@ -655 +678,2 @@ AudioProducer::HandleEvent(const media_timed_event* event, bigtime_t lateness,
+-				}
++				} else if (fTiming.IsSet())
++					fTiming->Record("AUDIO_MISS");
+@@ -810 +834 @@ BBuffer*
+-AudioProducer::_FillNextBuffer(bigtime_t eventTime)
++AudioProducer::_FillNextBuffer(bigtime_t eventTime, bool& supplied, bigtime_t& duration)
+@@ -812 +836,2 @@ AudioProducer::_FillNextBuffer(bigtime_t eventTime)
+-	fBufferGroup->WaitForBuffers();
++	// WaitForBuffers takes the same reclaim semaphore without a timeout.
++	// Use only the timed request so STOP can run if the mixer stalls.
+@@ -850 +875,3 @@ AudioProducer::_FillNextBuffer(bigtime_t eventTime)
+-	}
++	} else
++		supplied = true;
++	duration = endTime - startTime;
 diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
-index f665005..8fc8b35 100644
+index f665005..efc7196 100644
 --- a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
 +++ b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.h
-@@ -103,0 +104 @@ public:
+@@ -13,0 +14 @@
++#include "N150PlaybackTrace.h"
+@@ -103,0 +105,3 @@ public:
 +			bigtime_t			StartupLead() const { return fStartupLead; }
-@@ -129,0 +131 @@ private:
++			void				SetPlaybackTrace(N150PlaybackTrace* trace)
++									{ fTiming.SetTo(trace); }
+@@ -112 +116,2 @@ private:
+-			BBuffer*			_FillNextBuffer(bigtime_t eventTime);
++			BBuffer*			_FillNextBuffer(bigtime_t eventTime,
++									bool& supplied, bigtime_t& duration);
+@@ -129,0 +135,2 @@ private:
 +			bigtime_t			fStartupLead;
++			BReference<N150PlaybackTrace> fTiming;
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
+index d9513ff..6eb4749 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
+@@ -65,0 +66 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
++	  fTiming(manager ? manager->PlaybackTrace() : NULL),
+@@ -657,0 +659,3 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
++					if (fTiming.IsSet() && !offline)
++						fTiming->Record("BITMAP_CALL", buffer->Header()->time_source,
++							at, 0, previous, shared ? 1 : 0);
+@@ -683,0 +688,3 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
++	if (fTiming.IsSet())
++		fTiming->Record("BITMAP_DROP", buffer->Header()->time_source,
++			at, 0, previous, retry);
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
+index 03cb45d..397df0c 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
+@@ -14,0 +15 @@
++#include "N150PlaybackTrace.h"
+@@ -120,0 +122 @@ private:
++			BReference<N150PlaybackTrace> fTiming;
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+index 66923af..51870a9 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+@@ -64,0 +65 @@ VideoProducer::VideoProducer(BMediaAddOn* addon, const char* name,
++	  fTiming(manager ? manager->PlaybackTrace() : NULL),
+@@ -685,0 +687,5 @@ VideoProducer::_FrameGeneratorThread()
++
++				if (newPlayingState && fTiming.IsSet())
++					fTiming->Record("VIDEO_STATE", clock->ID(),
++						fPerformanceTimeBase + performanceTime, fFrame,
++						playlistFrame, playingDirection);
+@@ -743,0 +750,2 @@ VideoProducer::_FrameGeneratorThread()
++					if (fTiming.IsSet())
++						fTiming->Record("VIDEO_SKIP");
+@@ -804,0 +813,5 @@ VideoProducer::_FrameGeneratorThread()
++						if (fTiming.IsSet() && (claimed || err != B_OK)) {
++							fTiming->Record(previousDirect ? "DIRECT_RETURN" : "VIDEO_ERROR",
++								h->time_source, h->start_time, nextPerformanceTime - performanceTime,
++								clock->Now(), err);
++						}
+diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h
+index e8a5b1c..60451a6 100644
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h
+@@ -16,0 +17 @@
++#include "N150PlaybackTrace.h"
+@@ -133,0 +135 @@ protected:
++			BReference<N150PlaybackTrace> fTiming;
+diff --git a/src/apps/mediaplayer/playlist/PlaylistItem.h b/src/apps/mediaplayer/playlist/PlaylistItem.h
+index d3abe96..532fa49 100644
+--- a/src/apps/mediaplayer/playlist/PlaylistItem.h
++++ b/src/apps/mediaplayer/playlist/PlaylistItem.h
+@@ -112,0 +113,2 @@ public:
++			uint64				PlaybackItemID() const { return fTimingID; }
++
+@@ -130,0 +133,8 @@ private:
++
++	// Pseudonymous playlist identity. Never export pointers, names or URLs.
++	static uint64 NextTimingID()
++	{
++		static uint64 id = 0;
++		return __atomic_add_fetch(&id, 1, __ATOMIC_RELAXED);
++	}
++	const uint64 fTimingID = NextTimingID();
+diff --git a/src/apps/mediaplayer/supplier/AudioTrackSupplier.h b/src/apps/mediaplayer/supplier/AudioTrackSupplier.h
+index 236648f..17b6288 100644
+--- a/src/apps/mediaplayer/supplier/AudioTrackSupplier.h
++++ b/src/apps/mediaplayer/supplier/AudioTrackSupplier.h
+@@ -27,0 +28 @@ public:
++	virtual	bool				PrefetchAt(bigtime_t) { return false; }
+diff --git a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
+index d03a9a7..e43a1d8 100644
+--- a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.cpp
+@@ -6,0 +7 @@
++#include "N150PlaybackTrace.h"
+@@ -166,0 +168,28 @@ MediaTrackAudioSupplier::Duration() const
++// A seek normally wakes the reader only after the first buffer has
++// already missed the cache. Send the available hint while the controller
++// queues the snapped target. Only the read-ahead thread touches the track.
++bool
++MediaTrackAudioSupplier::PrefetchAt(bigtime_t time)
++{
++	if (fReadAheadThread < 0 || time < 0)
++		return false;
++	const double rate = fFormat.u.raw_audio.frame_rate;
++	const double sample = double(time) * rate / 1000000.0;
++	if (!(rate > 0 && rate <= 1000000 && sample < double(INT64_MAX / 2)))
++		return false;
++	const int64 frame = int64(sample);
++	if (fOutOffset < -frame || fOutOffset >= INT64_MAX / 2 - frame)
++		return false;
++	const int64 target = frame + fOutOffset;
++	if (fCountFrames > 0 && target >= fCountFrames)
++		return false;
++	// Include a small margin for rounding across the two resamplers.
++	// Contention may lose a hint, but must never delay a control request.
++	if (fCacheLock.LockWithTimeout(0) != B_OK)
++		return false;
++	fPlayPosition = target > 64 ? target - 64 : 0;
++	fCacheLock.Unlock();
++	return release_sem_etc(fReadAheadSem, 1, B_DO_NOT_RESCHEDULE) == B_OK;
++}
++
++
+@@ -279 +308,2 @@ printf("  done\n\n");
+-	if (frames > 0)
++	if (frames > 0) {
++		N150PlaybackTrace::CacheMiss() = true;
+@@ -280,0 +311 @@ printf("  done\n\n");
++	}
+diff --git a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.h b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.h
+index 384fb5a..7cd1a2d 100644
+--- a/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.h
++++ b/src/apps/mediaplayer/supplier/MediaTrackAudioSupplier.h
+@@ -35,0 +36 @@ public:
++	virtual	bool				PrefetchAt(bigtime_t time);
 diff --git a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp b/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
 index cbeb5ad..ee3e82d 100644
 --- a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp

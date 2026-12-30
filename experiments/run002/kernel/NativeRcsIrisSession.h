@@ -164,11 +164,13 @@ private:
 		fSlot=j.slot;
 		fBytes=j.bytes;
 		fObjects=j.count;
-		// Check the actual map alias, then the current owner. Granting a
-		// slot never allows crossing into another context or address space.
+		// A second context is allowed only after the same file and VM
+		// retired both shaderless initializers. A rejected writer cannot
+		// replace the established reader or consume its retirement ticket.
 		if (fSerial==UINT64_MAX || !irisControlSlot(j.slot,j.sequence)
 			|| j.sequence!=1+fDone.sequence || !j.context || !j.vm
-			|| (fContext && (fContext!=j.context || fVm!=j.vm)))
+			|| (fContext && (fVm!=j.vm || (fContext!=j.context
+				&& (!fPool || !fPool->writerTransition(j,fDone,fContext))))))
 			return report(Event::Refused,"profile");
 		const auto at=time();
 		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return report(Event::Refused,"clock");

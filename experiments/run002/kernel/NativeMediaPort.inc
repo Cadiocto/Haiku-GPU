@@ -19,6 +19,11 @@ struct DesktopMedia {
 	n150_media::NativeHcpQualification qualification;
 	uint32_t avcWorker=0;
 	unsigned avcPasses=0;
+#ifdef N150_DESKTOP_TILE_FILE
+	n150_media::NativeVp9Qualification vp9;
+	uint32_t hevcWorker=0;
+	unsigned hevcPasses=0;
+#endif
 	uint32_t delegated=0;
 	uint64_t before=0;
 	bool boardHeld=false,returned=false;
@@ -74,53 +79,78 @@ bool mediaOwner(team_id team,uint64_t epoch,uint32_t serial)
 }
 
 #include "NativeVcsSelection.h"
-bool hcpSource(uint32_t serial,uint64_t completed)
+bool hcpSource(uint32_t serial,uint64_t completed,bool vp9)
 {
 	const auto& r=sMedia;
 	const auto* c=lookup(serial);
 	n150_vcs_grant gate{};
+	if (vp9) {
+#ifdef N150_DESKTOP_TILE_FILE
+		if (r.qualification.blocked() || r.qualification.last()!=25 || r.hevcPasses!=2
+			|| !r.hevcWorker || r.hevcWorker!=r.permission.offer.serial
+			|| r.reference.profiles!=(NativeVcsSelection::avc|NativeVcsSelection::hevc)) return false;
+#else
+		return false;
+#endif
+	} else if (r.reference.profiles!=NativeVcsSelection::avc || r.avcPasses!=2
+		|| !r.avcWorker || r.avcWorker!=r.permission.offer.serial) return false;
 	return serial && c && c->frames && !c->delegated && c->team==sTeam && c->completed==completed
 		&& sMeasure.file()==serial && (sMeasure.ready()&LiveQualification::Video)
 		&& !sQuarantined && sOwner && !sOwner->paused() && online()
 		&& r.module && r.issuer && r.issuer->owns(r.reference) && r.issuer->drained()
-		&& r.reference.profiles==NativeVcsSelection::avc && !r.reference.disablePrefetch
-		&& r.avcPasses==2 && r.avcWorker && r.avcWorker==r.permission.offer.serial
-		&& !r.delegated && !r.spent && !r.claimed && !r.entered && !r.pinned && !r.uncertain
+		&& !r.reference.disablePrefetch && !r.delegated && !r.spent && !r.claimed
+		&& !r.entered && !r.pinned && !r.uncertain
 		&& r.continuation.ready(sEpoch) && r.continuation.last()==r.sequence
 		&& mediaGate(gate) && !memcmp(&gate,&r.gate,sizeof(gate));
 }
 [[maybe_unused]] status_t measureHcp(uint32_t serial,uint64_t completed,uint32_t profile)
 {
 	auto& r=sMedia;
-	if (!hcpSource(serial,completed)) return B_NOT_ALLOWED;
-	const auto rc=r.qualification.run(*sOwner,r.continuation,sPublisher,sEpoch,serial,
-		completed,profile,[](void*) -> int64_t { return system_time(); },
-		[](void*,unsigned us){ snooze(us); });
-	if (r.qualification.uncertain() || sOwner->paused()) {
-		sQuarantined=r.uncertain=true;
-		return B_BUSY;
-	}
-	if (rc==B_OK) r.sequence=r.qualification.last();
-	return rc;
+	const bool vp9=profile==RENKU_VP9_0 || profile==RENKU_VP9_2;
+	if (!hcpSource(serial,completed,vp9)) return B_NOT_ALLOWED;
+	const auto run=[&](auto& test) {
+		const auto rc=test.run(*sOwner,r.continuation,sPublisher,sEpoch,serial,
+			completed,profile,[](void*) -> int64_t { return system_time(); },
+			[](void*,unsigned us){ snooze(us); });
+		if (test.uncertain() || sOwner->paused()) {
+			sQuarantined=r.uncertain=true;
+			return status_t(B_BUSY);
+		}
+		if (rc==B_OK) r.sequence=test.last();
+		return rc;
+	};
+#ifdef N150_DESKTOP_TILE_FILE
+	if (vp9) return run(r.vp9);
+#endif
+	return run(r.qualification);
 }
 [[maybe_unused]] bool resumeHcp(uint32_t serial,uint64_t completed)
 {
 	auto& r=sMedia;
-	auto& test=r.qualification;
-	if (!test.pending()) return true;
-	if (!hcpSource(serial,completed)
-		|| !test.resume(*sOwner,r.continuation,sPublisher,sEpoch,serial,completed)
-		|| (test.current()==RENKU_HEVC_MAIN10
-			&& !r.issuer->publishHcp(r.reference,test,r.continuation,sEpoch,serial,r.avcWorker))) {
-		test.invalidate();
-		return false;
-	}
-#ifdef __HAIKU__
-	dprintf("N150_HCP_RESUME gen=%llu client=%lu profile=%lu completed=%llu profiles=%lu\n",
-		(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long)test.current(),
-		(unsigned long long)completed,(unsigned long)r.reference.profiles);
+	const auto resume=[&](auto& test,bool vp9) {
+		if (!hcpSource(serial,completed,vp9)
+			|| !test.resume(*sOwner,r.continuation,sPublisher,sEpoch,serial,completed)
+			|| (test.current()==RENKU_HEVC_MAIN10 && !r.issuer->publishHcp(r.reference,
+				r.qualification,r.continuation,sEpoch,serial,r.avcWorker))
+#ifdef N150_DESKTOP_TILE_FILE
+			|| (test.current()==RENKU_VP9_2 && !r.issuer->publishVp9(r.reference,
+				r.vp9,r.qualification,r.continuation,sEpoch,serial,r.hevcWorker))
 #endif
-	return true;
+			) {
+			test.invalidate();
+			return false;
+		}
+#ifdef __HAIKU__
+		dprintf("N150_HCP_RESUME gen=%llu client=%lu profile=%lu completed=%llu profiles=%lu\n",
+			(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long)test.current(),
+			(unsigned long long)completed,(unsigned long)r.reference.profiles);
+#endif
+		return true;
+	};
+#ifdef N150_DESKTOP_TILE_FILE
+	if (r.vp9.pending()) return !r.qualification.pending() && resume(r.vp9,true);
+#endif
+	return !r.qualification.pending() || resume(r.qualification,false);
 }
 // Called only after the service has verified the identity of this worker.
 // No authorization is inferred from the open syscall or a codec request.
@@ -128,6 +158,9 @@ bool hcpSource(uint32_t serial,uint64_t completed)
 {
 	auto& r=sMedia;
 	if (!r.issuer || !r.issuer->owns(r.reference) || r.delegated || r.spent || r.claimed
+#ifdef N150_DESKTOP_TILE_FILE
+		|| r.vp9.blocked()
+#endif
 		|| r.entered || r.pinned || r.qualification.blocked() || !r.continuation.ready(sEpoch)
 		|| r.continuation.last()!=r.sequence
 		|| !serial || serial!=sNext+1 || !mediaOwner(team,sEpoch,serial)) return;
@@ -347,6 +380,15 @@ status_t giveMedia(void* cookie,const n150_media::VcsParkReturn* proof)
 				r.avcWorker=r.delegated;
 				++r.avcPasses;
 			}
+#ifdef N150_DESKTOP_TILE_FILE
+			if (r.hevcPasses<2 && r.profile==(r.hevcPasses ? RENKU_HEVC_MAIN10:RENKU_HEVC_MAIN)
+				&& r.permission.offer.profiles==NativeVcsSelection::hevc
+				&& r.before==25+8*r.hevcPasses && proof->serial==r.before+8
+				&& r.delegated>r.avcWorker && r.delegated>r.hevcWorker) {
+				r.hevcWorker=r.delegated;
+				++r.hevcPasses;
+			}
+#endif
 			r.sequence=proof->serial;
 			r.returned=true;
 		}

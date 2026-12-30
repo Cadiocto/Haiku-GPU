@@ -30,7 +30,9 @@ struct Response {
 static_assert(sizeof(Request)==16 && sizeof(Response)==56,"TL18 local message");
 
 inline const char* name(uint32_t op) {
-	return op==N150_FRAME_HEVC_MAIN ? "n150.tl18.main":
+	return op==N150_FRAME_VP9_0 ? "n150.tl18.vpzero":
+		op==N150_FRAME_VP9_2 ? "n150.tl18.vptwo":
+		op==N150_FRAME_HEVC_MAIN ? "n150.tl18.main":
 		op==N150_FRAME_HEVC_MAIN10 ? "n150.tl18.main10":
 		op==N150_FRAME_FINISH ? "n150.tl18.finish":
 		op==N150_FRAME_VCS_IDR ? "n150.tl18.vcs":
@@ -88,7 +90,7 @@ template<class Client>
 void service(Client& client)
 {
 	const uint32_t operations[]={N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP,
-		N150_FRAME_HEVC_MAIN,N150_FRAME_HEVC_MAIN10,N150_FRAME_FINISH};
+		N150_FRAME_HEVC_MAIN,N150_FRAME_HEVC_MAIN10,N150_FRAME_VP9_0,N150_FRAME_VP9_2,N150_FRAME_FINISH};
 	for (const auto op:operations) {
 		const port_id port=find_port(name(op));
 		port_info pi{};

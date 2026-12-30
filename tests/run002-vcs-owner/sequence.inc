@@ -5,7 +5,11 @@ enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
 	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, ChainLostWait, ChainMfxError,
 	ChainHcp, ChainCabac, ChainDec, ChainY, ChainUv, ChainP010, ChainPolicy,
-	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard, Count };
+	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard,
+#ifdef N150_DESKTOP_TILE_FILE
+	Vp9Publish, Vp9Y, Vp9Uv, Vp9Retained, Vp9Cabac, Vp9Dec, Vp9WrongResume, Vp9Return,
+#endif
+	Count };
 static VideoEngine api;
 static unsigned scenario,submitted,atFrame;
 static AvcIdrQueue::Frame first[2];
@@ -63,6 +67,10 @@ void test(unsigned c)
 	assert(appendVtdPrivate(maps,boot.start,0x600000));
 	assert(appendVtdPrivate(maps,boot.start+4096,0x601000,VtdAccess::Read));
 	auto budget=NativeVcsBacking::desktopPool(false);
+#ifdef N150_DESKTOP_TILE_FILE
+	if (scenario>=Vp9Publish) assert(NativeVcsBacking::planHcp(1920,1088,budget.hcp));
+	else
+#endif
 	if (scenario>=ChainHcp) assert(NativeVcsBacking::planHcp(128,80,budget.hcp));
 	assert(storage.extend(d,maps,scenario>=ChainHcp ? 3:0,budget)==B_OK);
 	NativeVtdImage vtd;
@@ -139,6 +147,9 @@ void test(unsigned c)
 		if (scenario>=Chain) runVcsChain(scenario);
 		else runVcsPeer(scenario==FailedReturn);
 		gN150VideoEngine=api;
+#ifdef N150_DESKTOP_TILE_FILE
+		if (scenario==Vp9Return) return;
+#endif
 		if (scenario==FailedReturn || scenario==FailHandoff || scenario==HcpReturn) return; // lost BCS return pins the instance
 		assert(!references && api.info.ops(B_MODULE_UNINIT)==B_OK);
 		finishGate(false);

@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+#include <cassert>
+#include <thread>
+#include <algorithm>
+#include "N150PlaybackTrace.h"
+
+using bigtime_t=int64_t;
+using media_node_id=int;
+using status_t=int;
+enum { B_OK=0, B_ERROR=-1 };
+struct BBuffer {
+    media_node_id time_source=7;
+    bigtime_t start_time=10000;
+    bool available=true, recycled=false;
+    BBuffer* Header() { assert(available); return this; }
+    void Recycle() { assert(available); recycled=true; }
+};
+struct BTimeSource {
+    media_node_id ID() const { return 7; }
+    bigtime_t Now() const { return 9000; }
+};
+using int64=int64_t;
+using std::max;
+constexpr int B_DO_NOT_RESCHEDULE=2;
+#define TRACE(...) ((void)0)
+struct Lock {
+    int status=0;
+    bool held=false;
+    int LockWithTimeout(bigtime_t timeout) {
+        assert(timeout==0);
+        held=status==0;
+        return status;
+    }
+    void Unlock() { assert(held); held=false; }
+};
+struct BAutolock { explicit BAutolock(Lock&) {} };
+struct MediaTrackAudioSupplier {
+    struct { struct { struct { double frame_rate=48000; } raw_audio; } u; } fFormat;
+    Lock fCacheLock;
+    int fReadAheadThread=1, fReadAheadSem=2, wakes=0;
+    int64 fPlayPosition=0, fOutOffset=0, fCountFrames=480000;
+    int InitCheck() const { return B_OK; }
+    int release_sem_etc(int sem,int count,int flags) {
+        assert(!fCacheLock.held && sem==2 && count==1 && flags==B_DO_NOT_RESCHEDULE);
+        ++wakes;
+        return B_OK;
+    }
+    void* SkipFrames(void* p,int64 n) { return static_cast<char*>(p)+n; }
+    void ReadSilence(void* p,int64 n) { memset(p,0,n); }
+    void _ReadCachedFrames(void*& p,int64& pos,int64& frames,bigtime_t) {
+        assert(frames==4);
+        memset(p,'a',3); p=SkipFrames(p,3);
+        pos+=3; frames-=3;
+    }
+    void _ReadUncachedFrames(void*,int64,int64,bigtime_t) { assert(false); }
+    bool PrefetchAt(bigtime_t);
+    status_t Read(void*,int64,int64);
+};
+// @prefetch@
+// @read@
+struct Audio {
+    struct Holder {
+        N150PlaybackTrace* trace;
+        bool IsSet() const { return trace!=nullptr; }
+        N150PlaybackTrace* operator->() { return trace; }
+    } fTiming;
+    struct Output { int source=0, destination=0; } fOutput;
+    BBuffer data;
+    BTimeSource clock;
+    bool fOutputEnabled=true, miss=false, silent=false, uncached=false;
+    status_t status=B_OK;
+    explicit Audio(N150PlaybackTrace* t):fTiming{t} {}
+    BTimeSource* TimeSource() { return &clock; }
+    BBuffer* _FillNextBuffer(bigtime_t,bool& supplied,bigtime_t& duration) {
+        assert(!N150PlaybackTrace::CacheMiss());
+        if (uncached) {
+            MediaTrackAudioSupplier supplier;
+            char frame[4]={'#','#','#','#'};
+            assert(supplier.Read(frame,0,4)==B_OK);
+            assert(memcmp(frame,"aaa",4)==0 && N150PlaybackTrace::CacheMiss());
+        }
+        supplied=!silent;
+        duration=1000;
+        return miss?nullptr:&data;
+    }
+    status_t SendBuffer(BBuffer* b,int,int) {
+        if (status==B_OK) b->available=false;
+        return status;
+    }
+    void run() {
+        struct { bigtime_t event_time=8000; } stamp;
+        auto event=&stamp;
+        // @audio@
+    }
+};
+struct Group {
+    int requested=0;
+    BBuffer* RequestBuffer(size_t bytes,bigtime_t timeout) {
+        assert(bytes==2048 && timeout==10000);
+        ++requested;
+        return nullptr;
+    }
+};
+struct Pool {
+    struct { struct { struct { struct { int buffer_size=2048; } raw_audio; } u; } format; } fOutput;
+    Group group;
+    Group* fBufferGroup=&group;
+    int BufferDuration() const { return 10000; }
+    BBuffer* acquire() {
+        // @wait@
+        return buffer;
+    }
+};
+int main()
+{
+    unsetenv("RENKU_N150_AV_TRACE");
+    assert(!N150PlaybackTrace::Create());
+    setenv("RENKU_N150_AV_TRACE","yes",1);
+    assert(!N150PlaybackTrace::Create());
+    setenv("RENKU_N150_AV_TRACE","1",1);
+    auto t=N150PlaybackTrace::Create();
+    assert(t);
+    MediaTrackAudioSupplier track;
+    assert(track.PrefetchAt(1000000) && track.fPlayPosition==47936 && track.wakes==1);
+    track.fCacheLock.status=B_ERROR;
+    assert(!track.PrefetchAt(2000000) && track.fPlayPosition==47936 && track.wakes==1);
+    track.fCacheLock.status=B_OK;
+    assert(!track.PrefetchAt(-1) && !track.PrefetchAt(10000000));
+    track.fOutOffset=INT64_MAX;
+    assert(!track.PrefetchAt(1000000));
+    track.fOutOffset=INT64_MIN;
+    assert(!track.PrefetchAt(1000000));
+    track.fOutOffset=0;
+    track.fReadAheadThread=-1;
+    assert(!track.PrefetchAt(0));
+    track.fReadAheadThread=1;
+    track.fFormat.u.raw_audio.frame_rate=-1;
+    assert(!track.PrefetchAt(100));
+    assert(track.wakes==1);
+    Pool pool;
+    assert(!pool.acquire() && pool.group.requested==1);
+    t->Record("OPEN_REQUEST",-1,-1,0,-1,3);
+    t->Record("OPEN_RESULT",-1,10000);
+    t->Record("STATE",-1,0,0,0,1);
+    t->Record("VIDEO_STATE",7,10000,0,0,1);
+    Audio a(t);
+    a.run();
+    assert(!a.data.available && !a.data.recycled);
+    t->Record("BITMAP_CALL",7,10200,0,10250,0);
+    t->Record("DIRECT_RETURN",7,10500,1000,10800);
+    t->Record("DIRECT_RETURN",7,11000,1000,12100);
+    Audio err(t);
+    err.status=B_ERROR;
+    err.run();
+    assert(err.data.recycled);
+    Audio silence(t);
+    silence.silent=true;
+    silence.run();
+    Audio uncached(t);
+    uncached.uncached=true;
+    uncached.run();
+    Audio missing(t);
+    missing.miss=true;
+    missing.run();
+    t->Record("STATE",-1,1200,1,1,0);
+    t->Record("VIDEO_STATE",7,11200,1,1,0);
+    t->Record("AUDIO",7,11200,1000,11100);
+    t->Record("BITMAP_CALL",7,11300,0,11320,1);
+    t->Record("SEEK",-1,-1,0,-1,480);
+    t->Record("STATE",-1,1300,2,475,1);
+    t->Record("SEEK_HANDLED",-1,-1,0,-1,475);
+    t->Record("VIDEO_STATE",7,11300,2,475,1);
+    t->Record("AUDIO",7,11200,1000,11230);
+    t->Record("BITMAP_CALL",7,11400,0,11420,1);
+    t->Record("AUDIO",7,11600,1000,11620);
+    t->Record("DIRECT_RETURN",8,11700,1000,11705);
+    t->Record("OPEN_REQUEST",-1,-1,0,-1,4);
+    t->Record("OPEN_RESULT",-1,50000);
+    t->Record("OPEN_REQUEST",-1,-1,0,-1,3);
+    t->Record("OPEN_RESULT",-1,75000);
+    t->Record("OPEN_REQUEST",-1,-1,0,-1,3);
+    t->Record("REPLAY",-1,75000);
+    t->Record("CLOSE");
+    delete t;
+    auto concurrent=N150PlaybackTrace::Create();
+    auto add=[=]() { for (int i=0;i<1000;++i) concurrent->Record("VIDEO_SKIP"); };
+    std::thread first(add),second(add);
+    first.join();
+    second.join();
+    delete concurrent;
+    auto overflow=N150PlaybackTrace::Create();
+    for (int i=0;i<16385;++i) overflow->Record("VIDEO_SKIP");
+    delete overflow;
+}

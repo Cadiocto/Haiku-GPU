@@ -60,7 +60,7 @@ def headers():
     for name in ('Gen12Filters', 'Gen12TileBatch', 'Gen12Entropy', 'Gen12AvpTable',
                  'Gen12MesaTables', 'Gen12TilePicture', 'Gen12TileProgram', 'Gen12TileJob',
                  'Gen12TileResources', 'NativeTileDesktop', 'NativeTileQueue', 'NativeTileFile',
-                 'NativeTileSession', 'libva/Run002VldTiles'):
+                 'NativeTileSession', 'NativeVp9Probe', 'libva/Run002VldTiles'):
         path = 'media/' + name + '.h'
         body = (BASE / path).read_text()
         wire = '../TileWire.h' if name.startswith('libva/') else 'TileWire.h'
