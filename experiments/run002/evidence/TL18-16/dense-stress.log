@@ -1,0 +1,5 @@
+PASS scalar stress rows=52 angle=90 dropped=0 GPU=NOT_RUN
+PASS scalar stress rows=52 angle=90 dropped=1 GPU=NOT_RUN
+PASS scalar stress rows=52 angle=270 dropped=0 GPU=NOT_RUN
+PASS scalar stress rows=52 angle=270 dropped=1 GPU=NOT_RUN
+PASS dense scratch, pitched surfaces, bidirectional scroll, fills, deferred reset, dropped readback and exposed guard corruption GPU=NOT_RUN

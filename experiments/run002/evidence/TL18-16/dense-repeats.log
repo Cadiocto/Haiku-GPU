@@ -1,0 +1,6 @@
+angle=90 reuse=1 case=edited n=128 wall_us_p50_p95_p99=2762.1/4373.9/13336.3
+angle=90 reuse=1 case=repeat n=128 wall_us_p50_p95_p99=157.1/428.1/1108.4
+angle=90 accepted=128 keeps=128 regions=1088 upload_B=250932480 return_B=250932480 GPU=NOT_RUN
+angle=270 reuse=1 case=edited n=128 wall_us_p50_p95_p99=2853.6/6146.7/10344.6
+angle=270 reuse=1 case=repeat n=128 wall_us_p50_p95_p99=158.0/413.3/576.6
+angle=270 accepted=128 keeps=128 regions=1088 upload_B=250932480 return_B=250932480 GPU=NOT_RUN

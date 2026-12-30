@@ -212,19 +212,18 @@ void clearProjection(uint8_t* in,uint8_t* out,const n150_frame_command& cmd)
 	}
 }
 
-// Only after a verified dense layer with coincident COPY coordinates.
-// Its input and output were identical and zero outside that rectangle.
-// The next COPY overwrites its rectangle completely, so only the exposed
-// part of the old one needs clearing, including moves across both axes.
-void clearExposed(uint8_t* in,uint8_t* out,const n150_frame_rect& old,const n150_frame_rect& next)
+// Clear the old footprint minus a rectangle the next request overwrites.
+// When both images have the same coverage, walk each exposed span once.
+void clearExposed(uint8_t* a,uint8_t* b,const n150_frame_rect& old,const n150_frame_rect& next)
 {
 	const unsigned right=old.x+old.w;
 	const unsigned left=std::max(old.x,next.x);
 	const unsigned end=std::min(right,next.x+next.w);
+	if (left==old.x && end==right && old.y>=next.y && old.y+old.h<=next.y+next.h) return;
 	for (unsigned y=old.y;y<old.y+old.h;++y) {
 		const auto clear=[&](unsigned x,unsigned width) {
-			memset(in+y*P+4*x,0,4*width);
-			memset(out+y*P+4*x,0,4*width);
+			memset(a+y*P+4*x,0,4*width);
+			if (b) memset(b+y*P+4*x,0,4*width);
 		};
 		if (y<next.y || y>=next.y+next.h || left>=end) clear(old.x,old.w);
 		else {
@@ -232,6 +231,29 @@ void clearExposed(uint8_t* in,uint8_t* out,const n150_frame_rect& old,const n150
 			if (end<right) clear(end,right-end);
 		}
 	}
+}
+
+// A verified COPY left input data in S and output data in S union D.
+// prepareCopy replaces all of the new S in both images (sourceGuards
+// covers S minus D in output) and poisons all of the new D. A FILL has
+// no input data and only poisons D. Never infer contents from geometry.
+void clearPrevious(uint8_t* in,uint8_t* out,const n150_frame_rect& old,const n150_frame_rect& next)
+{
+	const auto source=[](n150_frame_rect r) {
+		r.x=r.fromX;
+		r.y=r.fromY;
+		return r;
+	};
+	if (old.op==N150_FRAME_COPY) {
+		if (next.op==N150_FRAME_COPY)
+			clearExposed(in,out,source(old),source(next));
+		else {
+			clearExposed(in,nullptr,source(old),{});
+			clearExposed(out,nullptr,source(old),next);
+		}
+		if (old.x==old.fromX && old.y==old.fromY) return;
+	}
+	clearExposed(out,nullptr,old,next);
 }
 
 // A single COPY has exactly one source and destination span per row.
@@ -695,7 +717,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// the same bound. Projected fragments have disjoint destinations.
 	const bool sparse=(layers || fills || window)
 		? download<=B/3 : copies && download<=B/6;
-	const bool clean=sparse && fScratchClear;
+	const bool sparseClean=sparse && fScratchClear;
 	// A sparse CopyRegion has disjoint destinations but may have
 	// intersecting sources. Gather from the validated original spans
 	// into their final locations in the private input. This keeps both
@@ -711,7 +733,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		r.fromX=r.x;
 		r.fromY=r.y;
 	}
-	const bool clips=move || (layers && clean && copies);
+	const bool clips=move || (layers && sparseClean && copies);
 	fLogical=uintptr_t(logical.pixels);
 	fFront=uintptr_t(front.pixels);
 	fDesktop=generation;
@@ -731,7 +753,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	};
 	const auto offset=[](unsigned x,unsigned y) { return y*P+4*x; };
 	const auto& single=cmd.rect[0];
-	bool fused=count==1 && copies && !clips && (layers || (window && !clean));
+	bool fused=count==1 && copies && !clips && (layers || (window && !sparseClean));
 #if defined(N150_OVERLAP_SCROLL) && N150_OVERLAP_SCROLL
 	if (!window && !layers && copies && count==1 && !sparse) {
 		const unsigned dx=single.fromX<single.x ? single.x-single.fromX:single.fromX-single.x;
@@ -739,15 +761,17 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		fused=dx<single.w && dy<single.h && (single.w-dx)*(single.h-dy)>=W*H/2;
 	}
 #endif
+	const bool singleProjection=fused || (count==1 && fills);
+	const bool reuse=singleProjection && fDenseRect.w;
+	if (reuse) clearPrevious(in,out,fDenseRect,single);
+	const bool clean=sparseClean || reuse || (singleProjection && fScratchClear);
 	if (!fused && !clean && (count!=1 || single.op!=N150_FRAME_COPY
 		|| single.w!=W || single.h!=H)) memset(in,0,B);
 	if (fused) {
 		const LayerSource source=layers
 			? LayerSource{layers[0].pixels+size_t(first)*layers[0].pitch,layers[0].pitch}
 			: LayerSource{at(single.fromX,single.fromY),logical.pitch};
-		const bool reuse=layers && fDenseLayer.w;
-		if (reuse) clearExposed(in,out,fDenseLayer,single);
-		prepareCopy(source,in,out,single,fScratchClear || reuse);
+		prepareCopy(source,in,out,single,clean);
 		upload=download;
 		if (layers) t.layerInput+=upload;
 	} else if (clips) {
@@ -772,7 +796,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	cmd.operation=N150_FRAME_REGIONS;
 	cmd.count=count;
 	fScratchClear=false;
-	fDenseLayer.w=0;
+	fDenseRect.w=0;
 	if (!clips && !fused) readback<true>(in,out,cmd,clean);
 #ifdef N150_LAYER_ADMISSION_US
 	// Optional admission limit, never a GPU timeout. Before assigning a
@@ -857,10 +881,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	// command order before committing the last target would destroy data.
 	if (sparse && !clips) clearProjection(in,out,expected);
 	fScratchClear=sparse;
-	if (!sparse && fused && layers) fDenseLayer=expected.rect[0];
+	if (!sparse && singleProjection) fDenseRect=expected.rect[0];
 	if (sparse && layers) {
 		t.clearedBytes+=upload+download;
-		if (clean) {
+		if (sparseClean) {
 			++t.guardFrames;
 			t.guardBytes+=2*B-upload-download;
 		}

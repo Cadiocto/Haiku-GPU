@@ -253,20 +253,52 @@ private:
 		const auto rc=reply(user,t);
 		return rc!=B_OK || done ? rc:expired();
 	}
-	// Only the first shared writer/reader pair uses three waits. Keep
-	// their individual identities until destruction, reset or re-signal.
+	// Per-open signals in reader render/compute, writer render/compute
+	// order. The compute signals survive across frames. A reset, user
+	// signal, VM reassignment or object destruction breaks this proof.
 	void invalidateDependency(uint32_t id) {
 		for (auto& signal:fSharedSignals) if (signal==id) signal=0;
 	}
-	bool readerFences() const {
-		if (fSubmitted!=4 || fCompleted!=4 || fRetired.sequence!=4 || !fRetired.cookie
-			|| !fLastSignal || fFences[0].flags!=2 || fFences[0].id<=fLastSignal
-			|| fLastSignal!=fSharedSignals[2]) return false;
+	void forgetSharedContext(uint32_t context) {
+		if (fSharedContexts[0]==context || fSharedContexts[1]==context)
+			fSharedThrough=0;
+	}
+	bool sharedFences(const rcs_file::Job& j) const {
+		if (j.slot || j.sequence<5 || j.sequence>35 || fSharedThrough!=fSubmitted
+			|| fCompleted!=fSubmitted || fRetired.sequence!=fCompleted
+			|| fRetired.generation!=fGeneration || !fRetired.cookie
+			|| j.vm!=fSharedVm || fFences[0].flags!=2 || !fLastSignal) return false;
+		const unsigned side=(j.sequence&1) ? 0:1;
+		if (j.context!=fSharedContexts[side]) return false;
+		for (auto id:fSharedSignals) if (!id || id>=fFences[0].id) return false;
+		const unsigned own=2*side,peer=2-own;
+		// In all eight Iris #35 series each render waits on the peer's
+		// render and compute signals, then its own preceding render.
+		// Only the first reader follows compute rather than render.
+		if (fLastSignal!=fSharedSignals[peer+unsigned(j.sequence==5)]) return false;
 		for (unsigned i=0;i<3;++i) {
 			const auto& wait=fFences[i+1];
-			if (wait.flags!=1 || !wait.id || wait.id!=fSharedSignals[(i+1)%3]) return false;
+			if (wait.flags!=1 || wait.id!=fSharedSignals[i==2 ? own:peer+i]) return false;
 		}
 		return true;
+	}
+	void rememberShared(const rcs_file::Job& j,unsigned fences) {
+		if (fSharedThrough+1!=j.sequence || !fLastSignal || j.sequence>35) return;
+		if (j.sequence<=4) {
+			if (fences!=1 || j.slot!=(j.sequence-1)%2) return;
+			const unsigned side=unsigned(j.sequence>2);
+			if (j.sequence==1) fSharedVm=j.vm;
+			if (fSharedVm!=j.vm) return;
+			if (!j.slot) {
+				if (side && fSharedContexts[0]==j.context) return;
+				fSharedContexts[side]=j.context;
+			} else if (fSharedContexts[side]!=j.context) return;
+			fSharedSignals[j.sequence-1]=fLastSignal;
+		} else {
+			if (fences!=4 || !j.previousCookie || j.slot) return;
+			fSharedSignals[(j.sequence&1) ? 0:2]=fLastSignal;
+		}
+		++fSharedThrough;
 	}
 	status_t exec(void* user) {
 		using namespace rcs_file;
@@ -316,8 +348,8 @@ private:
 		// Record only an independently retired predecessor. A user signal,
 		// reset or a different syncobj cannot attest that dependency. The
 		// provider classifies the command form on a private snapshot.
-		if (!job.slot && job.sequence==5) {
-			if (req.fences==4 && readerFences()) job.previousCookie=fRetired.cookie;
+		if (!job.slot && job.sequence>=5) {
+			if (req.fences==4 && sharedFences(job)) job.previousCookie=fRetired.cookie;
 		} else if (fLastSignal && req.fences==2 && fFences[0].flags==2
 			&& fFences[0].id>fLastSignal && fFences[1].flags==1
 			&& fFences[1].id==fLastSignal && fSubmitted==fCompleted)
@@ -330,15 +362,11 @@ private:
 		fPending=ticket;
 		fSubmitted=job.sequence;
 		fLastSignal=req.fences && fFences[0].flags==2 ? fFences[0].id:0;
-		// Record the sole signal for submissions 1, 3 and 4. A wait
+		// Remember signals only after a successful submit. A wait
 		// cannot use it until progress() has verified the ticket.
 		for (unsigned i=0;i<req.fences;++i)
 			if (fFences[i].flags==2) invalidateDependency(fFences[i].id);
-		if (req.fences==1 && fLastSignal) {
-			if (fSubmitted==1) fSharedSignals[0]=fLastSignal;
-			if (fSubmitted==3) fSharedSignals[1]=fLastSignal;
-			if (fSubmitted==4) fSharedSignals[2]=fLastSignal;
-		}
+		rememberShared(job,req.fences);
 		fFenceCount=req.fences;
 		fBindingCount=req.count;
 		for (unsigned i=0;i<fFenceCount;++i)
@@ -628,6 +656,7 @@ private:
 			if (p.param!=9) return B_NOT_SUPPORTED;
 			if (op==GetParam) { p.value=c->vm; return reply(user,p); }
 			if (!p.value || p.value>UINT32_MAX || !find(fVms,uint32_t(p.value))) return B_BAD_VALUE;
+			if (c->vm!=p.value) forgetSharedContext(p.id);
 			c->vm=uint32_t(p.value);
 			return B_OK;
 		}
@@ -666,6 +695,7 @@ private:
 		if (op==ContextDestroy) {
 			auto* c=find(fContexts,q.id);
 			if (!c) return B_BAD_VALUE;
+			forgetSharedContext(q.id);
 			*c={};
 			return B_OK;
 		}
@@ -679,7 +709,7 @@ private:
 	const RcsFileProvider* fEngine;
 	const rcs_file::Hardware fHardware;
 	team_id fTeam;
-	uint32_t fLastSignal=0,fSharedSignals[3]{};
+	uint32_t fLastSignal=0,fSharedSignals[4]{},fSharedContexts[2]{},fSharedVm=0,fSharedThrough=0;
 	uint32_t fGeneration,fNext=0,fNextBo=0,fNextVm=kDefaultVm,fFenceCount=0,fBindingCount=0;
 	uint64_t fSubmitted=0,fCompleted=0,fBytes=0;
 	bool fLost=false,fClosing=false;

@@ -1,0 +1,6 @@
+DENSE_WINDOW version=old angle=90 scroll_gap_B=10657756 fill_gap_B=14540800 copy_transport_B=7782400 fill_transport_B=3891200 GPU=NOT_RUN
+DENSE_WINDOW version=old angle=270 scroll_gap_B=10657756 fill_gap_B=14540800 copy_transport_B=7782400 fill_transport_B=3891200 GPU=NOT_RUN
+PASS dense scratch, pitched surfaces, bidirectional scroll, fills, deferred reset, dropped readback and exposed guard corruption GPU=NOT_RUN
+DENSE_WINDOW version=new angle=90 scroll_gap_B=8156 fill_gap_B=0 copy_transport_B=7782400 fill_transport_B=3891200 GPU=NOT_RUN
+DENSE_WINDOW version=new angle=270 scroll_gap_B=8156 fill_gap_B=0 copy_transport_B=7782400 fill_transport_B=3891200 GPU=NOT_RUN
+PASS dense scratch, pitched surfaces, bidirectional scroll, fills, deferred reset, dropped readback and exposed guard corruption GPU=NOT_RUN

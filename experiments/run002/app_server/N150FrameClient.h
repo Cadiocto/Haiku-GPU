@@ -107,9 +107,9 @@ private:
 	bool fScratchClear=false,fKept=false;
 	unsigned fLayerCount=0;
 	n150_frame_rect fLayerRects[N150_FRAME_MAX]{};
-	// Exact private scratch coverage, independent of retained screen geometry.
+	// Last verified dense COPY or FILL. Tracks both scratch footprints.
 	// w==0 invalidates this optimization. Never stores borrowed pointers.
-	n150_frame_rect fDenseLayer{};
+	n150_frame_rect fDenseRect{};
 	int64_t fRetry=0;
 	uint8_t* fScratch=nullptr;
 	uint64_t fDesktop=0;

@@ -30,16 +30,24 @@ RcsIrisPool snapshots{{pageTables,{0x100000,sizeof(pageTables)}},
 	{privateOutput,{0x300000,sizeof(privateOutput)}},&denied,1,3};
 NativeRcsIrisVm renderSpace;
 int readerCase=-1;
+unsigned lastShared=0;
+bool badShared;
+uint64_t receiptCookie(unsigned seq) { return lastShared ? UINT64_C(0x5ac00000)+67*seq:seq; }
 Event submit(void*,const Job& job,Ticket& out) {
 	if (readerCase>=0 && job.sequence==5) {
 		assert(job.previousCookie==uint64_t(readerCase==0 ? 4:0));
 		return Event::Refused;
 	}
+	if (lastShared && job.sequence>=5) {
+		const bool invalid=badShared && job.sequence==lastShared;
+		assert(job.previousCookie==(invalid ? 0:receiptCookie(job.sequence-1)));
+		if (invalid) return Event::Refused;
+	}
 	assert(job.generation==7 && job.sequence==submitted+1 && job.count==2);
 	// Prefix from both desktop reference runs. Later requests exercise
 	// the legacy alias and the explicit map independently.
 	static constexpr unsigned observed[]={0,1,0,1};
-	assert(job.slot==(job.sequence<=4 ? observed[job.sequence-1]:unsigned(job.sequence%4==0)));
+	assert(job.slot==(job.sequence<=4 ? observed[job.sequence-1]:unsigned(!lastShared && job.sequence%4==0)));
 	assert(job.context && job.vm && job.objects[1].writable && !job.objects[0].writable);
 	assert(job.objects[0].bytes==4096 && job.objects[1].bytes==8192);
 	assert(*static_cast<const uint32_t*>(job.objects[0].storage)==0x12345678);
@@ -48,7 +56,7 @@ Event submit(void*,const Job& job,Ticket& out) {
 	assert(renderSpace.input(job.objects[0].gpuVa,job.bytes)==privateInput);
 	assert(renderSpace.writable(job.objects[1].gpuVa,job.objects[1].bytes));
 	assert(renderSpace.image()->objects[1].storage!=job.objects[1].storage);
-	out={job.generation,job.sequence,++submitted};
+	out={job.generation,job.sequence,receiptCookie(++submitted)};
 	assert(renderSpace.bind(out));
 	complete=false;
 	return Event::Queued;
@@ -310,16 +318,20 @@ int main() {
 		assert(child>=0);
 		if (!child) {
 			readerCase=scenario;
+			Context writer{0,1,uintptr_t(ex)};
+			assert(run(ContextExt,writer)==B_OK && writer.id!=ctx.id);
 			Pair ids[6]{};
 			for (auto& f:ids) assert(run(SyncCreate,f)==B_OK);
 			const unsigned order[]={3,4,0,1};
 			for (unsigned j=0;j<4;++j) {
 				signal={ids[order[j]].id,2};
+				exec.context=j<2 ? ctx.id:writer.id;
 				exec.flags=0xc1800u+(j&1);
 				assert(run(Exec,exec)==B_OK);
 				complete=true;
 				assert(run(Query,receipt)==B_OK && receipt.completed==j+1);
 			}
+			exec.context=ctx.id;
 			Pair waits[]={{ids[5].id,2},{ids[0].id,1},{ids[1].id,1},{ids[3].id,1}};
 			exec.flags=0xc1800u;
 			exec.fencePtr=uintptr_t(waits);
@@ -338,6 +350,84 @@ int main() {
 		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 	}
 	puts("PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN");
+	// All eight server16 captures from Iris #35 use these signal IDs,
+	// rebased below to our file's syncobj allocation. Exercise the file
+	// logic with unrelated retirement cookies and a memory-only provider.
+	// Neither the provider nor a matched fence authorizes new commands.
+	const unsigned endings[]={5,6,7,34,35,36};
+	unsigned negatives=0;
+	for (unsigned end:endings) for (int scenario=0;scenario<=14;++scenario) {
+		if ((end==36)!=(scenario==14) || (scenario==9 && end!=5)) continue;
+		if (scenario) ++negatives;
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			lastShared=end;
+			badShared=scenario!=0;
+			Context writer{0,1,uintptr_t(ex)};
+			assert(run(ContextExt,writer)==B_OK && writer.id!=ctx.id);
+			Pair ids[42]{};
+			for (auto& f:ids) assert(run(SyncCreate,f)==B_OK);
+			const auto emitted=[&](unsigned seq) {
+				const unsigned start[]={0,5,6,2,3,8,10};
+				return ids[seq<7 ? start[seq]:seq+5].id;
+			};
+			for (unsigned j=1;j<=4;++j) {
+				signal={emitted(j),2};
+				exec.flags=0xc1800u+unsigned(!(j&1));
+				exec.context=(j<=2 || scenario==9) ? ctx.id:writer.id;
+				assert(run(Exec,exec)==B_OK);
+				complete=true;
+				assert(run(Query,receipt)==B_OK && receipt.completed==j);
+			}
+			for (unsigned j=5;j<=end;++j) {
+				const bool reader=j&1;
+				Pair waits[]={{emitted(j),2},{emitted(j==5 ? 3:j-1),1},
+					{emitted(reader ? 4:2),1},{emitted(j<7 ? (j==5 ? 1:3):j-2),1}};
+				exec.flags=0xc1800u;
+				exec.context=reader ? ctx.id:writer.id;
+				exec.fencePtr=uintptr_t(waits);
+				exec.fences=4;
+				if (j==end && scenario>=1 && scenario<=3) {
+					SyncArray one{uintptr_t(&waits[scenario].id),1,0};
+					assert(run(Reset,one)==B_OK && run(Signal,one)==B_OK);
+				} else if (j==end && scenario==4) waits[3].id=emitted(reader ? 2:4);
+				else if (j==end && scenario==5) {
+					const auto first=waits[1]; waits[1]=waits[2]; waits[2]=first;
+				} else if (j==end && scenario==6) exec.fences=3;
+				else if (j==end && scenario==7) waits[0].id=ids[4].id;
+				else if (j==end && scenario==8) exec.context=reader ? writer.id:ctx.id;
+				else if (j==end && scenario==10) {
+					uint32_t own=emitted(reader ? 2:4);
+					SyncArray one{uintptr_t(&own),1,0};
+					assert(run(Reset,one)==B_OK && run(Signal,one)==B_OK);
+				} else if (j==end && scenario==11) {
+					Param bind{reader ? writer.id:ctx.id,0,9,global.value};
+					assert(run(SetParam,bind)==B_OK);
+					bind.value=vm.id;
+					assert(run(SetParam,bind)==B_OK);
+				} else if (j==end && scenario==12) {
+					Pair peer{reader ? writer.id:ctx.id,0};
+					assert(run(ContextDestroy,peer)==B_OK);
+				} else if (j==end && scenario==13) {
+					Pair own{emitted(reader ? 2:4),0};
+					assert(run(SyncDestroy,own)==B_OK);
+				}
+				if (j==end && scenario) {
+					assert(run(Exec,exec)==B_NOT_SUPPORTED && submitted==j-1);
+					break;
+				}
+				assert(run(Exec,exec)==B_OK);
+				complete=true;
+				assert(run(Query,receipt)==B_OK && receipt.completed==j);
+			}
+			_exit(0);
+		}
+		int code=0;
+		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
+	}
+	printf("PASS Iris shared two contexts 35 submits, three ordered waits, %u invalid sequences, GPU=NOT_RUN\n",
+		negatives);
 	n150_gl::RcsFrames frames;
 	assert(frames.begin(receipt));
 	for (unsigned i=1;i<=32;++i) {

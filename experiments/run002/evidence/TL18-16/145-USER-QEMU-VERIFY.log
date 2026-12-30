@@ -1,0 +1,44 @@
+bfs: mounted "N150CandidateLab" (root node at 131072, device = /home/runner/work/_temp/cp37d-user-probes/guest.img)
+fssh:/> CP37D_HOST_CD_RESULT=PASS path=/home/runner/work/_temp/cp37d-user-probes/tmpgsv0v14c cwd=/home/runner/work/_temp/cp37d-user-probes/tmpgsv0v14c
+fssh:/> CP37D_HOST_ATTRDIR_RESULT=PASS path=UserBootscript fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=UserBootscript size=67024
+fssh:/> BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ACTIVATION=all ACTIVE=52 INSTALLED=52
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+ACTIVATION=all ACTIVE=52 INSTALLED=52
+QEMU_PROBES_STAGED=1 SCRIPT_SHA256=87c83fd5578aae210b165d10745e78330af8f5a7f64a48eef68649241926c698
+QEMU_WAIT mode=probes elapsed_s=45 budget_s=600 marker_hint=1
+/home/runner/work/Haiku-GPU/Haiku-GPU/out/RenkuOS-N150-BCS0-Live.iso: OK
+CP37D_HOST_HPKG_PRECREATE=PASS path=/home/runner/work/_temp/cp37d-user-probes/haiku.hpkg size=0
+bfs: mounted "N150CandidateLab" (root node at 131072, device = /home/runner/work/_temp/cp37d-user-probes/guest.img)
+fssh:/> CP37D_HOST_CD_RESULT=PASS path=/home/runner/work/_temp/cp37d-user-probes cwd=/home/runner/work/_temp/cp37d-user-probes
+fssh:/> CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+haiku.hpkg .....................
+fssh:/> CP37D_HOST_HPKG_EXTRACTION=PASS path=/home/runner/work/_temp/cp37d-user-probes/haiku.hpkg size=60307865
+bfs: mounted "N150CandidateLab" (root node at 131072, device = /home/runner/work/_temp/cp37d-user-probes/guest.img)
+fssh:/> CP37D_HOST_CD_RESULT=PASS path=/home/runner/work/_temp/cp37d-user-probes cwd=/home/runner/work/_temp/cp37d-user-probes
+fssh:/> /myfs/home/Desktop:
+drwxr-xr-x  0  0       2048 2026-12-30 15:00:42 .
+drwxr-xr-x  0  0       2048 2026-12-30 14:58:42 ..
+lrwxrwxrwx  0  0         10 2026-12-30 14:58:42 Home -> /boot/home
+-rw-------  0  0       3281 2026-12-30 15:01:07 RENKU-N150-PROBES.txt
+-rw-------  0  0       2624 2026-12-30 15:00:42 RENKU-N150-RUN002.txt
+fssh:/> CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+fssh:/> CP37D_AFTER_BOOT_REPORT_EXTRACTION=PASS path=/home/runner/work/_temp/cp37d-user-probes/RENKU-N150-RUN002.txt size=2624
+BCS0_GUEST_REPORT=PASS (OVMF USB, foreign VGA, strict NOT_RUN, 0/0)
+BFS_OFFSET=6291456 BLOCK_SIZE=2048 ROOT_INODE=131072
+QEMU_BVIEW=PASS screen=2048x2048 attempts=1 wait_ticks=1 samples=17 rgb_pixels=1740800 bad_rgb=0 sync_us=1300/3115/3115 read_us=3705/5934/5934 scanout=UNMEASURED GPU=NOT_RUN
+QEMU_PROBES=PASS build=1f4418c958c20c06a1b70911fc4fdd68ac2040db rc=0,0,0,0,0,0,0,0,0,0,0,0,0 DIRECT_LOADERS=PASS VCS=NOT_RUN GPU=NOT_RUN REPORT_SHA256=f7035420e05db53dc4f131d1e8ff18a2505810171037190022c4febef28b79e9
+8b1b53f25610a5f700fd5d7759c3dce4010bceffbea0c943114185e140d371ba  /home/runner/work/_temp/cp37d-user-probes/RENKU-N150-RUN002.txt
+M2_GUEST_BUILD=1f4418c958c20c06a1b70911fc4fdd68ac2040db
+CP37D_QEMU_OVMF_USB_FOREIGN_GPU=PASS

@@ -1,0 +1,31 @@
+QEMU_WAIT mode=pristine elapsed_s=22 budget_s=360 marker_hint=1
+/home/runner/work/Haiku-GPU/Haiku-GPU/out/RenkuOS-N150-BCS0-Live.iso: OK
+CP37D_HOST_HPKG_PRECREATE=PASS path=/home/runner/work/_temp/cp37d-m2-foreign/haiku.hpkg size=0
+bfs: mounted "N150CandidateLab" (root node at 131072, device = /home/runner/work/_temp/cp37d-m2-foreign/guest.img)
+fssh:/> CP37D_HOST_CD_RESULT=PASS path=/home/runner/work/_temp/cp37d-m2-foreign cwd=/home/runner/work/_temp/cp37d-m2-foreign
+fssh:/> CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=haiku.hpkg fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=haiku.hpkg size=0
+haiku.hpkg .....................
+fssh:/> CP37D_HOST_HPKG_EXTRACTION=PASS path=/home/runner/work/_temp/cp37d-m2-foreign/haiku.hpkg size=60307865
+bfs: mounted "N150CandidateLab" (root node at 131072, device = /home/runner/work/_temp/cp37d-m2-foreign/guest.img)
+fssh:/> CP37D_HOST_CD_RESULT=PASS path=/home/runner/work/_temp/cp37d-m2-foreign cwd=/home/runner/work/_temp/cp37d-m2-foreign
+fssh:/> /myfs/home/Desktop:
+drwxr-xr-x  0  0       2048 2026-12-30 15:00:09 .
+drwxr-xr-x  0  0       2048 2026-12-30 14:58:42 ..
+lrwxrwxrwx  0  0         10 2026-12-30 14:58:42 Home -> /boot/home
+-rw-------  0  0       2624 2026-12-30 15:00:09 RENKU-N150-RUN002.txt
+fssh:/> CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+CP37D_HOST_ATTRDIR_RESULT=PASS path=RENKU-N150-RUN002.txt fd=4
+CP37D_HOST_FSDOMAIN_OPEN_RESULT=PASS path=RENKU-N150-RUN002.txt size=0
+fssh:/> CP37D_AFTER_BOOT_REPORT_EXTRACTION=PASS path=/home/runner/work/_temp/cp37d-m2-foreign/RENKU-N150-RUN002.txt size=2624
+BCS0_GUEST_REPORT=PASS (OVMF USB, foreign VGA, strict NOT_RUN, 0/0)
+8b1b53f25610a5f700fd5d7759c3dce4010bceffbea0c943114185e140d371ba  /home/runner/work/_temp/cp37d-m2-foreign/RENKU-N150-RUN002.txt
+M2_GUEST_BUILD=1f4418c958c20c06a1b70911fc4fdd68ac2040db
+CP37D_QEMU_OVMF_USB_FOREIGN_GPU=PASS
