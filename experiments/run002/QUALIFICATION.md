@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · передача основной разработки Dot
+
+Iris №39 проверена на уровне целостности артефакта и структуры CPU-трасс. cold-renew — вариант для проверки, GPU не испытан. Приёмка требует исполнения многокадрового draw/texture на RCS, аппаратных операций окон и композиции, реального декодирования по каждому профилю AVC/HEVC/VP9/AV1, сравнения выхода, A/V и ритма кадров. Программные плоскости VLD, BScreen и QEMU остаются раздельными доказательствами. Допуск к запуску не изменён.
+
+[Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/research/tl18-coordination/DOT-PRIMARY-RU.md) · [исходники 9598c26e](https://github.com/Cadiocto/Haiku-GPU/commit/9598c26e178bd2746a0f17dde6e5b5037f7c20a8) · [Iris №39](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52800832729)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · финальная host-регрессия AV24 и сборка №146
 
 Финальный host повтор AV24 PASS system scenarios=146 repeat=73, review archives=14 negative=201 rate_boundaries=12, AV_SESSION_HOST/AV_MINUTE_HOST/AV_REPLAY_HOST PASS. №146: NATIVE_BCS0_STACK_AUDIT=PASS, RC2_BASELINE=3/3_MATCHED, QEMU_PROBES=PASS 13 rc=0, DIRECT_LOADERS=PASS, GPU/VCS=NOT_RUN, физический bcs0-live skipped. ISO SHA из CI 12353e93be4aa4089c28d0cb481314cbf8af4b54800248a6d7bf7f7d841be26b. Нативный SDK нового AV24 и оборудование ещё не испытаны.

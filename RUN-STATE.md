@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · передача основной разработки Dot
+
+Dot принимает все направления без ожидания №16. Начать с переноса проверенного срока жизни ресурсов draw/texture в рабочий путь Iris и подготовки AVC B, включая WaDummyReference, DPB и NV12/MV на VD0. Параллельно завершать BCS0, GPU-композицию окон и видео, HEVC, VP9, AV1, воспроизведение со звуком. Первые команды и конкретные критерии в поручении. Новый интеграционный запуск [desktop session] по новому коду, без повторного запуска №146.
+
+[Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/research/tl18-coordination/DOT-PRIMARY-RU.md) · [исходники 9598c26e](https://github.com/Cadiocto/Haiku-GPU/commit/9598c26e178bd2746a0f17dde6e5b5037f7c20a8) · [Iris №39](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52800832729)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · финальная host-регрессия AV24 и сборка №146
 
 AV24 полная host-регрессия завершена: 146 сценариев, 14 архивов/201 отказ, штатный A/V model PASS. №146 SUCCESS на 6b456765, из журнала ISO SHA 12353e93…; новый код в следующем согласованном нативном прогоне. Открыты общие RCS/Iris, композиция, HCP/AVP, AVC B hardware admission, подтверждение плавности и звука. Отдельная независимая аппаратная приёмка необходима. Не дублировать сборки.

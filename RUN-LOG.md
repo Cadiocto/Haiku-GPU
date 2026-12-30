@@ -1,3 +1,11 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · передача основной разработки Dot
+
+По решению владельца основной разработчик №16 на паузе. Dot временно единственный основной исполнитель и интегратор. Пересмотрены задания и результаты после №146. GitHub compare 6b456765…9598c26e — 11 коммитов и 95 файлов. Проверены текущие N150-Run.sh, NativeVcsContext.h и документы по Iris и Media Kit. depth и --present-gl уже подключены.
+
+Тимлид скачал артефакт 18260878715, Linux host, sha256sum -c для ZIP и sha256sum --quiet -c SHA256SUMS из каталога артефакта rc=0, 159 записей. По 35 XREQ в 12 трассах server16-cold{,-separated,-renew} для draw и texture при двух стартах. На обоих стартах cold-renew в server16-storage.txt даёт shared_with_vertex_slab=0 для draw, extra_writable=0 и direct_inputs=32 для texture. Статус CPU, GPU=NOT_RUN. Сравнить стоимость и корректность на рабочем пути. Исправления драйвера и запуск CI в коммит передачи не входят.
+
+[Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/research/tl18-coordination/DOT-PRIMARY-RU.md) · [исходники 9598c26e](https://github.com/Cadiocto/Haiku-GPU/commit/9598c26e178bd2746a0f17dde6e5b5037f7c20a8) · [Iris №39](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52800832729)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · финальная host-регрессия AV24 и сборка №146
 
 На объединённой копии после применения AV24 поверх 0755a547 повторены штатные suite-system.py (146 сценариев), test-review-suite.py (14 архивов, 201 отрицательный), check-av-session.py (24/30/60, 1440 меток 24) — rc=0. №146 на исходниках 6b456765472e8b8b11a5ad6be8807323c7e46971 завершилась SUCCESS: нативный аудит PASS, RC2 3/3, два QEMU/OVMF FOREIGN_GPU PASS, 13 проб PASS. ISO SHA-256 по журналу runner 12353e93be4aa4089c28d0cb481314cbf8af4b54800248a6d7bf7f7d841be26b. ZIP артефакт 18263627144, Job 163437250110, evidence 18263796958, native 18259824242. Физический job пропущен. Образ этой ревизии не содержит AV24 и исправление отчётчика; не считать финальным.
