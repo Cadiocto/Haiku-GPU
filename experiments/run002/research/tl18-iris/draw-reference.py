@@ -19,7 +19,7 @@ def extract(folder, trace):
     lines = trace.read_text().splitlines()
     jobs = list(reader['paired'](lines))
     mode = trace.name.split('-')[1]
-    if mode in ('triangle','blend'):
+    if mode in ('triangle','blend','depth'):
         require(len(jobs) in (2, 3) and jobs[0][0][0] == 'render' and
                 len({j[0][1] for j in jobs}) == 1 and
                 any(r.startswith(f'CLIENT_SOURCE workload={mode} ') and

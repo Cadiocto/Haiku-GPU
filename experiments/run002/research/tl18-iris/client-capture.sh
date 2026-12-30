@@ -10,10 +10,10 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$src" -Imesa/include "$src/iris-clie
 status=0
 ./client-source draw || status=$?
 test "$status" = 77
-for mode in --software --blend-software --triangle-software --compute-software --check-texture-images --texture-software; do
+for mode in --software --depth-software --blend-software --triangle-software --compute-software --check-texture-images --texture-software; do
     timeout 60 "${base[@]}" GALLIUM_DRIVER=llvmpipe ./client-control "$mode" | tee -a "$out/client-sw.txt"
 done
-test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 6
+test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 7
 client_run() {
     local mode=$1 id=$2
     shift 2
@@ -25,7 +25,7 @@ client_run() {
     grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$trace"
     if [[ $mode != compute ]]; then
         python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" | tee "$out/$mode-layout-$id.txt"
-        if [[ $mode == draw || $mode == texture || $mode == triangle || $mode == blend ]]; then
+        if [[ $mode == draw || $mode == texture || $mode == triangle || $mode == blend || $mode == depth ]]; then
             python3 -B "$here/draw-objects.py" mesa/src/intel/genxml . "$trace" \
                 | tee "$out/$mode-objects-$id.txt"
             python3 -B "$here/draw-reference.py" . "$trace" >"$out/$mode-reference-$id.txt"
@@ -90,6 +90,20 @@ for pass in 1 2; do
             if [[ $pass == 1 ]]; then cp "$file" "$file.first"; else cmp "$file" "$file.first"; fi
         done
     done
+done
+python3 -B "$here/triangle-reference.py" "$out" | cmp - "$src/RcsTriangleData.h"
+python3 -B "$here/triangle-reference.py" "$out" blend | cmp - "$src/RcsBlendData.h"
+for pass in 1 2; do
+    for id in 1 17; do
+        extra=()
+        if ((id==17)); then extra=(N150_SECOND_CONTEXT=1); fi
+        client_run depth "$id" N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 INTEL_DEBUG=noccs,nofc,nohiz "${extra[@]}"
+        for kind in reference objects; do
+            file="$out/depth-$kind-$id.txt"
+            if [[ $pass == 1 ]]; then cp "$file" "$file.first"; else cmp "$file" "$file.first"; fi
+        done
+    done
+    cmp "$out/depth-layout-1.txt" "$out/depth-layout-17.txt"
 done
 python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'

@@ -74,6 +74,14 @@ def pointers(objects, ops):
         elif name in dynamic and 'dynamic' in bases:
             align, size = dynamic[name]
             read(name, bases['dynamic'] + (words[1] & -align), size)
+        elif name == '3DSTATE_DEPTH_BUFFER':
+            require(len(words) == 8, 'Gen120 depth packet')
+            address = qword(words, 2)
+            if address:
+                pitch = 1+(words[1] & 0x3ffff)
+                width, height = 1+((words[4] >> 1) & 0x3fff), 1+((words[4] >> 17) & 0x3fff)
+                print('DEPTH', (words[1] >> 18) & 7, width, height, pitch, hex(address))
+                read('depth_base', address, pitch*height)
         elif name == '3DSTATE_VERTEX_BUFFERS':
             require(len(words) % 4 == 1, 'vertex records')
             for n in range(1, len(words), 4):

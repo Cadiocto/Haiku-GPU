@@ -28,6 +28,7 @@ triangle = section('void triangle(unsigned seq)', '\tconst auto wait=glClientWai
 draw = section('\tGLuint sink=0,pbo=0;', '\t\tuse(reader);')
 texture_program = section('struct TextureStats {', 'void blend(unsigned seq)')
 blend = section('void blend(unsigned seq)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'
+depth = section('void depthScene(unsigned first)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'
 # Use exactly the client's first texture upload, draw and publication.
 # Omit the RCS receipt query. A no-op test has no hardware completion.
 texture_upload = section('\tGLuint readFbo=0,pack=0;', '\t\t// Exclude submissions')
@@ -57,13 +58,13 @@ src = prefix + compute + r"""
         }
     }
 }
-""" + program + triangle + texture_program + blend + r"""
+""" + program + triangle + texture_program + blend + depth + r"""
 static void submitReader(Exchange& exchange, Ticket t, int width, int height) {
 """ + read + r"""
     // Flush the final marker explicitly, without a CPU wait or PBO map.
     glFlush();
 }
-static bool capture(bool dispatch, bool texture, unsigned first, bool single, bool layers) {
+static bool capture(bool dispatch, bool texture, unsigned first, bool single, bool layers, bool depth) {
     constexpr bool images = false;
     constexpr bool software = false;
 """ + setup + r"""
@@ -80,7 +81,7 @@ static bool capture(bool dispatch, bool texture, unsigned first, bool single, bo
         return true;
     };
     check(adapter(software), "Mesa Intel shim");
-    if (single) { if (layers) blend(first); else triangle(first); return glGetError()==GL_NO_ERROR; }
+    if (single) { if (depth) depthScene(first); else if (layers) blend(first); else triangle(first); return glGetError()==GL_NO_ERROR; }
     if (dispatch) {
         compute(first==1?0u:0x10000u);
         return glGetError()==GL_NO_ERROR;
@@ -117,14 +118,15 @@ int main(int argc, char** argv) {
             !std::strstr(shim,"/libintel_noop_drm_shim.so") ||
             !std::getenv("N150_IRIS_TRACE")) return 77;
     const bool layers=!std::strcmp(argv[1],"blend");
-    const bool single=layers || !std::strcmp(argv[1],"triangle");
+    const bool depth=!std::strcmp(argv[1],"depth");
+    const bool single=depth || layers || !std::strcmp(argv[1],"triangle");
     const bool draw=!std::strcmp(argv[1],"draw");
     const bool texture=!std::strcmp(argv[1],"texture");
     const bool repeat=!std::strcmp(argv[1],"repeat");
     if (repeat!=(std::getenv("N150_REPEAT_DISPATCH")!=nullptr)) return 2;
     if (!single && !draw && !texture && !repeat && std::strcmp(argv[1],"compute")) return 2;
     const unsigned first=std::getenv("N150_SECOND_CONTEXT")?17:1;
-    if (!n150_gl::loadClient() || !n150_gl::capture(!single && !draw && !texture,texture,first,single,layers)) return 1;
+    if (!n150_gl::loadClient() || !n150_gl::capture(!single && !draw && !texture,texture,first,single,layers,depth)) return 1;
     std::fprintf(stderr,"CLIENT_SOURCE workload=%s first=%u fence=issued wait=0 gpu=NOT_RUN\n",
         argv[1],first);
     std::fflush(stderr);
@@ -133,6 +135,6 @@ int main(int argc, char** argv) {
 """
 Path(sys.argv[1]).write_text(src)
 print('CLIENT_SHA256='+sha256(s.encode()).hexdigest())
-for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('TRIANGLE', triangle), ('BLEND', blend), ('SETUP', setup), ('DRAW', draw),
+for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('TRIANGLE', triangle), ('BLEND', blend), ('DEPTH', depth), ('SETUP', setup), ('DRAW', draw),
                    ('TEXTURE', texture_upload+texture_draw), ('TEXTURE_PROGRAM', texture_program), ('READ', read)]:
     print(name+'_SHA256='+sha256(text.encode()).hexdigest())

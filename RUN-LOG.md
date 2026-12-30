@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Трасса глубины и автоматическая сверка неизменяемых входов
+
+Полная локальная замороженная копия №144 766f9a2f прошла 9 из 9 проверок tools/host.sh --full, включая desktop, scroll, review, stage и BCS. ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=32. На новой версии client-source.py g++ PASS, отказ без shim rc=77. Из архива №30 побайтно воспроизведены обе таблицы. test-draw-objects.py PASS 16+3.
+
+[Входной SHA 334cea38](https://github.com/Cadiocto/Haiku-GPU/commit/334cea3845e2f072ae91528e23035e331cead948)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Пересечение поверхностей и проверка глубины OpenGL
 
 Локальный g++ -std=c++17 -O2 -Wall -Wextra -Werror с заголовками pinned Mesa. GALLIUM_DRIVER=llvmpipe и softpipe, --depth-software PASS 2×16384 пикселей и отказ при повторе другой ориентации сцены. Также пройдены --blend-software, --triangle-software, --software и --texture-software на обоих, --compute-software на llvmpipe.
