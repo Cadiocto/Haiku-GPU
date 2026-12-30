@@ -80,7 +80,11 @@ struct BTimeSource {
         *drift=1;
         return B_OK;
     }
-    bigtime_t Now() const { return now; }
+    bigtime_t Now() const {
+        if (mode=="phase_delay" && now>=6000000 && now<6100000) return now+40000;
+        if (mode=="phase_delay" && now==6100000) return now+10000;
+        return now;
+    }
 };
 struct BMediaRoster {
     static bool IsRunning() { return mode!="roster"; }
@@ -227,7 +231,10 @@ struct Controller {
             const int index=frame++;
             now=1000000+int64_t(index)*1000000/fps;
             const auto dt=1000000+int64_t(frame)*1000000/fps-now;
-            if (mode!="muted")
+            if (mode=="muted" || (mode=="partial" && index>=300)
+                || (mode=="gap" && index>=300 && index<315))
+                trace->Record("AUDIO_SILENCE");
+            else
                 trace->Record("AUDIO_SAMPLE",2,now,dt,now-2000,index*(48000/fps));
             if (mode=="delay" && (index==160 || index==162)) {
                 trace->Record("VIDEO_SKIP");

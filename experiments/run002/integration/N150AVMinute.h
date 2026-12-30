@@ -72,6 +72,8 @@ struct Minute {
 	unsigned views=0, issued=0, next=0, samples=0, skipped=0, repeats=0, bad=0;
 	unsigned missed=0, streak=0, longest=0, losses=0, misses=0;
 	unsigned stages=0, shared=0, clocks=0, opens=0, phase=0;
+	unsigned deadlines=0, lateRun=0, longestLate=0;
+	int64_t firstPair=-1, lastPair=-1, covered=0, maxAudioGap=0, audioEnd=0;
 	int64_t previous=-1, priorFrame=-1, first=-1, start=-1, finish=-1;
 	int64_t lastClock=-1, lastReal=-1, maxClockGap=0, lastStage=-1, copied=0;
 	bool invalid=false;
@@ -104,14 +106,26 @@ struct Minute {
 			if (phase==1) ++clocks;
 			return;
 		}
-		if (source!=clock || pts<0 || observed<0) return;
+		if (source!=clock || pts<0 || observed<0) {
+			if (!strcmp(type,"AUDIO_SAMPLE") || !strcmp(type,"VIEW_SYNC")
+				|| !strcmp(type,"BITMAP_STAGE"))
+				invalid=true;
+			return;
+		}
 		if (!strcmp(type,"AUDIO_SAMPLE")) {
 			if (duration<=0 || duration>1000000 || pts>INT64_MAX-duration
 				|| detail<0 || detail>=3120000 || issued>=32768
 				|| (issued && pts<audio[issued-1].end)) invalid=true;
 			else {
 				audio[issued++]={pts,pts+duration,detail};
-				if (pts<to && pts+duration>from) ++samples;
+				if (pts<to && pts+duration>from) {
+					const int64_t left=pts>from ? pts-from : 0;
+					const int64_t right=pts+duration<to ? pts+duration-from : 60000000;
+					if (left-audioEnd>maxAudioGap) maxAudioGap=left-audioEnd;
+					covered+=right-left;
+					audioEnd=right;
+					++samples;
+				}
 			}
 			return;
 		}
@@ -145,7 +159,12 @@ struct Minute {
 			} else streak=0;
 		}
 		finish=previous=observed;
-		late.add(observed>pts ? observed-pts : 0);
+		const auto delay=observed>pts ? observed-pts : 0;
+		late.add(delay);
+		if (delay>=(1000000+fps-1)/fps) {
+			++deadlines;
+			if (++lateRun>longestLate) longestLate=lateRun;
+		} else lateRun=0;
 		if (detail<0 || detail>=int64_t(65*fps) || detail<priorFrame) {
 			++bad;
 			return;
@@ -155,6 +174,8 @@ struct Minute {
 		priorFrame=detail;
 		while (next<issued && audio[next].end<=pts) ++next;
 		if (next<issued && audio[next].at<=pts) {
+			if (firstPair<0) firstPair=pts;
+			lastPair=pts;
 			const auto& a=audio[next];
 			const int64_t delta=detail*1000000/fps-(a.frame*1000000/48000+pts-a.at);
 			skew.add(delta<0 ? -delta : delta);
@@ -173,7 +194,8 @@ struct Minute {
 			"sync_late_p95_us=%lld sync_late_p99_us=%lld cadence_p50_us=%lld "
 			"cadence_p95_us=%lld cadence_p99_us=%lld cadence_max_us=%lld "
 			"long_intervals=%u longest_run=%u bitmap_stages=%u shared_stages=%u "
-			"bitmap_copy_bytes=%lld\n",
+			"bitmap_copy_bytes=%lld audio_covered_us=%lld audio_max_gap_us=%lld "
+			"pair_span_us=%lld late_syncs=%u longest_late_sync_run=%u\n",
 			fps,(long long)clock,clocks,(long long)maxClockGap,
 			(long long)(first-bounds.open),(long long)(bounds.begin-bounds.open),
 			(long long)(bounds.end-bounds.begin),(long long)bounds.wall,
@@ -184,11 +206,13 @@ struct Minute {
 			samples,skew.n,skew.percentile(95),skew.percentile(99),late.percentile(95),
 			late.percentile(99),cadence.percentile(50),cadence.percentile(95),
 			cadence.percentile(99),(long long)cadence.maximum,missed,longest,stages,
-			shared,(long long)copied);
+			shared,(long long)copied,(long long)covered,
+			(long long)std::max(maxAudioGap,60000000-audioEnd),
+			(long long)(lastPair-firstPair),deadlines,longestLate);
 		// Completeness only. Preserve every delay, skip and repeated ID.
 		return opens==1 && clocks>=100 && phase==2 && lastClock>=bounds.begin+60000000
 			&& bounds.end-bounds.begin>=59500000 && finish-start>=58000000
-			&& first<bounds.begin && skew.n>=100;
+			&& first<bounds.begin && skew.n>=100 && lastPair-firstPair>=58000000;
 	}
 };
 }

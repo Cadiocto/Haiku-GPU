@@ -55,13 +55,14 @@ inline Times distribution(U* values,unsigned n)
 }
 
 struct Samples {
-	U work[maxCount],gaps[maxCount-1];
+	U work[maxCount],gaps[maxCount-1],chronological[maxCount];
 };
 struct Result {
 	const char* route;
 	unsigned count,misses,late,longest;
 	U period,duration,app,server,begin;
-	Times all,returns,copy,fill,batch;
+	Times all,returns,copy,fill,batch,initial,steady;
+	U maxSync,maxGap,maxInitial,maxSteady;
 
 	int print() const {
 		// Thousandths, rounded to the nearest integer. Preserve a period
@@ -121,7 +122,7 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 		// Store the three groups contiguously, then reuse the same
 		// samples to compute the distribution across all operations.
 		const unsigned index=copy ? i/2:(fill ? n/2:3*n/4)+i/4;
-		samples.work[index]=end-start;
+		samples.chronological[i]=samples.work[index]=end-start;
 		if (end-start>result.period) ++result.misses;
 	}
 	if (previous==result.begin || !in.take("TL18_DONE app_cpu_us=") || !in.number(result.app)
@@ -129,11 +130,19 @@ inline bool parse(FILE* file,Samples& samples,Result& result)
 		|| !in.take(" bad_rgb=0 moves=") || !in.exact(n)
 		|| !in.take(" scanout=UNMEASURED\n") || in.next!=EOF || ferror(file)) return false;
 	result.duration=previous-result.begin;
+	// Separate the first 32 operations (eight complete command groups)
+	// from steady operation without reordering the all-route distributions.
+	result.initial=distribution(samples.chronological,32);
+	result.steady=distribution(samples.chronological+32,n-32);
+	result.maxInitial=samples.chronological[31];
+	result.maxSteady=samples.chronological[n-1];
 	result.copy=distribution(samples.work,n/2);
 	result.fill=distribution(samples.work+n/2,n/4);
 	result.batch=distribution(samples.work+3*n/4,n/4);
 	result.all=distribution(samples.work,n);
 	result.returns=distribution(samples.gaps,n-1);
+	result.maxSync=samples.work[n-1];
+	result.maxGap=samples.gaps[n-2];
 	return true;
 }
 

@@ -131,7 +131,8 @@ MINUTE_FIELDS = ("fps clock publications max_clock_gap_us startup_us warmup_us w
                  "bad_ids video_events_lost audio_misses samples paired abs_av_p95_us abs_av_p99_us "
                  "sync_late_p95_us sync_late_p99_us cadence_p50_us cadence_p95_us cadence_p99_us "
                  "cadence_max_us long_intervals longest_run bitmap_stages shared_stages "
-                 "bitmap_copy_bytes").split()
+                 "bitmap_copy_bytes audio_covered_us audio_max_gap_us pair_span_us "
+                 "late_syncs longest_late_sync_run").split()
 MINUTE = re.compile("N150_AV_MINUTE"+"".join(" "+k+"=("+NUMBER+")" for k in MINUTE_FIELDS))
 
 
@@ -160,6 +161,10 @@ def minute(rows, clock, fps):
         require(0 <= marker.local-marker.duration <= 1000000, "stale CPU snapshot")
     losses = misses = skipped = duplicates = bad = shared = copied = stages = 0
     samples = streak = longest = missed = 0
+    late_syncs = late_streak = max_late_streak = 0
+    covered = longest_gap = 0
+    prior_end = start.pts
+    paired_pts = []
     first = start_sync = previous = previous_id = stage = None
     clocks, cadence, skew, late, starts, spans = [], [], [], [], [], []
     stop = start.pts+60000000
@@ -182,7 +187,12 @@ def minute(rows, clock, fps):
                     and (not spans or spans[-1].pts+spans[-1].duration <= r.pts), "audio span")
             spans.append(r)
             starts.append(r.pts)
-            samples += r.pts < stop and r.pts+r.duration > start.pts
+            left, right = max(r.pts, start.pts), min(r.pts+r.duration, stop)
+            if right > left:
+                covered += right-left
+                longest_gap = max(longest_gap, left-prior_end)
+                prior_end = right
+                samples += 1
             continue
         if r.type == "VIEW_SYNC" and first is None:
             first = r.observed
@@ -210,6 +220,10 @@ def minute(rows, clock, fps):
             longest = max(longest, streak)
         previous = r.observed
         late.append(max(0, r.observed-r.pts))
+        missed_next = late[-1]*fps >= 1000000
+        late_syncs += missed_next
+        late_streak = late_streak+1 if missed_next else 0
+        max_late_streak = max(max_late_streak, late_streak)
         if not 0 <= r.detail < 65*fps or previous_id is not None and r.detail < previous_id:
             bad += 1
             continue
@@ -221,17 +235,21 @@ def minute(rows, clock, fps):
         if ix >= 0 and r.pts < starts[ix]+spans[ix].duration:
             audio = spans[ix].detail*1000000//48000+r.pts-starts[ix]
             skew.append(abs(r.detail*1000000//fps-audio))
+            paired_pts.append(r.pts)
     publications = sum(r.detail == 7 for r in clocks)
     require(publications >= 100 and {r.detail for r in clocks} == {6, 7, 8}
             and clocks[-1].pts >= stop and start_sync is not None and previous-start_sync >= 58000000
-            and len(skew) >= 100 and launch.pts <= first < start.pts, "incomplete minute")
+            and len(skew) >= 100 and paired_pts[-1]-paired_pts[0] >= 58000000
+            and launch.pts <= first < start.pts, "incomplete minute")
     max_gap = max(b.duration-a.duration for a, b in zip(clocks, clocks[1:]))
     values = (fps, clock, publications, max_gap, first-launch.pts, start.pts-launch.pts,
               60000000, end.pts-start.pts, wall, cpus, player, busy, 1000*player//wall,
               1000*busy//(wall*cpus), fps*60, len(late), previous-start_sync,
               skipped, duplicates, bad, losses, misses, samples, len(skew), q(skew, 95),
               q(skew, 99), q(late, 95), q(late, 99), q(cadence, 50), q(cadence, 95),
-              q(cadence, 99), max(cadence), missed, longest, stages, shared, copied)
+              q(cadence, 99), max(cadence), missed, longest, stages, shared, copied,
+              covered, max(longest_gap, stop-prior_end), paired_pts[-1]-paired_pts[0],
+              late_syncs, max_late_streak)
     return dict(zip(MINUTE_FIELDS, values, strict=True))
 
 

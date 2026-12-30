@@ -53,3 +53,15 @@ accel=$app/drawing/interface/local/AccelerantHWInterface.cpp
 } > "$tmp/clock.inc"
 "${CXX:-g++}" "${flags[@]}" -DN150_DESKTOP_SESSION -I"$r/owner" -I"$r/boot" "$d/window-clock.cpp" -o "$tmp/clock"
 "$tmp/clock"
+# Original code writes a snapshot with the display lock released. Feed it
+# to the Live reporter, including a partial ring overlap and a long stall.
+{
+    echo 'namespace n150_render {'
+    sed -n '/^void FrameLatency::add(/,/^}/p; /^FrameLatency::Report FrameLatency::summarize(/,/^}/p' "$s/N150FrameClient.cpp"
+    echo '}'
+    echo void
+    sed -n '/^AccelerantHWInterface::ReportDesktopTraffic(/,/^}/p' "$accel"
+} > "$tmp/cadence.inc"
+"${CXX:-g++}" "${flags[@]}" "$d/cadence.cpp" -o "$tmp/cadence"
+"$tmp/cadence" > "$tmp/display.log"
+python3 -B tests/run002-tl18-desktop/check-suite-pacing.py "$tmp/display.log"

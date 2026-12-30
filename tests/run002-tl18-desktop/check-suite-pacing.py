@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import runpy
+import sys
 import subprocess as sp
 import tempfile
 
@@ -23,16 +24,29 @@ def window(route, start):
         start += 33334 if 5 <= i <= 8 else 16667
     rows.append('TL18_DONE app_cpu_us=123456 server_cpu_us=245678 bad_rgb=0 moves=480 scanout=UNMEASURED')
     log = '\n'.join(rows)+'\n'
-    _, meta = reference(log, route)
+    steps, meta = reference(log, route)
+    work = [step["end_us"]-step["start_us"] for step in steps]
+    gaps = [b["end_us"]-a["end_us"] for a, b in zip(steps, steps[1:])]
+
+    def ranks(samples):
+        ordered = sorted(samples)
+        return '/'.join(str(ordered[(len(samples)*p+99)//100-1]) for p in (50, 95, 99, 100))
     labels = dict(sync=meta['sync_us'], gap=meta['return_gap_us'], **meta['op_us'])
     fields = ' '.join(key+'_us='+'/'.join(str(labels[key]['p'+str(p)]) for p in (50, 95, 99))
                       for key in ('sync', 'gap', 'copy', 'fill', 'batch'))
     return log, (f'N150_PACING route={route} count=480 period_us=16667 '
-                 f'longest_late_gap_run={meta["longest_gap_streak"]} {fields} ranks=50/95/99 scanout=UNMEASURED\n')
+                 f'longest_late_gap_run={meta["longest_gap_streak"]} {fields} ranks=50/95/99 scanout=UNMEASURED\n'
+                 f'N150_SYNC route={route} max_us={max(work)} max_gap_us={max(gaps)} first_n=32 '
+                 f'first_us={ranks(work[:32])} steady_n=448 steady_us={ranks(work[32:])} '
+                 f'ranks=50/95/99/max scanout=UNMEASURED\n')
 
 
 def report(at, seq):
     tag = 'app_server TL18 frame_'
+    gaps = [16667]*114+[26000, 26000, 30000, 30000, 7962]
+    assert len(gaps) == 119 and sum(gaps) == 2020000
+    data = ''.join(f'{tag}intervals at_us={at} first={i+1} us='+'/'.join(map(str, gaps[i:i+16]))+'\n'
+                   for i in range(0, len(gaps), 16))
     return (f'{tag}total gen=73 client=4 src=21474836478 dst=21474836479 submit={seq} complete={seq} '
             f'ctl={seq+1} exec={seq} verified={seq} fill=7 copy=8 batch={seq-15} pixels={seq*4000} '
             f'upload_B={seq*8000} read_B={seq*16000} commit_B={seq*16000} requests={seq+2} '
@@ -44,7 +58,10 @@ def report(at, seq):
             f'{tag}moves batches=0 rects=0 pixels=0 complete={seq}\n'
             f'{tag}front at_us={at} epoch=22 angle=270 accepted={seq} failed=1 empty=2 fallback=1 '
             f'pixels={seq*3000} partial=2 n=120 first_us={at-2080000} last_us={at-60000} '
-            f'cost_us=40/50/60 gap_us=16667/18000/19000\n')
+            f'cost_us=40/50/60 gap_us=16667/16667/30000\n'
+            f'{tag}mode at_us={at} epoch=22 angle=270 panel=1200x1920 logical=1920x1200 pitch_B=4800 '
+            'rgb32=1 flip=0 active=1200x1920 totals=1648x1987 kHz=196474 interlaced=0 scanout=UNMEASURED\n'
+            +data)
 
 
 with tempfile.TemporaryDirectory() as work:
@@ -75,7 +92,11 @@ with tempfile.TemporaryDirectory() as work:
         'span_us=6000000 upload_B=2880000 read_B=5760000 commit_B=5760000 layer_gather_B=2880000 '
         'front_store_B=4320000 declined=0 client_total_us=216000 client_last_120_us=551/881/900 ranks=50/95/99\n'
         'N150_FRONT epoch=22 angle=270 accepted=360 failed=0 fallback=0 empty=0 partial_px=0 '
-        'recent_n=120 cost_us=40/50/60 gap_us=16667/18000/19000 ranks=50/95/99 scanout=UNMEASURED\n')
+        'recent_n=120 cost_us=40/50/60 gap_us=16667/16667/30000 ranks=50/95/99 scanout=UNMEASURED\n'
+        'N150_MODE epoch=22 angle=270 panel=1200x1920 logical=1920x1200 pitch_B=4800 rgb32=1 '
+        'totals=1648x1987 kHz=196474 nominal_mHz=60000 period_us=16667 refresh=UNMEASURED scanout=UNMEASURED\n'
+        'N150_DELIVERY scope=CPU_ROTATED_STORES recent_n=120 first_us=14920000 last_us=16940000 '
+        'max_gap_us=30000 late_gaps=4 longest_late_gap_run=4 scanout=UNMEASURED\n')
     assert not invoke('mixed', 2)
     negatives = 0
 
@@ -112,4 +133,54 @@ with tempfile.TemporaryDirectory() as work:
                      ('cost_us=40', 'cost_us=51'), ('gap_us=16667', 'gap_us=9223372036854775808')):
         assert old in last
         reject('traffic', 'desktop', first+last.replace(old, new))
+    for old, new in (('pitch_B=4800', 'pitch_B=8192'), ('logical=1920x1200', 'logical=1200x1920'),
+                     ('active=1200x1920', 'active=1920x1200'), ('rgb32=1', 'rgb32=0'), ('flip=0', 'flip=1'),
+                     ('kHz=196474', 'kHz=196473'), ('kHz=196474', 'kHz=0'), ('totals=1648', 'totals=1199'),
+                     ('interlaced=0', 'interlaced=1'), ('scanout=UNMEASURED', 'scanout=PASS'),
+                     ('first=113', 'first=112'), ('first=17', 'first=018'), ('first=1 ', 'first=2 '),
+                     ('/7962', '/7963'), ('/7962', '/7961'), ('/7962', '/7962/0'),
+                     ('/30000/30000', '/29000/31000'), ('/16667/16667', '/01111/22223')):
+        assert old in last
+        reject('traffic', 'desktop', first+last.replace(old, new))
+    # A legitimate rolling overlap, followed by changed historical intervals
+    # with unchanged percentiles and first/last timestamps.
+    middle = report(11500000, 240).replace('first_us=9420000 last_us=11440000',
+                                         'first_us=8920000 last_us=10940000')
+    (root/'desktop.log').write_text(first+middle+last)
+    assert 'snapshots=3 ' in invoke('traffic')
+    reject('traffic', 'desktop', first+middle.replace('26000/30000', '30000/26000')+last)
+    timeline = runpy.run_path(str(Path(__file__).resolve().parents[1]/'run002-desktop-load/window-timeline.py'))
+    sync = timeline['sync_returns'](cpu.splitlines(), server.splitlines(), invoke('pacing').splitlines())
+    assert sync['live_report'] and sync['period_us'] == 16667
+
+    def check(log, metrics):
+        return timeline['front_updates'](log.splitlines(), 10000000, 18000000, dict(gen=73, client=4),
+                                         16667, metrics.splitlines())['delivery']
+
+    def must_reject(function, *args):
+        global negatives
+        try:
+            function(*args)
+        except ValueError:
+            negatives += 1
+            return
+        raise AssertionError('accepted incorrect delivery data')
+    must_reject(timeline['sync_returns'], cpu.splitlines(), server.splitlines(), one.splitlines())
+    metrics = invoke('traffic')
+    assert check(first+middle+last, metrics)['longest_late_gap_run'] == 4
+    must_reject(check, first+middle.replace('26000/30000', '30000/26000')+last, metrics)
+    must_reject(check, first+last, metrics.replace('late_gaps=4', 'late_gaps=0'))
+    must_reject(check, first+last.replace('first=17 ', 'first=15 '), metrics)
+    must_reject(check, first+last.replace('pitch_B=4800', 'pitch_B=8192'), metrics)
+    if len(sys.argv) > 1:
+        staged = Path(sys.argv[1]).read_text()
+        (root/'desktop.log').write_text(staged)
+        metrics = invoke('traffic')
+        assert 'seq=120/420 snapshots=4 ' in metrics and 'gap_us=16667/16667/33334 ' in metrics
+        assert 'first_us=14916767 last_us=16966808 max_gap_us=33334 late_gaps=4 longest_late_gap_run=4 ' in metrics
+        result = check(staged, metrics)
+        assert result['status'] == 'CPU_ROTATED_STORES' and result['live_report']
+        assert result['nominal_mHz'] == 60000 and result['longest_late_gap_run'] == 4
+        assert result['refresh'] == result['scanout'] == 'UNMEASURED'
+        print('PASS staged app_server → Live reporter → independent Python replay n=420 scanout=UNMEASURED')
     print(f'PASS suite pacing + traffic synthetic=1 negatives={negatives} hardware_verdict=NONE')

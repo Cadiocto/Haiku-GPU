@@ -91,7 +91,111 @@ def pacing(rows, begin, end):
     return selected
 
 
-def front_updates(rows, begin, end, owner):
+def sync_returns(cpu, view, metrics):
+    # Rebuild from TL18_STEP endpoints, independently of the Live binary.
+    parse = runpy.run_path(str(ROOT/'experiments/run002/app_server/compare-desktop.py'))['run']
+    reported = [row for row in metrics if row.startswith('N150_SYNC')]
+    expected, result, period = [], {}, None
+    for route, log in [('cpu_bitmap', cpu), ('view', view)]:
+        steps, meta = parse('\n'.join(log), route)
+        require(len(steps) == 480 and (period is None or period == meta['period_us']), 'desktop count or period')
+        period = meta['period_us']
+        work = [step['end_us']-step['start_us'] for step in steps]
+        gaps = [b['end_us']-a['end_us'] for a, b in zip(steps, steps[1:])]
+
+        def ranks(values):
+            ordered = sorted(values)
+            return [ordered[(len(values)*p+99)//100-1] for p in (50, 95, 99, 100)]
+        first, rest = ranks(work[:32]), ranks(work[32:])
+        expected.append(f'N150_SYNC route={route} max_us={max(work)} max_gap_us={max(gaps)} '
+                        f'first_n=32 first_us={"/".join(map(str, first))} steady_n=448 '
+                        f'steady_us={"/".join(map(str, rest))} ranks=50/95/99/max scanout=UNMEASURED')
+        result[route] = dict(max_us=max(work), max_gap_us=max(gaps), first_32_us=first, steady_448_us=rest)
+    require(not reported or reported == expected, 'Sync metrics mismatch')
+    return dict(period_us=period, ranks=['p50', 'p95', 'p99', 'max'], live_report=bool(reported), **result)
+
+
+def delivery(rows, windows, period, metrics):
+    """Match each row of the ring to its chronological endpoints and mode."""
+    prefix = 'app_server TL18 frame_'
+    mode = re.compile(prefix + f'mode at_us={P} epoch={P} angle={P} panel=1200x1920 logical=1920x1200 '
+                      f'pitch_B=4800 rgb32=1 flip=0 active=1200x1920 totals={P}x{P} kHz={P} '
+                      'interlaced=0 scanout=UNMEASURED')
+    observed = [row for row in metrics if row.startswith(('N150_MODE', 'N150_DELIVERY'))]
+    raw = []
+    for row in rows:
+        if row.startswith((prefix+'mode', prefix+'intervals')):
+            time = re.match(prefix + '(?:mode|intervals) at_us='+P+' ', row)
+            require(time and int(time[1]) < 2**63, 'malformed front timestamp')
+            if windows[0]['at_us'] <= int(time[1]) <= windows[-1]['at_us']:
+                raw.append(row)
+    if not raw:
+        require(not observed, 'display summary without records')
+        return dict(status='NOT_OBSERVED')
+    stream = iter(raw)
+    previous = {}
+    previous_time = 0
+    timing = None
+    for window in windows:
+        at, epoch, angle = window['at_us'], window['epoch'], window['angle']
+        found = mode.fullmatch(next(stream, ''))
+        require(found, 'missing or malformed display mode')
+        stamp, generation, rotation, h, v, khz = map(int, found.groups())
+        require((stamp, generation, rotation) == (at, epoch, angle) and 1200 <= h < 65536
+                and 1920 <= v < 65536 and 0 < khz < 2**32 and (h*v*1000+khz//2)//khz == period,
+                'mode identity or display period')
+        require(timing is None or timing == (h, v, khz), 'mode changed')
+        timing = h, v, khz
+        count, seq = window['n'], window['accepted']
+        gaps = []
+        for i in range(1, count, 16):
+            size = min(count-i, 16)
+            fields = re.fullmatch(prefix + f'intervals at_us={at} first={i} us=' + '/'.join([N]*size),
+                                  next(stream, ''))
+            require(fields, 'incomplete interval data')
+            gaps.extend(map(int, fields.groups()))
+        t = window['first_us']
+        current = {}
+        for i in range(count):
+            if i:
+                t += gaps[i-1]
+            key = seq-count+1+i
+            require(previous.get(key, t) == t and (key in previous or t >= previous_time), 'stale front store')
+            current[key] = t
+        require(t == window['last_us'], 'incorrect final front timestamp')
+        ordered = sorted(gaps)
+        for p in (50, 95, 99):
+            rank = ordered[(len(gaps)*p+99)//100-1] if gaps else 0
+            require(rank == window['gap_us']['p'+str(p)], 'front quantile mismatch')
+        previous, previous_time = current, at
+    require(next(stream, None) is None, 'duplicate front data')
+    millihz = (khz*1000000+h*v//2)//(h*v)
+    result = dict(total=[h, v], pixel_khz=khz, nominal_mHz=millihz, pitch_B=4800,
+                  refresh='UNMEASURED', scanout='UNMEASURED', live_report=bool(observed))
+    if (seq-windows[0]['accepted'] < 120 or window['first_us'] < windows[0]['at_us']
+            or window['layers']['complete']-windows[0]['layers']['complete'] < 120):
+        require(not observed, 'insufficient recent samples')
+        return dict(status='INSUFFICIENT_SAMPLES', **result)
+    late = streak = longest = 0
+    for gap in gaps:
+        if gap > period+period//2:
+            late += 1
+            streak += 1
+            longest = max(streak, longest)
+        else:
+            streak = 0
+    first, last = window['first_us'], window['last_us']
+    expected = [
+        f'N150_MODE epoch={epoch} angle={angle} panel=1200x1920 logical=1920x1200 pitch_B=4800 rgb32=1 '
+        f'totals={h}x{v} kHz={khz} nominal_mHz={millihz} period_us={period} refresh=UNMEASURED scanout=UNMEASURED',
+        f'N150_DELIVERY scope=CPU_ROTATED_STORES recent_n=120 first_us={first} last_us={last} '
+        f'max_gap_us={max(gaps)} late_gaps={late} longest_late_gap_run={longest} scanout=UNMEASURED']
+    require(not observed or expected == observed, 'display summary mismatch')
+    return dict(status='CPU_ROTATED_STORES', max_gap_us=max(gaps), late_gaps=late,
+                longest_late_gap_run=longest, recent_n=120, **result)
+
+
+def front_updates(rows, begin, end, owner, period=None, metrics=()):
     # Independent checks of front, layer, split and reuse counters already
     # exist for the long desktop run. Reuse them without treating a 120-entry
     # ring overlapping the start as percentiles for this interval.
@@ -124,6 +228,8 @@ def front_updates(rows, begin, end, owner):
     if last['n'] >= 2 and not last['window_begins_before_test']:
         measured = dict(n=last['n'], first_us=last['first_us'], last_us=last['last_us'],
                         cost_us=last['cost_us'], gap_us=last['gap_us'])
+    if period is not None:
+        report['delivery'] = delivery(rows, windows, period, metrics)
     return dict(status='CPU_FRONT_BUFFER_ONLY', samples=len(sequences), epoch=last['epoch'],
                 angle=last['angle'], recent=measured, **report)
 
@@ -183,13 +289,15 @@ def analyze(path, build):
     window = list(events(kernel, owner))
     ordinary = [e for e in window if start <= e.start <= e.end <= end]
     require(ordinary, 'no window dispatches during the desktop run')
+    metrics = lines(files, 'metrics.txt')
+    sync = sync_returns(lines(files, 'cpu.log'), lines(files, 'server.log'), metrics)
     result = dict(archive_sha256=digest, review_suite=audit['status'], hardware_verdict=None,
                   scanout='NOT_MEASURED', simultaneous_gpu_execution='NOT_MEASURED',
                   click_time='NOT_RECORDED', scope='SAMPLED_DISPATCH_ONLY',
                   before_first_cpu_step=summarize([e for e in window if e.end < cpu], owner['seq']),
                   server_interval=summarize(ordinary, owner['seq']),
                   compositor_120_wake_batches=pacing(kernel, start, end),
-                  rotated_front=front_updates(kernel, start, end, owner))
+                  sync_returns=sync, rotated_front=front_updates(kernel, start, end, owner, sync['period_us'], metrics))
     if 'mixed.log' in files or 'mixed-kernel.log' in files:
         try:
             require('mixed' in audit, 'independent review did not accept the mixed transcript')

@@ -16,7 +16,12 @@ bool pacingLine(const Result& r)
 		"fill_us=%llu/%llu/%llu batch_us=%llu/%llu/%llu ranks=50/95/99 scanout=UNMEASURED\n",
 		r.route,r.count,r.period,r.longest,r.all.p50,r.all.p95,r.all.p99,
 		r.returns.p50,r.returns.p95,r.returns.p99,r.copy.p50,r.copy.p95,r.copy.p99,
-		r.fill.p50,r.fill.p95,r.fill.p99,r.batch.p50,r.batch.p95,r.batch.p99)>0;
+		r.fill.p50,r.fill.p95,r.fill.p99,r.batch.p50,r.batch.p95,r.batch.p99)>0
+		&& printf("N150_SYNC route=%s max_us=%llu max_gap_us=%llu "
+			"first_n=32 first_us=%llu/%llu/%llu/%llu steady_n=%u steady_us=%llu/%llu/%llu/%llu "
+			"ranks=50/95/99/max scanout=UNMEASURED\n",r.route,r.maxSync,r.maxGap,
+			r.initial.p50,r.initial.p95,r.initial.p99,r.maxInitial,r.count-32,
+			r.steady.p50,r.steady.p95,r.steady.p99,r.maxSteady)>0;
 }
 
 bool pacing()
@@ -62,6 +67,8 @@ struct Snapshot {
 	U elapsed,maximum;
 	U epoch,accepted,failed,empty,fallback,written,partial,n,first,last;
 	Times cost,gap,transfer;
+	U horizontal,vertical,kHz,milliHz,stamp[120],maxGap;
+	unsigned index,late,longest,consecutive;
 
 	bool total(Input& in) {
 		auto field=[&](const char* name,U& value) { return in.take(name) && in.number(value); };
@@ -108,6 +115,47 @@ struct Snapshot {
 			&& in.take(" first_us=") && in.number(first) && in.take(" last_us=") && in.number(last)
 			&& in.take(" cost_us=") && ranks(cost) && in.take(" gap_us=") && ranks(gap) && in.take("\n");
 	}
+	bool mode(Input& in,U period) {
+		if (!in.take("at_us=") || !in.exact(at) || !in.take(" epoch=") || !in.exact(epoch)
+			|| !in.take(" angle=") || !in.exact(angle)
+			|| !in.take(" panel=1200x1920 logical=1920x1200 pitch_B=4800 rgb32=1 flip=0 "
+				"active=1200x1920 totals=") || !in.number(horizontal) || !in.take("x")
+			|| !in.number(vertical) || !in.take(" kHz=") || !in.number(kHz)
+			|| !in.take(" interlaced=0 scanout=UNMEASURED\n")
+			|| horizontal<1200 || horizontal>UINT16_MAX || vertical<1920 || vertical>UINT16_MAX
+			|| !kHz || kHz>UINT32_MAX) return false;
+		const U total=horizontal*vertical;
+		milliHz=(kHz*1000000+total/2)/total;
+		index=1;
+		late=longest=consecutive=0;
+		maxGap=0;
+		stamp[0]=first;
+		return (total*1000+kHz/2)/kHz==period;
+	}
+	bool intervals(Input& in,U period) {
+		if (index>=n || !in.take("at_us=") || !in.exact(at)
+			|| !in.take(" first=") || !in.exact(index) || !in.take(" us=")) return false;
+		for (unsigned i=0;i<16 && index<n;++i,++index) {
+			U delay;
+			if ((i && !in.take("/")) || !in.number(delay) || delay>last-stamp[index-1])
+				return false;
+			stamp[index]=stamp[index-1]+delay;
+			if (delay>period+period/2) {
+				++late;
+				longest=std::max(longest,++consecutive);
+			} else consecutive=0;
+			maxGap=std::max(maxGap,delay);
+		}
+		return in.take("\n");
+	}
+	bool ranks() const {
+		if (n<=1) return gap.p99==0;
+		if (index!=n || stamp[n-1]!=last) return false;
+		U data[119];
+		for (unsigned i=1;i<n;++i) data[i-1]=stamp[i]-stamp[i-1];
+		const auto measured=distribution(data,unsigned(n-1));
+		return gap.p50==measured.p50 && gap.p95==measured.p95 && gap.p99==measured.p99;
+	}
 	bool valid() const {
 		return gen && client && client<=UINT32_MAX && src==((client+1)<<32)-2 && dst==src+1
 			&& submitted==complete && complete==verified && verified<=issued && issued<=controls
@@ -122,6 +170,15 @@ struct Snapshot {
 			&& (n>=2 || first==last);
 	}
 	bool follows(const Snapshot& p) const {
+		if (accepted<p.accepted || horizontal!=p.horizontal || vertical!=p.vertical
+			|| kHz!=p.kHz) return false;
+		// If two ring snapshots overlap, every common timestamp is immutable.
+		const U start=accepted-n;
+		const U oldStart=p.accepted-p.n;
+		for (U i=start;i<p.accepted;++i)
+			if (stamp[i-start]!=p.stamp[i-oldStart]) return false;
+		if (p.accepted<accepted && start<=p.accepted && stamp[p.accepted-start]<p.at)
+			return false;
 		return gen==p.gen && client==p.client && epoch==p.epoch && angle==p.angle && at>p.at
 			&& complete>=p.complete && controls>=p.controls && issued>=p.issued && elapsed>=p.elapsed
 			&& elapsed-p.elapsed<=at-p.at && (complete-p.complete<120 || maximum<=elapsed-p.elapsed)
@@ -149,7 +206,7 @@ bool traffic()
 	const auto frames=[&](FILE* file) {
 		Input in(file);
 		Snapshot current{};
-		enum { Idle,Total,Timing,Clock,Layers } stage=Idle;
+		enum { Idle,Total,Timing,Clock,Layers,Front,Mode } stage=Idle;
 		U previous=0;
 		while (in.next!=EOF) {
 			if (in.take("app_server TL18 frame_")) {
@@ -173,12 +230,32 @@ bool traffic()
 					continue;
 				}
 				if (in.next=='f' && previous>=view.begin && previous<=view.begin+view.duration) {
-					if (stage!=Layers || !in.take("front") || !current.front(in) || !current.valid()
-						|| (count && !current.follows(end))) return false;
-					if (!count) start=current;
-					++count;
-					end=current;
-					stage=Idle;
+					if (stage!=Layers || !in.take("front") || !current.front(in) || !current.valid())
+						return false;
+					stage=Front;
+					continue;
+				}
+				if (previous>=view.begin && previous<=view.begin+view.duration
+					&& (in.next=='m' || in.next=='i')) {
+					const bool display=in.next=='m';
+					if (display && in.take("mode ")) {
+						if (stage!=Front || !current.mode(in,view.period)) return false;
+						stage=Mode;
+					} else if (!display && in.take("intervals ")) {
+						if (stage!=Mode || !current.intervals(in,view.period)) return false;
+					} else {
+						// e.g. frame_moves, outside the interval protocol
+						while (in.next>=32 && in.next<=126) in.next=fgetc(file);
+						if (!in.take("\n")) return false;
+						continue;
+					}
+					if (current.index>=current.n) {
+						if (!current.ranks() || (count && !current.follows(end))) return false;
+						if (!count) start=current;
+						++count;
+						end=current;
+						stage=Idle;
+					}
 					continue;
 				}
 			}
@@ -204,7 +281,14 @@ bool traffic()
 			"ranks=50/95/99 scanout=UNMEASURED\n",end.epoch,end.angle,end.accepted-start.accepted,
 			end.failed-start.failed,end.fallback-start.fallback,end.empty-start.empty,
 			end.partial-start.partial,end.cost.p50,end.cost.p95,end.cost.p99,
-			end.gap.p50,end.gap.p95,end.gap.p99)>0 && !fflush(stdout);
+			end.gap.p50,end.gap.p95,end.gap.p99)>0
+		&& printf("N150_MODE epoch=%llu angle=%llu panel=1200x1920 logical=1920x1200 "
+			"pitch_B=4800 rgb32=1 totals=%llux%llu kHz=%llu nominal_mHz=%llu "
+			"period_us=%llu refresh=UNMEASURED scanout=UNMEASURED\n",end.epoch,end.angle,
+			end.horizontal,end.vertical,end.kHz,end.milliHz,view.period)>0
+		&& printf("N150_DELIVERY scope=CPU_ROTATED_STORES recent_n=120 first_us=%llu last_us=%llu "
+			"max_gap_us=%llu late_gaps=%u longest_late_gap_run=%u scanout=UNMEASURED\n",
+			end.first,end.last,end.maxGap,end.late,end.longest)>0 && !fflush(stdout);
 }
 }
 

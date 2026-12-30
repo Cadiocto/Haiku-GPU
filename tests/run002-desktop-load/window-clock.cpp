@@ -12,19 +12,23 @@ using sem_id=int;
 using bigtime_t=int64_t;
 using status_t=int;
 using accelerant_retrace_semaphore=sem_id(*)();
-enum { B_OK=0, B_TIMED_OUT=-2, B_UNSUPPORTED=-3, B_SYSTEM_TIMEBASE=1,
+enum { B_OK=0, B_TIMED_OUT=-2, B_UNSUPPORTED=-3, B_INTERRUPTED=-4, B_SYSTEM_TIMEBASE=1,
 	B_RELATIVE_TIMEOUT=2, B_ACCELERANT_RETRACE_SEMAPHORE=3 };
 constexpr bigtime_t kFrameInterval=16667;
 static bigtime_t tick=0,overshoot=0;
 static unsigned sleeps=0,waits=0;
 static status_t semResult=B_OK;
-static bool interrupt=false;
+static unsigned interrupted=0;
+static bool failed=false;
 bigtime_t system_time() { return tick; }
-void snooze_until(bigtime_t due,int base)
+status_t snooze_until(bigtime_t due,int base)
 {
 	assert(base==B_SYSTEM_TIMEBASE && due>tick);
 	++sleeps;
-	if (!interrupt) tick=due+overshoot;
+	if (failed) return B_UNSUPPORTED;
+	if (interrupted) { --interrupted; return B_INTERRUPTED; }
+	tick=due+overshoot;
+	return B_OK;
 }
 status_t acquire_sem_etc(sem_id sem,int n,int flags,bigtime_t timeout)
 {
@@ -80,13 +84,25 @@ static void pacing()
 	overshoot=kFrameInterval/16+1;
 	assert(client._WaitForFrame()==-1 && sleeps==120 && client.fNextFrame==tick+kFrameInterval);
 	tick+=100;
-	interrupt=true;
-	assert(client._WaitForFrame()==-1 && sleeps==121 && client.fNextFrame==tick+kFrameInterval);
-	interrupt=false;
+	interrupted=1;
+	overshoot=0;
+	const auto deadline=client.fNextFrame;
+	assert(client._WaitForFrame()==-1 && sleeps==122 && tick==deadline
+		&& client.fNextFrame==tick+kFrameInterval);
+	interrupted=3;
+	assert(client._WaitForFrame()==-1 && sleeps==126 && tick==deadline+kFrameInterval);
+	interrupted=5;
+	assert(client._WaitForFrame()==-1 && sleeps==130 && interrupted==1
+		&& tick==deadline+kFrameInterval && client.fNextFrame==tick+kFrameInterval);
+	interrupted=0;
+	failed=true;
+	assert(client._WaitForFrame()==-1 && sleeps==131 && client.fNextFrame==tick+kFrameInterval);
+	failed=false;
+	puts("PACING interrupted=1/3 recovered=2 absolute_deadline=1 retries_bounded=4 hardware_verdict=NONE");
 	desktop.device.fRetraceSemaphore=17;
 	for (auto status:{B_OK,B_TIMED_OUT}) {
 		semResult=status;
-		assert(client._WaitForFrame()==status && client.fUsesRetrace && sleeps==121);
+		assert(client._WaitForFrame()==status && client.fUsesRetrace && sleeps==131);
 	}
 	assert(waits==2);
 	desktop.device.fRetraceSemaphore=-1;

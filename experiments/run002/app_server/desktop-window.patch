@@ -1,5 +1,5 @@
 diff --git a/src/servers/app/Compositor.cpp b/src/servers/app/Compositor.cpp
-index 325be9f21f2749cc2a63abc2790b7d3939350baa..e70a1da3b15dffa6e3c1202e98aa4473381406bc 100644
+index 325be9f21f2749cc2a63abc2790b7d3939350baa..1262539e35a1d12117a09e087ee43dca238909f0 100644
 --- a/src/servers/app/Compositor.cpp
 +++ b/src/servers/app/Compositor.cpp
 @@ -309,0 +310,7 @@ Compositor::_Run()
@@ -10,13 +10,17 @@ index 325be9f21f2749cc2a63abc2790b7d3939350baa..e70a1da3b15dffa6e3c1202e98aa4473
 +			"retrace=%u timeout=%u other=%u\n",
 +			(long long)end, (long long)cpu, U(r.interval), U(r.wake50), U(r.wake95),
 +			U(r.wake99), U(r.gap95), r.over, r.gaps, r.retrace, r.timeout, r.other);
-@@ -380,3 +387,10 @@ Compositor::_WaitForFrame()
+@@ -380,3 +387,14 @@ Compositor::_WaitForFrame()
 -		if (system_time() < fNextFrame)
 -			snooze_until(fNextFrame, B_SYSTEM_TIMEBASE);
 -		fNextFrame = system_time() + kFrameInterval;
 +		const bigtime_t due = fNextFrame;
-+		if (system_time() < due)
-+			snooze_until(due, B_SYSTEM_TIMEBASE);
++		// A signal may interrupt the wait. Keep its absolute deadline
++		// without starting a second interval or spinning indefinitely.
++		for (unsigned retries = 0; retries < 4 && system_time() < due; ++retries) {
++			if (snooze_until(due, B_SYSTEM_TIMEBASE) != B_INTERRUPTED)
++				break;
++		}
 +		// The RC2 GOP has no retrace semaphore. Do not accumulate a
 +		// small scheduler overshoot on every frame. Rebase after idle,
 +		// an interrupted wait or a long stall to avoid a catch-up burst.
@@ -24,7 +28,7 @@ index 325be9f21f2749cc2a63abc2790b7d3939350baa..e70a1da3b15dffa6e3c1202e98aa4473
 +		const bigtime_t base = due > 0 && now >= due && now - due <= kFrameInterval / 16
 +			? due : now;
 +		fNextFrame = base > INT64_MAX - kFrameInterval ? INT64_MAX : base + kFrameInterval;
-@@ -435,0 +450,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
+@@ -435,0 +454,18 @@ Compositor::_CompositeDamage(BRegion* present, bigtime_t* submitted)
 +bool
 +Compositor::TryWindowBatch(const n150_render::WindowBatch& batch)
 +{
@@ -215,10 +219,32 @@ index 7bf1c532ae7affb7d634b1651f42f6966348ab04..e83e77a0606ca5cc487e1252d7b5bba0
 @@ -191,0 +192 @@ public:
 +	virtual	bool				TryWindowBatch(const n150_render::WindowBatch&) { return false; }
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index 76b86b7a3a16508b5b27d8fdc702e798306209f8..958b3e3b321175f8cc7bffa8974b47810f620253 100644
+index 76b86b7a3a16508b5b27d8fdc702e798306209f8..750fed7d66a9318d9e0bd4ff07b25bdba3bd2f7c 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1706,0 +1707,11 @@ AccelerantHWInterface::ReportDesktopTraffic()
+@@ -1664 +1664,3 @@ AccelerantHWInterface::ReportDesktopTraffic()
+-	if (!LockFloatingOverlays())
++	// Same order as HWInterface::SetCursor. Snapshot the unrotated
++	// physical timing, two surface dimensions and pitch atomically.
++	if (!LockParallelAccess())
+@@ -1665,0 +1668,14 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	if (!LockFloatingOverlays()) {
++		UnlockParallelAccess();
++		return;
++	}
++	const auto timing = fDisplayMode.timing;
++	const auto* panel = FrontBuffer();
++	const auto* drawing = DrawingBuffer();
++	const unsigned pw = panel ? panel->Width() : 0;
++	const unsigned ph = panel ? panel->Height() : 0;
++	const unsigned dw = drawing ? drawing->Width() : 0;
++	const unsigned dh = drawing ? drawing->Height() : 0;
++	const unsigned stride = panel ? panel->BytesPerRow() : 0;
++	const bool rgb = panel && panel->ColorSpace() == B_RGB32;
++	const bool flipping = fFlipping;
+@@ -1674,0 +1691 @@ AccelerantHWInterface::ReportDesktopTraffic()
++	UnlockParallelAccess();
+@@ -1706,0 +1724,11 @@ AccelerantHWInterface::ReportDesktopTraffic()
 +	debug_printf("app_server N150_WINDOW_BLT gen=%llu client=%llu seq=%llu "
 +		"fills=%llu copies=%llu batches=%llu pixels=%llu\n",
 +		U(frame.generation), U(frame.client), U(frame.completed), U(frame.windowFills),
@@ -230,7 +256,37 @@ index 76b86b7a3a16508b5b27d8fdc702e798306209f8..958b3e3b321175f8cc7bffa8974b4781
 +		"total_us=%llu max_us=%llu complete=%llu at_us=%lld\n", U(frame.deferred),
 +		U(frame.deferredSparse), U(frame.deferredPixels), U(frame.deferredUs),
 +		U(frame.deferredMaxUs), U(frame.completed), (long long)sampled);
-@@ -1839,0 +1851,33 @@ AccelerantHWInterface::VerifyDesktopComposition()
+@@ -1725,0 +1754,29 @@ AccelerantHWInterface::ReportDesktopTraffic()
++		// On RC2, N150.cpp supplies nominal GTF timing only. A completed
++		// rotated write is not evidence that the panel scanned the frame.
++		debug_printf("app_server TL18 frame_mode at_us=%lld epoch=%llu angle=%d "
++			"panel=%ux%u logical=%ux%u pitch_B=%u rgb32=%u flip=%u "
++			"active=%ux%u totals=%ux%u kHz=%u interlaced=%u scanout=UNMEASURED\n",
++			(long long)sampled, U(epoch), angle, pw, ph, dw, dh, stride, unsigned(rgb),
++			unsigned(flipping), unsigned(timing.h_display), unsigned(timing.v_display),
++			unsigned(timing.h_total), unsigned(timing.v_total), unsigned(timing.pixel_clock),
++			unsigned((timing.flags & B_TIMING_INTERLACED) != 0));
++		// A bounded log can be independently ranked and de-duplicated
++		// across overlapping snapshots. No log I/O in the hot draw path.
++		const auto first = stores.accepted - recentStores.n;
++		for (unsigned i = 1; i < recentStores.n;) {
++			const auto offset = i;
++			char text[16 * 20 + 1];
++			size_t used = 0;
++			while (i < recentStores.n && i - offset < 16) {
++				const auto delta = stores.time[(first + i) % stores.capacity]
++					- stores.time[(first + i - 1) % stores.capacity];
++				const int n = snprintf(text + used, sizeof(text) - used, "%s%llu",
++					i == offset ? "" : "/", U(delta));
++				if (n <= 0 || size_t(n) >= sizeof(text) - used)
++					return;
++				used += n;
++				++i;
++			}
++			debug_printf("app_server TL18 frame_intervals at_us=%lld first=%u us=%s\n",
++				(long long)sampled, offset, text);
++		}
+@@ -1839,0 +1897,33 @@ AccelerantHWInterface::VerifyDesktopComposition()
 +
 +
 +bool

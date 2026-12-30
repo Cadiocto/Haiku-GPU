@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Окна, режим RC2 и покрытие звуковой дорожки
+
+Проверены check-app-headers.sh на RenkuOS 1bc93cc8 и GCC 14, 11 модулей app_server и программа, check-window.sh с ASan+UBSan, 420 переносов через staged app_server и Live reporter, Python повторный расчёт. 102 отрицательных pacing и 111 сценариев suite-system.py PASS. На моделях минуты check-direct-native.sh PASS c пропусками, звуком только в начале и подменами отчёта. На 766f9a2f host.sh --full завершил восемь проверок, включая bcs, с rc=0.
+
+[Входной SHA df631275](https://github.com/Cadiocto/Haiku-GPU/commit/df631275139225bbbd35d86f5431068a772245a9)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Локальный прогон 1080p30 и 1080p60 с отдельными аудиочасами
 
 Локальный staging test_suite_live.py rc=0, 25 отказов по маркерам, 5 повреждений. check-direct-native.sh с заголовками RenkuOS PASS, минутная модель 30/60, 11 подмен метрик и 5 отрицательных сценариев. suite-system.py PASS 111 вариантов с остановкой при ошибке закрытия, suite-archive.py PASS 56 записей. Исправлен первоначальный отказ review-suite.py из-за цифрового суффикса команд. Имена остаются в явном списке. Повторный test-review-suite.py PASS 8 ZIP и 144 отрицательных случая, включая границы 70000 строк и 12 МиБ.

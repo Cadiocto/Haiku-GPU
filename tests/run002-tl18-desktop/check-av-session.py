@@ -62,9 +62,10 @@ with tempfile.TemporaryDirectory() as work:
     print("AV_SESSION_HOST=PASS model_frames=400 negative=12 tamper_rejected=8 decoded_label_tests=1200 "
           "clock=MOCK media=MOCK closed=1 GPU=NOT_RUN")
     for mode, fps in (("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
-                      ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60)):
+                      ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),
+                      ("phase_delay", 30), ("gap", 30), ("partial", 30)):
         run = sp.run([binary, mode, str(fps)], capture_output=True, timeout=15)
-        rc = 0 if mode in ("ok", "delay") else 2
+        rc = 0 if mode in ("ok", "delay", "phase_delay", "gap") else 2
         assert run.returncode == rc, (mode, fps, run.returncode, run.stdout, run.stderr[-512:])
         log = run.stderr + run.stdout
         info = reader.evaluate_capture(log, fps)
@@ -74,7 +75,11 @@ with tempfile.TemporaryDirectory() as work:
         m = info["metrics"]
         assert m["fps"] == fps and m["window_us"] == 60000000 and m["expected"] == fps*60
         assert m["system_busy_permille"] == 500 and m["player_milli_cores"] == 1250
-        assert m["views"] == m["paired"] == m["bitmap_stages"] == 60*fps - (2 if mode=="delay" else 0)
+        assert m["views"] == m["bitmap_stages"] == 60*fps - (2 if mode=="delay" else 0)
+        assert m["paired"] == m["views"] - (15 if mode=="gap" else 0)
+        assert m["pair_span_us"] == 60000000-(1000000+fps-1)//fps
+        assert m["audio_max_gap_us"] == 60000000-m["audio_covered_us"] == (500000 if mode=="gap" else 0)
+        assert m["late_syncs"] == m["longest_late_sync_run"] == (3 if mode=="phase_delay" else 0)
         assert m["shared_stages"] == 30*fps
         assert m["bitmap_copy_bytes"] == 1920*1080*2*(m["views"]-m["shared_stages"])
         if mode=="delay":
@@ -88,6 +93,8 @@ with tempfile.TemporaryDirectory() as work:
             for old, new in ((b"views=3600", b"views=3601"), (b"player_cpu_us=75000000", b"player_cpu_us=0"),
                              (b"window_us=60000000", b"window_us=59999999"), (b"RATE_START", b"RATE_OPEN"),
                              (b"fps=60", b"fps=30"), (b"BITMAP_STAGE 4000000", b"VIEW_MISS 4000000"),
+                             (b"audio_covered_us=60000000", b"audio_covered_us=1"),
+                             (b"late_syncs=0", b"late_syncs=1"),
                              (b"abs_av_p95_us=0", b"abs_av_p95_us=1"), (b"N150_TIMING_V1_END", b"LOST")):
                 assert old in log, old
                 try:
@@ -101,5 +108,5 @@ with tempfile.TemporaryDirectory() as work:
                 except ValueError:
                     continue
                 raise AssertionError("accepted wrong fps "+str(wrong))
-    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=11 negative=5 missed_run=2 "
+    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=13 negative=6 missed_run=2 late_run=3 gap_us=500000 "
           "clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN")
