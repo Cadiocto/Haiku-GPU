@@ -65,3 +65,5 @@ accel=$app/drawing/interface/local/AccelerantHWInterface.cpp
 "${CXX:-g++}" "${flags[@]}" "$d/cadence.cpp" -o "$tmp/cadence"
 "$tmp/cadence" > "$tmp/display.log"
 python3 -B tests/run002-tl18-desktop/check-suite-pacing.py "$tmp/display.log"
+"$tmp/cadence" --capacity > "$tmp/load.log"
+python3 -B "$d/check-log-capacity.py" "$os" "$tmp/load.log"

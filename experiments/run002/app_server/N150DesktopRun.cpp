@@ -73,11 +73,29 @@ public:
 	{
 		SetViewColor(B_TRANSPARENT_COLOR);
 	}
-	bool init() {
+	bool init(bool present=false) {
 		for (const auto* image:{&reference,&capture}) {
 			if (image->InitCheck()!=B_OK || !image->Bits()
 				|| image->BytesPerRow()!=int(scene.w*4)
 				|| image->BitsLength()<scene.w*scene.h*4) return false;
+		}
+		presentation=present;
+		if (presentation) {
+			if (!checkView || scene.w!=400 || scene.h!=256) return false;
+			// Two PBO pairs, layers above, depth below. Keep the GL row
+			// order so the digest has an unambiguous logical orientation.
+			uint8_t row[128*4];
+			for (unsigned i=0;i<scene.w*scene.h;++i) words()[i]=0xff202020;
+			for (unsigned frame=0;frame<4;++frame) for (unsigned y=0;y<128;++y) {
+				if (fread(row,1,sizeof(row),stdin)!=sizeof(row)) return false;
+				auto* dst=words()+(y+128*(frame/2))*400+72+128*(frame%2);
+				for (unsigned x=0;x<128;++x) {
+					const auto* rgba=row+4*x;
+					if (rgba[3]!=255) return false;
+					dst[x]=0xff000000|(uint32_t(rgba[0])<<16)|(uint32_t(rgba[1])<<8)|rgba[2];
+				}
+			}
+			return fgetc(stdin)==EOF && !ferror(stdin);
 		}
 		scene.seed(words());
 		return true;
@@ -96,6 +114,7 @@ public:
 			if (pulses>=180) stop("no initial draw");
 			return;
 		}
+		if (presentation && pulses<48) return;
 		if (checkView) {
 			if (count!=checkSteps || samples>checkSteps) return stop("check sequence");
 			return checkStep();
@@ -191,6 +210,14 @@ private:
 				digest*=UINT64_C(1099511628211);
 			}
 		}
+		if (presentation) {
+			if (digest!=UINT64_C(0x36d826607d192e25)) return stop("GL input");
+			printf("N150_GL_WINDOW w=400 h=256 copies=4 rgba_pixels=65536 rgb_pixels=102400 "
+				"bad_rgb=0 bgr_fnv64=%016llx read_us=%lld upload=CPU scanout=UNMEASURED\n",
+				(unsigned long long)digest,(long long)readTimes[0]);
+			exitCode=0;
+			return stop(nullptr);
+		}
 		++samples;
 		if (next!=count) return;
 		printf("TL18_VIEW_CHECK w=%u h=%u commands=%u samples=%u rgb_pixels=%u "
@@ -227,7 +254,7 @@ private:
 	Mode original;
 	bool cpu;
 	unsigned count;
-	bool checkView;
+	bool checkView,presentation=false;
 	unsigned samples=0;
 	uint64_t digest=UINT64_C(14695981039346656037);
 	BRect firstArea,firstScreen;
@@ -486,10 +513,11 @@ int main(int argc,char** argv)
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs-ip")) return manual(N150_FRAME_VCS_IP);
 	if (argc==2 && !strcmp(argv[1],"--qualify-vcs")) return manual(N150_FRAME_VCS_IDR);
 	if (argc==2 && !strcmp(argv[1],"--qualify-rcs")) return manual(N150_FRAME_RCS_DRAW);
-	const bool check=argc==2 && !strcmp(argv[1],"--check-view");
+	const bool present=argc==2 && !strcmp(argv[1],"--present-gl");
+	const bool check=present || (argc==2 && !strcmp(argv[1],"--check-view"));
 	if (!check && (argc!=4 || (strcmp(argv[1],"--cpu") && strcmp(argv[1],"--server"))
 		|| (strcmp(argv[2],"full") && strcmp(argv[2],"window")))) {
-		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--qualify-vcs|--qualify-vcs-ip|--qualify-rcs|--qualify-main|--qualify-main10|--qualify-vp9-0|--qualify-vp9-2|--finish-session\n");
+		fprintf(stderr,"usage: n150_desktop_run --cpu|--server full|window 480..4096 (multiple of 8)\n       n150_desktop_run --check-view|--present-gl|--qualify-vcs|--qualify-vcs-ip|--qualify-rcs|--qualify-main|--qualify-main10|--qualify-vp9-0|--qualify-vp9-2|--finish-session\n");
 		return 2;
 	}
 	char* end=nullptr;
@@ -520,7 +548,7 @@ int main(int argc,char** argv)
 		B_NORMAL_WINDOW_FEEL,B_NOT_RESIZABLE|B_NOT_ZOOMABLE|B_CLOSE_ON_ESCAPE|B_QUIT_ON_WINDOW_CLOSE);
 	if (!window) return 1;
 	auto* view=new(std::nothrow) RunView(bounds,scene,mode,!strcmp(argv[1],"--cpu"),count,check);
-	if (!view || !view->init()) { delete view; window->Quit(); return 1; }
+	if (!view || !view->init(present)) { delete view; window->Quit(); return 1; }
 	window->AddChild(view);
 	window->SetPulseRate(check ? 16667:mode.interval());
 	window->Show();

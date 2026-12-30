@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Передача отрисованных кадров в BView, PCM и сохранение журнала
+
+GALLIUM_DRIVER=llvmpipe и softpipe с N150_WINDOW_OUTPUT=3 дали побайтно одинаковые 262144 байта. N150_GL_WINDOW_PBOS с реальными буферами, tests/run002-bview/check.sh PASS 12 отказов. check-headers.sh PASS клиент и 4 серверных файла. check-display-source.py подтверждает отрицательный panel_retrace и чтение RAM. check-direct-native.sh PASS 18 отрицательных сценариев минутной пробы и 17 подмен журнала. check-window.sh PASS с моделью ротации, 105 секунд, старый вариант теряет старт, исправленный сохраняет 2814 строк. tests/run002_live_closure.py PASS. На BFS №142 сверены исходный SHA и SHA после добавления настроек в памяти.
+
+[Входной SHA 7d8ca9f9](https://github.com/Cadiocto/Haiku-GPU/commit/7d8ca9f9648f253f4b0c359679624d6a55400df0)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Лимит открытий Iris и проверка седьмого клиента
 
 tests/run002-iris/check-measurements.sh до исправления rc=134 на bootstrap.cpp:173. После исправления PASS с UBSan и с PCI.h 1bc93cc8 и ASan+UBSan. 12 клиентов разных команд, 36 замеров часов, 7 отказов, 43 отрицательные проверки, 4 частоты, 32 контекста. test_guest_probes.py, test_private_mesa.py и tests/run002-bview/check.sh PASS. Компоненты №144 f219c641ee5e40af642f22a834b2b48adaf14df6eac3a3c4287d88336d78661c получены из Actions, private_va.py inspect на 766f9a2f прошёл.

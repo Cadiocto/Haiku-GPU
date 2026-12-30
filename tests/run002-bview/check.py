@@ -67,6 +67,51 @@ def rejects(fn, *args):
     raise AssertionError('invalid record accepted')
 
 
+def present():
+    # Build inputs independently of the GL client and the BBitmap.
+    data = bytearray()
+    for turn in (1, 3):
+        for y in range(128):
+            for x in range(128):
+                u, v = (y//4,31-x//4) if turn == 1 else (31-y//4,x//4)
+                weight = (u+v+1)%4
+                bg, fg = (3*(x//2),2*(y//2),64), (255-4*u,255-5*v,191)
+                data.extend((a*(3-weight)+b*weight+1)//3 for a,b in zip(bg,fg))
+                data.append(255)
+    for begin in (1, 17):
+        for y in range(128):
+            for x in range(128):
+                serial = begin+4*(y//32)+x//32
+                front = 2*(x%32)+1 < 4+2*((serial*7)%29)
+                data.extend((255*front, serial, 255*(not front), 255))
+    if os.environ.get('N150_GL_WINDOW_PBOS'):
+        assert data == Path(os.environ['N150_GL_WINDOW_PBOS']).read_bytes()
+
+    def run(buf, status, **env):
+        result = subprocess.run([WORK/'view','--present-gl'], input=buf, capture_output=True,
+                                env=dict(os.environ, **env), timeout=10)
+        assert result.returncode == status, (result.returncode, result.stderr, result.stdout)
+        if not status:
+            row = result.stdout.decode().strip()
+            assert row.startswith('N150_GL_WINDOW w=400 h=256 copies=4 rgba_pixels=65536 '
+                                  'rgb_pixels=102400 bad_rgb=0 bgr_fnv64=36d826607d192e25 read_us=')
+            assert row.endswith(' upload=CPU scanout=UNMEASURED')
+        else:
+            assert not result.stdout
+
+    run(data, 0)
+    run(data, 0, VGA='1', ALPHA='1')
+    for mut in (data[:-1], data+b'X', data[131072:]+data[:131072], data[:131072]*2):
+        run(mut, 1)
+    for pos in (0, 3, 65536, 131072, 262140):
+        bad = data.copy()
+        bad[pos] ^= 1
+        run(bad, 1)
+    for fault in ('FLIP','PARTIAL','BAD_READ'):
+        run(data, 1, FAIL_AT='1', **{fault:'1'})
+    print('PASS GL window readback, 4 images, 102400 pixels, 12 refusals, logical framebuffer only')
+
+
 def client():
     expected = oracle()
     assert guest.VIEW[3] == (expected.strip(),)
@@ -284,5 +329,6 @@ exec ../view "$@"
 
 
 client()
+present()
 hook()
 poll()

@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as work:
             assert info["state"] == ("RECORDED" if rc==0 else "BLOCKED")
         if mode=="ok":
             assert info["metrics"]["views"] == info["metrics"]["paired"] == 400
+            assert info["delivery"]["route_checks"] == 8 and info["delivery"]["app_server_logical"] == []
             for before, after in (("views=400", "views=399"), ("clock=2", "clock=3"),
                                   ("state=RECORDED", "state=PASS"), ("PAUSE_REQUEST", "VIDEO_SKIP"),
                                   ("N150_TIMING_V1_END", "LOST_END"), ("reopened=1", "reopened=0"),
@@ -64,7 +65,10 @@ with tempfile.TemporaryDirectory() as work:
     for mode, fps in (("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
                       ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),
                       ("phase_delay", 30), ("gap", 30), ("partial", 30),
-                      ("wrong_size", 60), ("wrong_rate", 60), ("wrong_pcm", 30)):
+                      ("wrong_size", 60), ("wrong_rate", 60), ("wrong_pcm", 30),
+                      ("wildcard", 30), ("partial_buffer", 60), ("mismatch", 30),
+                      ("change", 60), ("rebind", 30), ("read_failure", 60),
+                      ("stale_pixels", 30), ("bad_channel", 60), ("moved", 30)):
         run = sp.run([binary, mode, str(fps)], capture_output=True, timeout=15)
         rc = 0 if mode in ("ok", "delay", "phase_delay", "gap") else 2
         assert run.returncode == rc, (mode, fps, run.returncode, run.stdout, run.stderr[-512:])
@@ -73,6 +77,11 @@ with tempfile.TemporaryDirectory() as work:
         assert info["fps"] == fps and info["state"] == ("RECORDED" if not rc else "BLOCKED")
         if rc:
             continue
+        d = info["delivery"]
+        assert d["route_checks"] == 6 and d["mixer_input"]["rate_millihz"] == 48000000
+        assert d["physical_output"] == dict(node=2, rate_millihz=44100000, channels=2,
+                                             format=2, buffer_bytes=4096)
+        assert [x["id"] for x in d["app_server_logical"]] == [fps*18//10-1, (fps*251+3)//4-1]
         m = info["metrics"]
         assert m["fps"] == fps and m["window_us"] == 60000000 and m["expected"] == fps*60
         assert m["system_busy_permille"] == 500 and m["player_milli_cores"] == 1250
@@ -95,6 +104,8 @@ with tempfile.TemporaryDirectory() as work:
                              (b"window_us=60000000", b"window_us=59999999"), (b"RATE_START", b"RATE_OPEN"),
                              (b"fps=60", b"fps=30"), (b"BITMAP_STAGE 4000000", b"VIEW_MISS 4000000"),
                              (b"audio_covered_us=60000000", b"audio_covered_us=1"),
+                             (b"LOGICAL_READ", b"VIEW_MISS"), (b"MIXER_PCM", b"OUTPUT_PCM"),
+                             (b"44100000 2 2 4096", b"44100000 2 2 4095"),
                              (b"1920 1080 1000000 48000 2", b"1920 1080 1000000 44100 2"),
                              (b"late_syncs=0", b"late_syncs=1"),
                              (b"abs_av_p95_us=0", b"abs_av_p95_us=1"), (b"N150_TIMING_V1_END", b"LOST")):
@@ -110,5 +121,5 @@ with tempfile.TemporaryDirectory() as work:
                 except ValueError:
                     continue
                 raise AssertionError("accepted wrong fps "+str(wrong))
-    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=14 negative=9 missed_run=2 late_run=3 gap_us=500000 "
+    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=17 negative=18 logical_reads=2 output_hz=44100 missed_run=2 late_run=3 gap_us=500000 "
           "clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN")

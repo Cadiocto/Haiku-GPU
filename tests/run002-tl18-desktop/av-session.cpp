@@ -64,14 +64,20 @@ struct media_source {
 };
 const media_source media_source::null;
 using media_destination=media_source;
+struct media_raw_audio_format {
+    enum { B_AUDIO_SIZE_MASK=15 };
+    float frame_rate=48000;
+    unsigned channel_count=2, format=0x24, byte_order=2;
+    size_t buffer_size=4096;
+};
 struct media_format {
     int type=B_MEDIA_RAW_AUDIO;
-    struct { struct { float frame_rate=48000; unsigned channel_count=2; } raw_audio; } u;
+    struct { media_raw_audio_format raw_audio; } u;
 };
 struct Endpoint {
     media_source source;
     media_destination destination;
-    struct { int type=B_MEDIA_RAW_AUDIO; } format;
+    media_format format;
 };
 using media_input=Endpoint;
 using media_output=Endpoint;
@@ -108,12 +114,25 @@ struct BMediaRoster {
         list[0].source.id=node.node==3?4:6;
         list[0].destination.id=node.node==3?5:7;
         if (mode=="mixer" && node.node==3) list[0].source.id=81;
+        if (mode=="wildcard" && node.node==3) list[0].format.u.raw_audio.frame_rate=0;
+        if (node.node==2) {
+            dac(list[0]);
+            if (mode=="mismatch") list[0].format.u.raw_audio.format=4;
+        }
         return B_OK;
+    }
+    void dac(Endpoint& output) {
+        auto& raw=output.format.u.raw_audio;
+        raw.format=2;
+        raw.frame_rate=mode=="change" && now>4000000 ? 48000:44100;
+        if (mode=="rebind" && now>4000000) output.destination.id=13;
+        if (mode=="partial_buffer") raw.buffer_size=4095;
     }
     int GetConnectedOutputsFor(media_node,media_output* list,int,int32* count) {
         *count=1;
         list[0].source.id=6;
         list[0].destination.id=mode=="broken"?8:7;
+        dac(list[0]);
         return B_OK;
     }
 };
@@ -127,7 +146,11 @@ struct BRect {
     bool operator==(BRect a) const { return l==a.l && t==a.t && r==a.r && b==a.b; }
     bool operator!=(BRect a) const { return !(*this==a); }
 };
+static int logical=-1;
+static unsigned reads=0;
+struct BBitmap;
 struct BScreen {
+    status_t ReadBitmap(BBitmap*,bool,BRect*);
     bool IsValid() const { return true; }
     BRect Frame() const { return {0,0,1919,1199}; }
 };
@@ -135,14 +158,30 @@ struct BBitmap {
     std::vector<uint8_t> data;
     int stride;
     explicit BBitmap(int bytes):data(1920*1080*bytes),stride(bytes) {}
+    BBitmap(BRect b,int format):data(768*4),stride(4) {
+        assert(b==BRect(0,0,767,0) && format==B_RGB32);
+    }
+    int InitCheck() const { return B_OK; }
+    void* Bits() { return data.data(); }
     void set(int n) { for (int bit=0;bit<12;++bit)
         data[stride*(48*1920+48+96*bit)]=(n&(1<<bit)) ? 235:16; }
     BRect Bounds() const { return {0,0,1919,1079}; }
     int ColorSpace() const { return stride==2 ? B_YCbCr422:B_RGB32; }
     const void* Bits() const { return data.data(); }
     int BitsLength() const { return int(data.size()); }
-    int BytesPerRow() const { return stride*1920; }
+    int BytesPerRow() const { return data.size()==768*4 ? 768*4 : stride*1920; }
 };
+int BScreen::ReadBitmap(BBitmap* strip,bool cursor,BRect* rect) {
+    assert(!cursor && *rect==BRect(320,242,1087,242));
+    assert(++reads<=2 && logical>=0);
+    if (mode=="read_failure") return B_ERROR;
+    static int held=logical;
+    int id=mode=="stale_pixels" ? held:logical;
+    for (unsigned x=0;x<768;++x)
+        std::memset(strip->data.data()+x*4, id&(1<<(x/64)) ? 255:0,4);
+    if (mode=="bad_channel") strip->data[4*16+1]=127;
+    return B_OK;
+}
 struct VideoTarget {
     virtual ~VideoTarget() {}
     virtual void SetBitmap(const BBitmap*) {}
@@ -152,6 +191,16 @@ struct VideoView : VideoTarget {
     BWindow* owner=nullptr;
     VideoView(BRect,const char*,int) {}
     BWindow* Window() const { return owner; }
+    BRect ConvertToScreen(BRect area) {
+        int x=mode=="moved" ? 321:320;
+        return BRect(x+area.l,210+area.t,x+area.r,210+area.b);
+    }
+    void SetBitmap(const BBitmap* b) override {
+        if (!b) return;
+        logical=0;
+        for (int bit=0;bit<12;++bit)
+            if (b->data[b->stride*(48*1920+48+96*bit)]>192) logical|=1<<bit;
+    }
     int LockLooperWithTimeout(int) const { return mode=="view_lock"?B_ERROR:B_OK; }
     void UnlockLooper() {}
     void Sync() { ++syncs; }
@@ -311,6 +360,9 @@ int main(int argc,char** argv)
     }
     const int rc=n150_av::run(fps);
     assert(!(nodes || refs || queues || windows || workers));
-    if (mode=="ok") assert(syncs==(fps ? fps*63 : 400));
+    if (mode=="ok") {
+        assert(syncs==(fps ? fps*63 : 400));
+        assert(reads==(fps ? 2 : 0));
+    }
     return rc;
 }

@@ -223,6 +223,14 @@ snapshot() {
             list+=("$body")
             prior=$body
         done <"$segment" || { fatal=syslog_unavailable; return 1; }
+        # A nonempty tail on the active syslog can still be in flight.
+        # Once rotated, a partial KERN line is final. A new file cannot
+        # authenticate the missing bytes. Do not lose or splice a receipt.
+        if [[ $segment == "$logdir/syslog.1" && -n $line ]] && ((stage)); then
+            case $line in
+                "KERN: "*|$stamp"KERN: "*) fatal=lost_or_unsafe_log ;;
+            esac
+        fi
     done
     printf '%s\n' "${list[@]}" >"$file.log" || exit 1
     [[ -n $session ]] || { fatal=boot_ledger_incomplete; return 1; }

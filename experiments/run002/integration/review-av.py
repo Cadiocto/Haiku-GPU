@@ -257,6 +257,44 @@ def minute(rows, clock, fps):
     return dict(zip(MINUTE_FIELDS, values, strict=True))
 
 
+def delivery(rows, fps, mixer, output):
+    # Revalidate the negotiated mixer input and the actual output
+    # independently. Their formats may legitimately differ.
+    pcm, reads = [], []
+    previous = None
+    phase = 0
+    for r in rows:
+        if r.type == "RATE_START":
+            phase = 1
+        elif r.type == "RATE_END":
+            phase = 2
+        elif r.type in ("MIXER_PCM", "OUTPUT_PCM"):
+            index = len(pcm) % 2
+            require((r.type, r.source) == (("MIXER_PCM", mixer), ("OUTPUT_PCM", output))[index],
+                    "unexpected PCM route")
+            size = r.observed & 15
+            require(1000 <= r.pts <= 1000000000 and 0 < r.duration < 1<<32
+                    and 0 < r.observed < 1<<32 and size and r.detail > 0
+                    and r.detail % (r.duration * size) == 0, "invalid PCM format")
+            info = dict(node=r.source, rate_millihz=r.pts, channels=r.duration,
+                        format=r.observed, buffer_bytes=r.detail)
+            require(len(pcm)<2 or pcm[index] == info, "changed PCM route")
+            pcm.append(info)
+        elif r.type == "VIEW_SYNC":
+            previous = r
+        elif r.type == "LOGICAL_READ":
+            require(fps and previous and r.source == previous.source == output
+                    and r.pts == previous.pts and 0 < r.detail == previous.detail < 65*fps
+                    and 0 <= r.observed-previous.observed <= 250000 and r.duration >= 0
+                    and previous.local <= r.local and phase == 2*len(reads)
+                    and (not reads or r.detail > reads[-1]['id']), "stale or missing logical video pixels")
+            reads.append(dict(id=r.detail, pts_us=r.pts, read_us=r.duration))
+    require(len(pcm) == (12 if fps else 16) and len(reads) == (2 if fps else 0),
+            "missing route checks or logical reads")
+    return dict(mixer_input=pcm[0], physical_output=pcm[1], route_checks=len(pcm)//2,
+                app_server_logical=reads)
+
+
 def evaluate_capture(text, fps=0):
     require(fps in (0, 30, 60), "invalid private A/V rate")
     fields, pattern, limit = (MINUTE_FIELDS, MINUTE, 12) if fps else (FIELDS, METRICS, 4)
@@ -291,7 +329,8 @@ def evaluate_capture(text, fps=0):
     reported = dict(zip(fields, map(int, totals[0].groups())))
     require(observed == reported, "metric disagreement " +
             ",".join(k for k in fields if observed[k] != reported[k]))
-    return dict(**out, pid=pid, controller=serial, metrics=observed)
+    return dict(**out, pid=pid, controller=serial, metrics=observed,
+                delivery=delivery(rows, fps, mixer, output))
 
 
 if __name__ == "__main__":

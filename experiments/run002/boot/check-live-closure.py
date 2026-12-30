@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 from anyboot_hpkg import BFS, Package, require, sha
-from minimum_live import BOOTSCRIPT, DESKBAR, INPUTS, LIBS, STAGED, SYSTEM, USER
+from minimum_live import BOOTSCRIPT, DESKBAR, INPUTS, KERNEL, LIBS, STAGED, SYSTEM, USER
 
 
 CONFIG = {
@@ -431,10 +431,24 @@ def verify_boot(tree, script, capture):
     return errors
 
 
+def check_log_settings(bfs):
+    if KERNEL not in STAGED:
+        return
+    ino = bfs.root
+    for part in ('home', 'config', 'settings', 'kernel', 'drivers', 'kernel'):
+        directory = bfs.directory(ino)
+        require(part in directory, 'missing TL18 kernel driver settings')
+        ino = directory[part]
+    digest = sha(bfs.stream(ino))
+    require(digest == STAGED[KERNEL], 'unexpected TL18 kernel driver settings')
+    print('TL18_LOG_SETTINGS_SHA256=' + digest)
+
+
 def audit(raw, capture, notices=None):
     print('ISO_SHA256=' + sha(raw))
     bfs = BFS(raw)
     active, script = inspect_bfs(bfs)
+    check_log_settings(bfs)
     tree = Tree()
     with tempfile.TemporaryDirectory() as work:
         for key, ino in active.items():

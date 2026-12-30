@@ -19,6 +19,32 @@
 
 namespace n150_av {
 
+// Do not infer the physical node's format from the source clip. The
+// mixer may legitimately resample between its input and its output.
+struct PCM {
+	media_raw_audio_format raw{};
+	bool read(const media_format& format)
+	{
+		if (format.type!=B_MEDIA_RAW_AUDIO) return false;
+		raw=format.u.raw_audio;
+		const auto size=raw.format & media_raw_audio_format::B_AUDIO_SIZE_MASK;
+		return raw.frame_rate>=1 && raw.frame_rate<=1000000 && raw.channel_count
+			&& size && raw.buffer_size && raw.buffer_size<=INT64_MAX
+			&& !(raw.buffer_size%(uint64_t(raw.channel_count)*size));
+	}
+	bool same(const PCM& other) const
+	{
+		return raw.frame_rate==other.raw.frame_rate && raw.channel_count==other.raw.channel_count
+			&& raw.byte_order==other.raw.byte_order && raw.format==other.raw.format
+			&& raw.buffer_size==other.raw.buffer_size;
+	}
+	void record(N150PlaybackTrace& trace,const char* type,int64_t node) const
+	{
+		trace.Record(type,node,int64_t(double(raw.frame_rate)*1000),raw.channel_count,
+			raw.format,raw.buffer_size);
+	}
+};
+
 // Leave mixer and output ownership with the media server. We only hold
 // roster references and observe the server-established connection.
 struct Route {
@@ -39,7 +65,10 @@ struct Route {
 		clock=roster->MakeTimeSourceFor(output);
 		return clock && clock->ID()==output.node;
 	}
-	bool connected(Controller* controller)
+	PCM mixerInput, sink;
+	media_source outputSource=media_source::null;
+	media_destination sinkInput=media_destination::null;
+	bool connected(Controller* controller,N150PlaybackTrace& trace)
 	{
 		media_source stream;
 		media_destination in;
@@ -54,10 +83,10 @@ struct Route {
 		if (roster->GetConnectedInputsFor(mixer,inputs,16,&n)!=B_OK || n<1 || n>16)
 			return false;
 		bool producer=false;
+		PCM input;
 		for (int32 i=0;i<n;++i)
-			if (inputs[i].source==stream && inputs[i].destination==in
-				&& inputs[i].format.type==B_MEDIA_RAW_AUDIO)
-				producer=true;
+			if (inputs[i].source==stream && inputs[i].destination==in)
+				producer=input.read(inputs[i].format);
 		if (!producer || roster->GetConnectedOutputsFor(mixer,outputs,4,&m)!=B_OK
 			|| m<1 || m>4 || roster->GetConnectedInputsFor(output,inputs,16,&n)!=B_OK
 			|| n<1 || n>16)
@@ -67,10 +96,24 @@ struct Route {
 				|| inputs[i].source==media_source::null)
 				continue;
 			for (int32 j=0;j<m;++j) {
-				if (outputs[j].format.type==B_MEDIA_RAW_AUDIO
-					&& outputs[j].source==inputs[i].source
-					&& outputs[j].destination==inputs[i].destination)
-					return true;
+				if (!(outputs[j].source==inputs[i].source)
+					|| !(outputs[j].destination==inputs[i].destination)
+					|| outputs[j].destination==media_destination::null) continue;
+				if (!(outputSource==media_source::null)
+					&& (!(outputs[j].source==outputSource) || !(inputs[i].destination==sinkInput)))
+					continue;
+				PCM fromMixer, atSink;
+				if (!fromMixer.read(outputs[j].format) || !atSink.read(inputs[i].format)
+					|| !fromMixer.same(atSink)) return false;
+				if (outputSource==media_source::null) {
+					outputSource=outputs[j].source;
+					sinkInput=inputs[i].destination;
+					mixerInput=input;
+					sink=atSink;
+				} else if (!input.same(mixerInput) || !atSink.same(sink)) return false;
+				input.record(trace,"MIXER_PCM",mixer.node);
+				atSink.record(trace,"OUTPUT_PCM",output.node);
+				return true;
 			}
 		}
 		return false;
@@ -123,11 +166,57 @@ public:
 		// DrawBitmapAsync, then releases it. Sync fences the app_server call.
 		VideoView::SetBitmap(bitmap);
 		Sync();
-		fTrace->Record("VIEW_SYNC",fClock->ID(),at,system_time()-begin,fClock->Now(),frame);
+		fLastFrame=frame;
+		fLastPTS=at;
+		fLastSync=fClock->Now();
+		fTrace->Record("VIEW_SYNC",fClock->ID(),at,system_time()-begin,fLastSync,frame);
 		UnlockLooper();
 	}
 
+	// AS_READ_BITMAP explicitly flushes the compositor. Confine these two
+	// samples to pre-roll and tail, outside the measured minute. With RC2
+	// rotation this reads logical BGR, never the state of the scanning panel.
+	int readLabel(BScreen& screen)
+	{
+		constexpr int width=12*64;
+		BBitmap strip(BRect(0,0,width-1,0),B_RGB32);
+		if (strip.InitCheck()!=B_OK) return -1;
+		auto* pixels=static_cast<uint8_t*>(strip.Bits());
+		if (!pixels || strip.BytesPerRow()<4*width
+			|| strip.BitsLength()<4*width || LockLooperWithTimeout(50000)!=B_OK)
+			return -1;
+		memset(pixels,127,4*width);
+		auto area=ConvertToScreen(BRect(0,32,width-1,32));
+		const auto start=system_time();
+		int id=-1;
+		if (area==BRect(320,242,1087,242) && screen.Frame()==BRect(0,0,1919,1199)
+			&& screen.ReadBitmap(&strip,false,&area)==B_OK) {
+			id=0;
+			for (int bit=0;bit<12;++bit) {
+				bool high=true, low=true;
+				for (int x=16;x<=48;x+=16) {
+					const auto* p=pixels+4*(bit*64+x);
+					for (int c=0;c<3;++c) {
+						high=high && p[c]>192;
+						low=low && p[c]<64;
+					}
+				}
+				if (!high && !low) { id=-1; break; }
+				if (high) id|=1<<bit;
+			}
+		}
+		const auto elapsed=system_time()-start;
+		const auto observed=fClock->Now();
+		if (elapsed<0 || fLastSync<0 || observed<fLastSync || observed-fLastSync>250000
+			|| id<=0 || id!=fLastFrame) id=-1;
+		fTrace->Record("LOGICAL_READ",fClock->ID(),fLastPTS,elapsed,observed,id);
+		UnlockLooper();
+		return id;
+	}
+
 private:
+	int fLastFrame=-1;
+	int64_t fLastPTS=-1, fLastSync=-1;
 	BTimeSource* fClock;
 	N150PlaybackTrace* fTrace;
 };
@@ -140,7 +229,7 @@ struct Session {
 	bool running=false;
 	bigtime_t deadline=0, lastPerformance=-1, lastReal=-1;
 	const char* phase="output";
-	int execute()
+	int execute(BScreen& screen)
 	{
 		if (!route.acquire()) return 2;
 		phase="clip";
@@ -175,9 +264,17 @@ struct Session {
 		deadline=system_time()+(fps ? 90000000 : 50000000);
 		if (fps) {
 			trace->Record("RATE_OPEN",fps,route.clock->Now(),system_time());
-			if (!open(a) || !observe(2500000,6) || !sampleCPU("RATE_START")
+			if (!open(a) || !observe(1800000,6)) return 2;
+			const int first=view->readLabel(screen);
+			if (!observe(700000,6) || !sampleCPU("RATE_START")
 				|| !observe(60000000,7) || !sampleCPU("RATE_END")
-				|| !observe(500000,8)) return 2;
+				|| !observe(250000,8)) return 2;
+			const int last=view->readLabel(screen);
+			if (!observe(250000,8)) return 2;
+			if (first<0 || last<=first) {
+				phase="incomplete";
+				return 2;
+			}
 			phase="complete";
 			return 0;
 		}
@@ -240,7 +337,7 @@ struct Session {
 		}
 		controller->Play();
 		phase="mixer";
-		return route.connected(controller);
+		return route.connected(controller,*trace.Get());
 	}
 
 	bool observe(bigtime_t duration,int phaseID)
@@ -270,7 +367,7 @@ struct Session {
 		// System-time extrapolation or IsRunning alone is insufficient.
 		if (!count) return false;
 		phase="mixer";
-		return route.connected(controller);
+		return route.connected(controller,*trace.Get());
 	}
 
 	bool close()
@@ -322,7 +419,7 @@ inline int run(unsigned fps=0)
 		return result(2,"screen_or_roster",true);
 	if (!EventQueue::CreateDefault()) return result(1,"events",true);
 	Session session;
-	int rc=session.execute();
+	int rc=session.execute(screen);
 	const int64_t source=session.route.output.node;
 	printf("N150_AV_ROUTE mixer=%lld output=%lld clock=%lld\n",
 		(long long)session.route.mixer.node,(long long)source,

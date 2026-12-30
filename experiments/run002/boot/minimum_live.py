@@ -3,6 +3,7 @@
 """TL06 disposable minimum-anyboot composition, RenkuOS/Source 1bc93cc8."""
 from hashlib import sha256
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -38,6 +39,18 @@ STAGED = {
     USER: '5fad3ccb13ae45e3d22f48d90fba342acba1bf199a5d9bbe5b8b66019d3c2504',
     DESKBAR: 'f7051c834cfadcfbabb2e9be099b9509f64fad537cb7f4530bc0db125c2b4607',
 }
+
+
+# The minimum image already installs this file under home/config/settings.
+# Preserve a single history segment. The larger file limits the chance of
+# losing the early owner ledger during a long desktop session. EFI can
+# supply its own debug ring, in which case the fallback buffer is unused.
+KERNEL = 'data/settings/kernel/drivers/kernel'
+LOG_SETTINGS = ('\n# TL18 Live log retention. Defaults for other driver settings are unchanged.\n'
+                'syslog_max_size 8388608\nsyslog_buffer_size 262144\n')
+if os.environ.get('TL18_PROFILE') == '1':
+    INPUTS[KERNEL] = '2caa8947b6373f1cd86192b42dd821d9af6c5c1ed454518408663cb9713608f6'
+    STAGED[KERNEL] = '57c679f72096738f2bd3a4d55df442c349b42fef5f7641262c212eccd7b2a542'
 
 
 def once(text, anchor, replacement):
@@ -100,6 +113,8 @@ def stage(root):
     # Preserve the two previously qualified deskbar items.
     data[DESKBAR] = ('#!/bin/sh\n\n/boot/system/apps/ProcessController -deskbar\n'
                      '/boot/system/apps/NetworkStatus --deskbar\n')
+    if KERNEL in data:
+        data[KERNEL] += LOG_SETTINGS
     for name, text in data.items():
         if name != BOOTSCRIPT:
             (root / name).write_text(text)

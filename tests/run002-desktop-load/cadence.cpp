@@ -10,6 +10,7 @@
 using namespace n150_render;
 enum { B_RGB32=8, B_TIMING_INTERLACED=16 };
 static int64_t tick=0;
+static bool capacity=false;
 static unsigned depth=0,lines=0;
 static int64_t system_time() { assert(depth==2); return tick; }
 
@@ -24,7 +25,7 @@ static void debug_printf(const char* fmt,...)
 	va_end(ap);
 	assert(n>0 && unsigned(n)<sizeof(bytes) && bytes[n-1]=='\n');
 	++lines;
-	if (depth==0 && (!strncmp(bytes,"app_server TL18 ",16)
+	if (capacity || (!strncmp(bytes,"app_server TL18 ",16)
 		|| !strncmp(bytes,"app_server N150_WINDOW_BLT ",27)))
 		fputs(bytes,stdout);
 }
@@ -67,8 +68,50 @@ struct AccelerantHWInterface {
 };
 #include "cadence.inc"
 
-int main()
+// Stress assumption, not a rate measurement. Two window jobs and two
+// composition jobs per refresh, for the longest AV watchdog interval.
+static void sustained(AccelerantHWInterface& app)
 {
+	auto& frame=app.fFrameClient.data;
+	for (unsigned i=1;i<=105*60;++i) {
+		tick=9900000+int64_t(i)*1000000/60;
+		for (unsigned j=0;j<4;++j) {
+			const auto seq=(i-1)*4+j+1;
+			frame.attempted=frame.submitted=frame.issued=frame.verified=frame.completed=frame.controls=seq;
+			frame.copies=seq;
+			frame.pixels=uint64_t(seq)*4096;
+			frame.committed=frame.uploaded=frame.downloaded=frame.pixels*4;
+			app.fFrameClient.history.add(300+seq%31);
+			if (seq==1 || seq%16==0)
+				debug_printf("N150_BCS_WORK gen=73 client=4 seq=%u fills=0 copies=%u regions=%u verified=1\n",
+					seq,seq,seq);
+			const auto sample=2*(i-1)+j+1;
+			if (j<2 && (sample<=32 || sample%120==0))
+				debug_printf("app_server TL18 frame_window_route team=224 sample=%u start_us=%lld end_us=%lld "
+					"kind=copy pixels=4096 gen=73 client=4 complete=%u verified=1 deferred=0 cpu=0\n",
+					sample,(long long)tick-2000+400*j,(long long)tick-1700+400*j,seq);
+		}
+		app.fFrontSampler.record(22,270,tick-20,tick,4096,true,false);
+		if (i%120==0) {
+			debug_printf("app_server TL16 batches=120 return_us=%lld main_cpu_total_us=%lld "
+				"mode_us=16667 wake_to_return_us=1750/1900/2000/2150 damage_n=120 "
+				"damage_to_return95_us=1900 gap95_us=16667 work_us=160000 wait_us=50000 "
+				"retrace=0 timeout=0 other=120 over=0 long_gaps=0\n",
+				(long long)tick,(long long)tick/10);
+			debug_printf("app_server TL18 frame_pacing at_us=%lld main_cpu_us=%lld n=120 mode_us=16667 "
+				"wake_us=1750/1900/2000 gap95_us=16667 over=0 long_gaps=0 retrace=0 timeout=0 other=120\n",
+				(long long)tick,(long long)tick/10);
+			tick+=5;
+			app.ReportDesktopTraffic();
+		}
+		if (i%60==0) printf("SECOND %u\n", i/60);
+	}
+}
+
+int main(int argc,char** argv)
+{
+	assert(argc==1 || (argc==2 && !strcmp(argv[1],"--capacity")));
+	capacity=argc==2;
 	AccelerantHWInterface app{};
 	app.busy=true;
 	app.ReportDesktopTraffic();
@@ -82,6 +125,10 @@ int main()
 	frame.client=4;
 	frame.source=21474836478;
 	frame.destination=21474836479;
+	if (capacity) {
+		sustained(app);
+		return ferror(stdout)?1:0;
+	}
 	tick=9900000;
 	for (unsigned i=1;i<=420;++i) {
 		tick+=i>=375 && i<=378 ? 33334:16667;

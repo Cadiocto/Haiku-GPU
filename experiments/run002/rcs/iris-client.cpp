@@ -577,6 +577,26 @@ GLuint textureProgram(bool video=false)
 	check(ok,"texture program link");
 	return p;
 }
+// Publish private readbacks only after both EGL contexts have closed.
+// fd 3 is supplied by the launcher in its newly created results directory.
+static uint8_t windowImages[2][128*128*4];
+static void rememberView(const uint8_t* pixels,unsigned first)
+{
+	if (std::getenv("N150_WINDOW_OUTPUT"))
+		std::memcpy(windowImages[first==1?0:1],pixels,sizeof(windowImages[0]));
+}
+static void exportViews()
+{
+	const char* request=std::getenv("N150_WINDOW_OUTPUT");
+	if (!request || std::strcmp(request,"3")) return;
+	FILE* sink=fdopen(3,"wb");
+	if (!sink) return;
+	// A short stream is independently rejected by the presentation test.
+	const auto written=std::fwrite(windowImages,1,sizeof(windowImages),sink);
+	if (std::fclose(sink)!=0 || written!=sizeof(windowImages))
+		std::fprintf(stderr,"FAIL picture transport\n");
+}
+
 // Offscreen RGBA8UI layers. The first file rotates the foreground by
 // one quarter turn and the second by three. Validate all four channels
 // independently of the shader and distinguish both orientations.
@@ -653,6 +673,7 @@ void blend(unsigned seq)
 	check(wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED,"blend completion");
 	const auto* rgba=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,bytes,GL_MAP_READ_BIT));
 	check(rgba && blendMatches(rgba,rotation) && !blendMatches(rgba,4-rotation),"layer pixels");
+	rememberView(rgba,seq);
 	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"blend pack");
 	glDeleteSync(ready);
 	glDeleteBuffers(1,&pack);
@@ -755,6 +776,7 @@ void depthScene(unsigned first)
 	check(wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED,"depth completion");
 	const auto* rgba=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,65536,GL_MAP_READ_BIT));
 	check(rgba && depthMatches(rgba,first) && !depthMatches(rgba,first==1?17:1),"depth pixels");
+	rememberView(rgba,first);
 	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"depth pack");
 	glDeleteSync(ready);
 	glDeleteBuffers(1,&pack);
@@ -1253,6 +1275,7 @@ int main(int argc,char** argv)
 	}
 	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single,layers,depth),"reopen");
 	check(hardware.frames()==(sw?0u:(dispatch || single)?2u:texture?36u:32u),"wrong RCS receipt count");
+	if (layers || depth) exportViews();
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
 	if (depth) {
 		check(checked==32768,"depth pixel count");
