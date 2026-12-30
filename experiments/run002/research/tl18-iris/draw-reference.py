@@ -19,14 +19,14 @@ def extract(folder, trace):
     lines = trace.read_text().splitlines()
     jobs = list(reader['paired'](lines))
     mode = trace.name.split('-')[1]
-    if mode == 'triangle':
+    if mode in ('triangle','blend'):
         require(len(jobs) in (2, 3) and jobs[0][0][0] == 'render' and
                 len({j[0][1] for j in jobs}) == 1 and
-                any(r.startswith('CLIENT_SOURCE workload=triangle ') and
+                any(r.startswith(f'CLIENT_SOURCE workload={mode} ') and
                     r.endswith(' fence=issued wait=0 gpu=NOT_RUN') for r in lines),
                 'single-context fixture drift')
         for index in range(len(jobs)):
-            print('TRIANGLE_JOB', index, jobs[index][0][0], jobs[index][1])
+            print(mode.upper()+'_JOB', index, jobs[index][0][0], jobs[index][1])
             constants(folder, lines, jobs, index)
         return
     require(len(jobs) == 4 and [j[0][0] for j in jobs] == ['render', 'compute']*2,

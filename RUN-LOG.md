@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Сверка слоёв в независимых открытиях Mesa
+
+client-source.py на клиенте 7264831f SHA-256 d8d6318b419dd2d9283dcf63b863d1a88b1a2c8cd9d8df49d68ac20516e91bad. Компиляция с g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function и закреплёнными заголовками Mesa, rc=0. Вне стенда пустого DRM получен ожидаемый rc=77. На 75b2533f завершены проверки частного транспорта VP9/AV1 и VCS-owner, 8/10 бит, ошибок sanitizer не выявлено.
+
+[Входной SHA 7264831f](https://github.com/Cadiocto/Haiku-GPU/commit/7264831f489a3fc303edec55b2f37166eaf50f9d)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Две текстуры, альфа и поворот в одном GL-контексте
 
 На Linux g++ -std=c++17 -O2 -Wall -Wextra -Werror с include Mesa и -ldl. --blend-software для llvmpipe и softpipe, rc=0, по 32768 пикселей и два отказа устаревшей ориентации. На обоих адаптерах также прошли triangle, обычные 32 кадра, 32 текстуры и 4 панели. На llvmpipe проверен compute.
