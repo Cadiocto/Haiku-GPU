@@ -10,10 +10,10 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$src" -Imesa/include "$src/iris-clie
 status=0
 ./client-source draw || status=$?
 test "$status" = 77
-for mode in --software --compute-software --check-texture-images --texture-software; do
+for mode in --software --triangle-software --compute-software --check-texture-images --texture-software; do
     timeout 60 "${base[@]}" GALLIUM_DRIVER=llvmpipe ./client-control "$mode" | tee -a "$out/client-sw.txt"
 done
-test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 4
+test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 5
 client_run() {
     local mode=$1 id=$2
     shift 2
@@ -25,7 +25,7 @@ client_run() {
     grep -E '^XGL .*ADL-N.*Mesa 25\.3\.6.*\| iris$' "$trace"
     if [[ $mode != compute ]]; then
         python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" | tee "$out/$mode-layout-$id.txt"
-        if [[ $mode == draw || $mode == texture ]]; then
+        if [[ $mode == draw || $mode == texture || $mode == triangle ]]; then
             python3 -B "$here/draw-objects.py" mesa/src/intel/genxml . "$trace" \
                 | tee "$out/$mode-objects-$id.txt"
             python3 -B "$here/draw-reference.py" . "$trace" >"$out/$mode-reference-$id.txt"
@@ -67,6 +67,9 @@ for workload in draw texture; do
     client_run "$workload" 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1
     cmp "$out/$workload-layout-1.txt" "$out/$workload-layout-17.txt"
 done
+client_run triangle 1 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1
+client_run triangle 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1
+cmp "$out/triangle-layout-1.txt" "$out/triangle-layout-17.txt"
 python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'
 # Independent continuation of each writer up to glReadPixels and the

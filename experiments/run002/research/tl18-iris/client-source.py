@@ -24,6 +24,7 @@ prefix = section('// SPDX-License-Identifier: MIT', 'void compute(GLuint seed)')
 compute = section('void compute(GLuint seed)', '\tconst auto arrived=glClientWaitSync')
 program = section('GLuint program()', 'bool match(')
 setup = section('\tconst auto display=eglGetPlatformDisplay(', '\tif (!loadGl()')
+triangle = section('void triangle(unsigned seq)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'
 draw = section('\tGLuint sink=0,pbo=0;', '\t\tuse(reader);')
 texture_program = section('struct TextureStats {', 'using ReadReceipt=')
 # Use exactly the client's first texture upload, draw and publication.
@@ -55,13 +56,13 @@ src = prefix + compute + r"""
         }
     }
 }
-""" + program + texture_program + r"""
+""" + program + triangle + texture_program + r"""
 static void submitReader(Exchange& exchange, Ticket t, int width, int height) {
 """ + read + r"""
     // Flush the final marker explicitly, without a CPU wait or PBO map.
     glFlush();
 }
-static bool capture(bool dispatch, bool texture, unsigned first) {
+static bool capture(bool dispatch, bool texture, unsigned first, bool single) {
     constexpr bool images = false;
     constexpr bool software = false;
 """ + setup + r"""
@@ -78,6 +79,7 @@ static bool capture(bool dispatch, bool texture, unsigned first) {
         return true;
     };
     check(adapter(software), "Mesa Intel shim");
+    if (single) { triangle(first); return glGetError()==GL_NO_ERROR; }
     if (dispatch) {
         compute(first==1?0u:0x10000u);
         return glGetError()==GL_NO_ERROR;
@@ -113,13 +115,14 @@ int main(int argc, char** argv) {
     if (argc!=2 || !gpu || std::strcmp(gpu,"46d4") || !shim ||
             !std::strstr(shim,"/libintel_noop_drm_shim.so") ||
             !std::getenv("N150_IRIS_TRACE")) return 77;
+    const bool single=!std::strcmp(argv[1],"triangle");
     const bool draw=!std::strcmp(argv[1],"draw");
     const bool texture=!std::strcmp(argv[1],"texture");
     const bool repeat=!std::strcmp(argv[1],"repeat");
     if (repeat!=(std::getenv("N150_REPEAT_DISPATCH")!=nullptr)) return 2;
-    if (!draw && !texture && !repeat && std::strcmp(argv[1],"compute")) return 2;
+    if (!single && !draw && !texture && !repeat && std::strcmp(argv[1],"compute")) return 2;
     const unsigned first=std::getenv("N150_SECOND_CONTEXT")?17:1;
-    if (!n150_gl::loadClient() || !n150_gl::capture(!draw && !texture,texture,first)) return 1;
+    if (!n150_gl::loadClient() || !n150_gl::capture(!single && !draw && !texture,texture,first,single)) return 1;
     std::fprintf(stderr,"CLIENT_SOURCE workload=%s first=%u fence=issued wait=0 gpu=NOT_RUN\n",
         argv[1],first);
     std::fflush(stderr);
@@ -128,6 +131,6 @@ int main(int argc, char** argv) {
 """
 Path(sys.argv[1]).write_text(src)
 print('CLIENT_SHA256='+sha256(s.encode()).hexdigest())
-for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('SETUP', setup), ('DRAW', draw),
+for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('TRIANGLE', triangle), ('SETUP', setup), ('DRAW', draw),
                    ('TEXTURE', texture_upload+texture_draw), ('TEXTURE_PROGRAM', texture_program), ('READ', read)]:
     print(name+'_SHA256='+sha256(text.encode()).hexdigest())

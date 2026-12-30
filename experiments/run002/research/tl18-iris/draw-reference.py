@@ -18,27 +18,41 @@ require = reader['require']
 def extract(folder, trace):
     lines = trace.read_text().splitlines()
     jobs = list(reader['paired'](lines))
+    mode = trace.name.split('-')[1]
+    if mode == 'triangle':
+        require(len(jobs) in (2, 3) and jobs[0][0][0] == 'render' and
+                len({j[0][1] for j in jobs}) == 1 and
+                any(r.startswith('CLIENT_SOURCE workload=triangle ') and
+                    r.endswith(' fence=issued wait=0 gpu=NOT_RUN') for r in lines),
+                'single-context fixture drift')
+        for index in range(len(jobs)):
+            print('TRIANGLE_JOB', index, jobs[index][0][0], jobs[index][1])
+            constants(folder, lines, jobs, index)
+        return
     require(len(jobs) == 4 and [j[0][0] for j in jobs] == ['render', 'compute']*2,
             'unexpected fixture')
     a, b, c, d = [j[0][1] for j in jobs]
     require(a == b and a != c and c == d, 'context switch missing')
     _, length, _ = jobs[2]
     choices = {'draw': (2464, 12), 'texture': (3408, 15)}
-    mode = trace.name.split('-')[1]
     require((length, jobs[2][0][2]) == choices[mode] and
             any(r.startswith(f'CLIENT_SOURCE workload={mode} ') and
                 r.endswith(' fence=issued wait=0 gpu=NOT_RUN') for r in lines),
             'not the pinned synthetic draw')
-    first = [i for i, row in enumerate(lines) if row.startswith('XREQ ')]
-    for row in lines[first[2]:first[3]]:
+    constants(folder, lines, jobs, 2)
+
+
+def constants(folder, lines, jobs, index):
+    first = [i for i, row in enumerate(lines) if row.startswith('XREQ ')] + [len(lines)]
+    for row in lines[first[index]:first[index+1]]:
         if not row.startswith('XBO '):
             continue
         i, h, size, va, flags = (int(s, 0) for s in row.split()[1:6])
         if flags & 4:
             continue
-        require(0 <= i < jobs[2][0][2] and 0 < size <= 2097152 and size % 4096 == 0,
+        require(0 <= i < jobs[index][0][2] and 0 < size <= 2097152 and size % 4096 == 0,
                 'fixture geometry')
-        data = (folder/'state'/f'2-{i}').read_bytes()
+        data = (folder/'state'/f'{index}-{i}').read_bytes()
         require(len(data) == size, 'fixture size')
         print('READ_ONLY', i, h, size, hex(va), hex(flags), sha256(data).hexdigest())
         # Only nonzero lines of synthetic constants. Reconstruct the
