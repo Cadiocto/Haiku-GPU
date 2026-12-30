@@ -1,0 +1,15 @@
+AVC_DPB_TRACE dpb=4 reorder=2 B=1235 reference_B=585 av30=59e24e9cab7566fd40192956f3d5f78052334324545fbe3523e73f12d34c3b03
+AVC_DPB_EPOCH epoch=1 idr=0 cut=0 stop=1950 preroll=0 tail=2 pending=0
+AVC_REFERENCES epoch=1 L0_L1=3120 stale_refused=41860 MFX_FIELDS=INTEL_GEN12 allocator=INTEL_ORDERED GPU=NOT_RUN
+AVC_STORES epoch=1 dummy_idr=65 slots_differ=3900 lists_differ=1950 overlaps=520 unused=25220 reused=1945 objects=17810 refused=160290 addresses=NONE GPU=NOT_RUN
+AVC_DPB_FULL va_pictures=1950 idr=65 B=1235 reference_B=585 modified=585 mmco1=1105 frame_num_wraps=65 missing_initial_DTS=2 dpb_peak=4 asymmetric=585 rejected=23
+AVC_DPB_EPOCH epoch=2 idr=120 cut=127 stop=148 preroll=7 tail=0 pending=2
+AVC_REFERENCES epoch=2 L0_L1=48 stale_refused=644 MFX_FIELDS=INTEL_GEN12 allocator=INTEL_ORDERED GPU=NOT_RUN
+AVC_STORES epoch=2 dummy_idr=1 slots_differ=60 lists_differ=30 overlaps=8 unused=388 reused=25 objects=274 refused=2466 addresses=NONE GPU=NOT_RUN
+AVC_DPB_EPOCH epoch=3 idr=0 cut=5 stop=21 preroll=5 tail=0 pending=2
+AVC_REFERENCES epoch=3 L0_L1=36 stale_refused=483 MFX_FIELDS=INTEL_GEN12 allocator=INTEL_ORDERED GPU=NOT_RUN
+AVC_STORES epoch=3 dummy_idr=1 slots_differ=42 lists_differ=21 overlaps=6 unused=299 reused=18 objects=207 refused=1863 addresses=NONE GPU=NOT_RUN
+AVC_DPB_EPOCH epoch=4 idr=1920 cut=1939 stop=1950 preroll=19 tail=2 pending=0
+AVC_REFERENCES epoch=4 L0_L1=48 stale_refused=644 MFX_FIELDS=INTEL_GEN12 allocator=INTEL_ORDERED GPU=NOT_RUN
+AVC_STORES epoch=4 dummy_idr=1 slots_differ=60 lists_differ=30 overlaps=8 unused=388 reused=25 objects=274 refused=2466 addresses=NONE GPU=NOT_RUN
+AVC_DPB=PASS libavcodec=61 labels_CPU=2029 VA=MODEL surfaces=80/80 high_ip=REFUSED GPU=NOT_RUN scanout=UNMEASURED

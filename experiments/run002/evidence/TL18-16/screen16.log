@@ -1,0 +1,279 @@
+TL18 #16 rotation / Linux x86_64 host RAM / hardware=NOT_RUN / panel=UNMEASURED
+base=e36a0f1b76b57d7f54583f7fbe11d8349c8251e9
+RenkuOS=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+g++ (Debian 14.2.0-19) 14.2.0
+b4cb5af6d833d82c01045f1efc4595bd926e70f053d97a4599a82cda83aba3cb  experiments/run002/app_server/N150ScreenDamage.cpp
+65c3e7078336521180187b24ecb1d0b76fbd55c34da72e821d1a8ee09936a75c  tests/run002-tiled/front-order.cpp
+a0607aaaeb05a322a9c0ee467a41ebe5cb5ef5010dd4e0cc4c86c853fc36be43  tests/run002-tiled/check-partial.sh
+ccf979f9cdcdeebe7ecd9f9ecf57c0e6978b58faadabcf79e684718b5b03a18a  tests/run002-tiled/partial.cpp
+export PYTHONDONTWRITEBYTECODE=1 ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=32
+OS=/tmp/n16/os
+git show 4f6f2b16:experiments/run002/app_server/N150ScreenDamage.cpp > "$original"
+git show e36a0f1b76b57d7f54583f7fbe11d8349c8251e9:experiments/run002/app_server/N150ScreenDamage.cpp > "$old"
+
+[rotation-order] rc=0
+g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -Iexperiments/run002/app_server -Iexperiments/run002/render tests/run002-tiled/front-order.cpp experiments/run002/app_server/N150TiledRenderer.cpp -o "$order" && ASAN_OPTIONS=detect_leaks=0 "$order"
+PASS aligned front stores and short transpose, 21760 clips, all 64 phases, 90/270, exactly one fence, guards
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+
+[tiled] rc=0
+bash tests/run002-tiled/check.sh
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads, exact pixels and padding, no full snapshot or replay, alias allocation failure atomic
+PASS TL14 host model rotation=90 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1370 p95=2222 front_only_us p50=21 p95=111 (no GPU or vblank)
+PASS TL14 host model rotation=270 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1265 p95=1966 front_only_us p50=19 p95=25 (no GPU or vblank)
+PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls
+PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks
+PASS TL11 queue, 12 frames, 1 model client, 17 verified tiles, 7 CPU tiles after failed Copy readback
+PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU, no second request or readback, moving cursor, cancellation, exact retired pixels
+TL13 host model, 40 Fill+Copy+270 presents, us p50=252 p95=411 max=657 above 16667us=0
+PASS TL13 patched DrawingEngine -> AccelerantHWInterface -> desktop queue -> render-v1 -> CopyJob, READY only, alpha, clipping, overlap, fallback without replay, model
+PASS TL09 M2 render-v1 -> native driver -> CopyJob, 2046 simulated loads, CPU fallback, clipping, overlap, two clients and close
+PASS aligned front stores and short transpose, 21760 clips, all 64 phases, 90/270, exactly one fence, guards
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=15140 p95=28574 dirty_us_p50=171 p95=7907 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=27642 p95=48088 dirty_us_p50=226 p95=11948 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=1725 p95=2903 directional_us_p50=435 p95=824
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=6530 p95=8943 completed_us_p50=2189 p95=3007 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=6675 p95=12629 completed_us_p50=2368 p95=4131 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=425 p95=812 disjoint_us_p50=351 p95=537 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=460 p95=754 disjoint_us_p50=342 p95=598 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 cancel vs display, 128 tickets, 64 canceled, 64 published, final image exact
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=2785 p95=24964 draw_plus_present_cpu_us_p50=2052 p95=23419 over_16667us=4 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=1698 p95=26300 draw_plus_present_cpu_us_p50=633 p95=26713 over_16667us=6 (unpaced, no retrace)
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=13879 p95=22765 dirty_us_p50=140 p95=6734 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=11565 p95=20685 dirty_us_p50=138 p95=5423 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=1998 p95=5883 directional_us_p50=485 p95=1686
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=6409 p95=8728 completed_us_p50=5299 p95=15748 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=6420 p95=8984 completed_us_p50=5425 p95=10162 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=943 p95=1537 disjoint_us_p50=842 p95=1607 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=915 p95=1669 disjoint_us_p50=859 p95=1425 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 cancel vs display, 128 tickets, 64 canceled, 64 published, final image exact
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=515 p95=9756 draw_plus_present_cpu_us_p50=511 p95=9629 over_16667us=0 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=620 p95=28149 draw_plus_present_cpu_us_p50=591 p95=28149 over_16667us=4 (unpaced, no retrace)
+PASS TL10 private render result, 128 repeated commits, late writes and failed detach retained
+PASS TL09 render service signed clocks, rollback, shutdown, bounded polls, proof, client detach
+
+[rotation-window] rc=0
+SANITIZE=address,undefined bash tests/run002-desktop-load/check-window.sh "$OS"
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN
+TL18_VERIFIED_COMPOSITOR=STAGED files=32 SETTINGS_WRITTEN=0 GPU=NOT_RUN
+PROJECT_ROWS angle=90 checks=39 full_B=30591920 edited_B=30792 per_direction=1 GPU=NOT_RUN
+PROJECT_SCROLL angle=90 clipped=6 full_clears_after_first=0 deferred=1 gap_refused=1 GPU=NOT_RUN
+PROJECT_ROWS angle=270 checks=39 full_B=30591920 edited_B=30792 per_direction=1 GPU=NOT_RUN
+PROJECT_SCROLL angle=270 clipped=6 full_clears_after_first=0 deferred=1 gap_refused=1 GPU=NOT_RUN
+WINDOW angle=90 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=90 deferred=16 full_clears=0 GPU=NOT_RUN
+WINDOW angle=90 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=270 deferred=16 full_clears=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+PASS staged WindowBuffer to wrapped BCS, guarded pitches, partial fills, stale orientation, lost return
+PASS staged window markers, refusal accounting, two dispatch intervals per picture, invalid joins rejected GPU=NOT_RUN
+PASS CPU front store timing, fallback accounting, stale ring and owner remap checks scanout=UNMEASURED
+PACING model=timer n=120 injected_us=700 baseline_drift_us=83300 drift_us=700 retrace=UNAVAILABLE scanout=UNMEASURED
+PACING interrupted=1/3 recovered=2 absolute_deadline=1 retries_bounded=4 hardware_verdict=NONE
+CANARY admission_before_share=OK after_share=ALIAS after_remap=ALIAS GPU=NOT_RUN
+PASS staged app_server → Live reporter → independent Python replay n=420 scanout=UNMEASURED
+PASS suite pacing + traffic synthetic=1 negatives=102 hardware_verdict=NONE
+TL18_LOG_SETTINGS_SHA256=57c679f72096738f2bd3a4d55df442c349b42fef5f7641262c212eccd7b2a542
+CAPACITY model_s=60 BCScount=14400 KERN_B=199072 total_B=822406 filtered_B=177092 rows=1632 default_lost=0 profile_lost=0
+CAPACITY model_s=105 BCScount=25200 KERN_B=344622 total_B=1336596 filtered_B=306054 rows=2814 default_lost=1 profile_lost=0
+CAPACITY peak_row_B=293 nine_logs_and_timing_model_B=84790400 directory_B=3697 ZIP_overhead_B=6392 CRC=OK GPU=NOT_RUN
+PASS syslog receipt retention, interrupted rotation refusal, sender split, DROP, TRUNC, row limit
+
+[rotation-compose] rc=0
+SANITIZE=address,undefined bash tests/run002-verified-compositor/check.sh "$OS"
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=0
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused=9 input_unchanged=1
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+POLICY angle=90 off_stock_saved_safe_mode_no_probe=20
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=0
+app_server: desktop is not composited
+REFUSE angle=90 unqualified=10 init_failed=1
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu stream_lost=1
+COMPOSE angle=90 split=2 cpu_pixels=3634 loss=lost_reply cpu_continues=1 replay=0
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu binding_lost=1
+COMPOSE angle=90 split=2 cpu_pixels=3634 loss=remap cpu_continues=1 replay=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+POLICY angle=270 off_stock_saved_safe_mode_no_probe=20
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=0
+app_server: desktop is not composited
+REFUSE angle=270 unqualified=10 init_failed=1
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu stream_lost=1
+COMPOSE angle=270 split=2 cpu_pixels=3634 loss=lost_reply cpu_continues=1 replay=0
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu binding_lost=1
+COMPOSE angle=270 split=2 cpu_pixels=3634 loss=remap cpu_continues=1 replay=0
+HOST_VERIFIED_COMPOSITOR=PASS panel_pixels=5093600 IOCTL=WRAPPED SETTINGS_WRITTEN=0 GPU=NOT_RUN
+
+[rotation-original] rc=0
+bash tests/run002-tiled/check-partial.sh "$original"
+angle=90 n=512 projected_tile_write_bytes_avoided=373555200 cpu_faster=419 GPU=NOT_RUN
+baseline cpu_ns=188168/383338/697390 wall_ns=189054/386842/787296
+current cpu_ns=146394/292607/808744 wall_ns=146849/294879/809210
+angle=270 n=512 projected_tile_write_bytes_avoided=373555200 cpu_faster=428 GPU=NOT_RUN
+baseline cpu_ns=189181/471630/857473 wall_ns=190396/488442/1013894
+current cpu_ns=142875/280940/883526 wall_ns=143325/281354/884826
+
+[rotation-short1] rc=0
+bash tests/run002-tiled/check-partial.sh "$old" --short
+angle=90 n=512 projected_tile_write_bytes_avoided=125690880 cpu_faster=491 GPU=NOT_RUN
+baseline cpu_ns=54249/251999/448487 wall_ns=54521/252556/449551
+current cpu_ns=30465/134856/279691 wall_ns=30755/135362/280906
+angle=270 n=512 projected_tile_write_bytes_avoided=125690880 cpu_faster=470 GPU=NOT_RUN
+baseline cpu_ns=70449/171102/297963 wall_ns=70963/172102/298973
+current cpu_ns=35291/118591/233803 wall_ns=35634/119214/242705
+
+[rotation-edges1] rc=0
+bash tests/run002-tiled/check-partial.sh "$old" --edges
+angle=90 n=512 projected_tile_write_bytes_avoided=23592960 cpu_faster=386 GPU=NOT_RUN
+baseline cpu_ns=209089/397473/859172 wall_ns=209953/398382/860473
+current cpu_ns=153082/371097/857492 wall_ns=153666/372155/858309
+angle=270 n=512 projected_tile_write_bytes_avoided=23592960 cpu_faster=359 GPU=NOT_RUN
+baseline cpu_ns=210228/426586/604425 wall_ns=210699/427670/605183
+current cpu_ns=164698/358427/663261 wall_ns=165268/362851/664195
+
+[rotation-short2] rc=0
+bash tests/run002-tiled/check-partial.sh "$old" --short
+angle=90 n=512 projected_tile_write_bytes_avoided=125690880 cpu_faster=483 GPU=NOT_RUN
+baseline cpu_ns=53368/339988/650243 wall_ns=53628/340857/651340
+current cpu_ns=32284/160089/261397 wall_ns=32587/161090/262410
+angle=270 n=512 projected_tile_write_bytes_avoided=125690880 cpu_faster=462 GPU=NOT_RUN
+baseline cpu_ns=78603/297308/1061431 wall_ns=80514/300846/1117190
+current cpu_ns=42487/205136/473383 wall_ns=44838/210530/600879
+
+[rotation-edges2] rc=0
+bash tests/run002-tiled/check-partial.sh "$old" --edges
+angle=90 n=512 projected_tile_write_bytes_avoided=23592960 cpu_faster=309 GPU=NOT_RUN
+baseline cpu_ns=216354/475381/706552 wall_ns=217058/479800/707834
+current cpu_ns=195352/475837/740204 wall_ns=195930/477139/741892
+angle=270 n=512 projected_tile_write_bytes_avoided=23592960 cpu_faster=312 GPU=NOT_RUN
+baseline cpu_ns=204542/428903/623206 wall_ns=205179/430047/624411
+current cpu_ns=182699/438640/660379 wall_ns=183200/440031/661685

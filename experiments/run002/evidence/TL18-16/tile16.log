@@ -1,0 +1,42 @@
+PASS: pinned BitmapDrawingEngine offscreen fill, current clipping, verified readback and CPU fallback source contract
+PASS: BitmapDrawingEngine offscreen copy route and CPU fallback
+PASS TL14 host scroll 81 shifts, 441 lost acknowledgements, 1962 model loads, exact pixels and padding, no full snapshot or replay, alias allocation failure atomic
+PASS TL14 host model rotation=90 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1280 p95=1777 front_only_us p50=21 p95=44 (no GPU or vblank)
+PASS TL14 host model rotation=270 frames=40 + 1 lost ACK, clipped Fill/Copy, cursor hole and exact full buffers, draw_to_front_us p50=1227 p95=2827 front_only_us p50=19 p95=63 (no GPU or vblank)
+PASS TL12 lost Copy acknowledgement, no read or retry, 9 exact CPU scrolls
+PASS TL10 offscreen copy, 8 clipping/overlap cases, 5 atomic CPU fallbacks
+PASS TL11 queue, 12 frames, 1 model client, 17 verified tiles, 7 CPU tiles after failed Copy readback
+PASS TL12 ticket+generation Copy/Fill receipts, lost Copy ACK -> CPU, no second request or readback, moving cursor, cancellation, exact retired pixels
+TL13 host model, 40 Fill+Copy+270 presents, us p50=261 p95=3769 max=6449 above 16667us=0
+PASS TL13 patched DrawingEngine -> AccelerantHWInterface -> desktop queue -> render-v1 -> CopyJob, READY only, alpha, clipping, overlap, fallback without replay, model
+PASS TL09 M2 render-v1 -> native driver -> CopyJob, 2046 simulated loads, CPU fallback, clipping, overlap, two clients and close
+PASS aligned front stores and short transpose, 21760 clips, all 64 phases, 90/270, exactly one fence, guards
+PASS TL14 host front order 90/270, one fence per nonempty disjoint or union batch, small rows, streaming stores, retained cursor and deferral
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=25113 p95=47837 dirty_us_p50=281 p95=9208 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=25567 p95=42163 dirty_us_p50=269 p95=11314 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=1800 p95=5316 directional_us_p50=443 p95=1801
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=5921 p95=6946 completed_us_p50=2069 p95=3303 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=6062 p95=13112 completed_us_p50=2117 p95=5279 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=434 p95=737 disjoint_us_p50=345 p95=642 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=468 p95=6100 disjoint_us_p50=384 p95=5045 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 cancel vs display, 128 tickets, 65 canceled, 63 published, final image exact
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=562 p95=12278 draw_plus_present_cpu_us_p50=562 p95=12279 over_16667us=2 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=680 p95=37825 draw_plus_present_cpu_us_p50=679 p95=37827 over_16667us=7 (unpaced, no retrace)
+PASS TL10 CPU presentation initial=90 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=18387 p95=57819 dirty_us_p50=173 p95=7270 (host RAM, synthetic schedule, no retrace)
+PASS TL10 CPU presentation initial=270 frames=32 exact=32 full=5 partial=27 full_oracle_us_p50=22925 p95=64642 dirty_us_p50=191 p95=7601 (host RAM, synthetic schedule, no retrace)
+PASS TL09 M3 logical union, clipped composition, monotonic pacing, 90/270, 1920x1200 -> 1200x1920 stride 4800
+PASS TL12 external CPU completion, PROT_NONE unknown/stale, alias, atomic rejection, cursor hole + overlapping damage and 90/270 generation changes
+PASS TL12 CPU scroll host RAM frames=32 exact=32 snapshot_bytes=9100204 -> 0 tiled_snapshot_us_p50=2038 p95=4537 directional_us_p50=448 p95=1558
+PASS TL12 host RAM rotation=90 full frames=32 exact=32 stock_loop_us_p50=9131 p95=11367 completed_us_p50=7883 p95=33256 (no retrace)
+PASS TL12 host RAM rotation=270 full frames=32 exact=32 stock_loop_us_p50=6315 p95=8218 completed_us_p50=5195 p95=6507 (no retrace)
+PASS TL12 moving window CPU rotation=90 frames=48 exact=48 pitch=4800 union_us_p50=871 p95=1325 disjoint_us_p50=803 p95=1084 over_16667us=0 (host RAM, presentation copy only)
+PASS TL12 moving window CPU rotation=270 frames=48 exact=48 pitch=4800 union_us_p50=888 p95=1614 disjoint_us_p50=783 p95=1349 over_16667us=0 (host RAM, presentation copy only)
+PASS TL11 tickets, cancellation, deferred and empty frames, mapping generation, surface return and close
+PASS TL11 cancel vs display, 128 tickets, 70 canceled, 58 published, final image exact
+PASS TL11 host RAM 2 threads rotation=90 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=2504 p95=45184 draw_plus_present_cpu_us_p50=1757 p95=44370 over_16667us=12 (unpaced, no retrace)
+PASS TL11 host RAM 2 threads rotation=270 1920x1200 -> 1200x1920 stride=4800 frames=48 exact=48 full=12 partial=36 begin_to_reclaim_us_p50=478 p95=10080 draw_plus_present_cpu_us_p50=456 p95=8609 over_16667us=0 (unpaced, no retrace)
+PASS TL10 private render result, 128 repeated commits, late writes and failed detach retained
+PASS TL09 render service signed clocks, rollback, shutdown, bounded polls, proof, client detach

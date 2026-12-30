@@ -22,12 +22,49 @@ constexpr unsigned w=1920,h=1088;
 #include "driver.inc"
 
 using Dpb=n150_media::AvcDpb;
+#ifdef N150_AVC_MFX_REFERENCE
+#include "intel-stores.h"
+#endif
+#include "stores.h"
 struct Capture:Driver {
+	StoreTest bound;
+#ifdef N150_AVC_MFX_REFERENCE
+	intel_stores::CodechalDecodeAvc intel;
+#endif
 	Dpb& dpb;
 	Dpb::Plan plan;
 	using Prediction=n150_media::AvcPrediction;
 	Prediction::Owner writes[64]{};
-	unsigned mfxLists=0,stalePredictions=0;
+	unsigned mfxLists=0,stalePredictions=0,dummyLists=0;
+	// Independent ordered-decode reference. Preserve the previous
+	// picture's still-valid stores first, then assign the lowest free
+	// index to each newly appearing reference in current VA order.
+	unsigned prior[16]{},moves=0,changedLists=0;
+	void assign(unsigned count,unsigned (&stores)[16])
+	{
+		unsigned current[16]{};
+		for (unsigned i=0;i<count;++i) {
+			const auto sn=surface(p.ReferenceFrames[i].picture_id).tag;
+			assert(sn && sn<packet);
+			stores[i]=16;
+			for (unsigned j=0;j<16;++j) if (prior[j]==sn) {
+				assert(!current[j] && stores[i]==16);
+				stores[i]=j;
+				current[j]=sn;
+			}
+		}
+		for (unsigned i=0;i<count;++i) {
+			if (stores[i]==16) {
+				unsigned j=0;
+				while (j<16 && current[j]) ++j;
+				assert(j<16);
+				stores[i]=j;
+				current[j]=surface(p.ReferenceFrames[i].picture_id).tag;
+			}
+			moves+=stores[i]!=i;
+		}
+		memcpy(prior,current,sizeof(prior));
+	}
 
 	void prediction()
 	{
@@ -40,11 +77,27 @@ struct Capture:Driver {
 		assert(Prediction::prepare(dpb,epoch,packet,active,source,value));
 		assert(value.listCount==(key ? 0u:s.slice_type==0 ? 1u:2u));
 		assert(value.sourceCount==(key ? 0u:dpb.references()));
+		assert(value.recordCount==(key ? 1u:value.listCount));
+		if (key) {
+			assert(!value.used && value.lists[0].words[0]==0x71040008);
+			for (unsigned i=1;i<10;++i) assert(!value.lists[0].words[i]);
+#ifdef N150_AVC_MFX_REFERENCE
+			Mfx::MFX_AVC_REF_IDX_STATE_CMD dummy;
+			assert(!memcmp(value.lists[0].words,&dummy,sizeof(dummy)));
+#endif
+			++dummyLists;
+		}
+		unsigned stores[16]{};
+		assign(value.sourceCount,stores);
+#ifdef N150_AVC_MFX_REFERENCE
+		intel.check(p,value.sourceCount,stores);
+#endif
+		bound.check(dpb,epoch,packet,allocated,p,value.sourceCount,stores,plan.target.store);
 		for (unsigned i=0;i<value.sourceCount;++i) {
 			const auto& ref=p.ReferenceFrames[i];
 			assert(ref.picture_id==value.sources[i].surface
-				&& value.poc[i*2]==uint32_t(ref.TopFieldOrderCnt)
-				&& value.poc[i*2+1]==uint32_t(ref.BottomFieldOrderCnt));
+				&& value.poc[stores[i]*2]==uint32_t(ref.TopFieldOrderCnt)
+				&& value.poc[stores[i]*2+1]==uint32_t(ref.BottomFieldOrderCnt));
 		}
 		assert(value.poc[32]==uint32_t(p.CurrPic.TopFieldOrderCnt)
 			&& value.poc[33]==uint32_t(p.CurrPic.BottomFieldOrderCnt));
@@ -53,6 +106,8 @@ struct Capture:Driver {
 			unsigned slot=0;
 			while (slot<value.sourceCount && p.ReferenceFrames[slot].picture_id!=ref.picture_id) ++slot;
 			assert(slot<value.sourceCount);
+			changedLists+=slot!=stores[slot];
+			slot=stores[slot];
 			const auto* words=value.lists[i].words;
 			assert(words[0]==0x71040008 && words[1]==i && (words[2]&0xff)==2*slot);
 #ifdef N150_AVC_MFX_REFERENCE
@@ -265,6 +320,7 @@ struct Capture:Driver {
 	void commit(VASurfaceID target)
 	{
 		assert(dpb.finish(epoch,packet,target,true) && !dpb.finish(epoch,packet,target,true));
+		bound.commit(dpb,epoch,packet,target,plan.reference);
 		writes[target]={epoch,packet,target,plan.target.poc,plan.reference,plan.reference};
 		Dpb::DependencySet old{};
 		assert(!dpb.dependencies(epoch,packet,target,old) && !old.count);
@@ -412,12 +468,21 @@ int main(int argc,char** argv)
 		printf("AVC_REFERENCES epoch=%lu L0_L1=%u stale_refused=%u MFX_FIELDS=%s GPU=NOT_RUN\n",
 			epoch,driver->mfxLists,driver->stalePredictions,
 #ifdef N150_AVC_MFX_REFERENCE
-			"INTEL_GEN12"
+			"INTEL_GEN12 allocator=INTEL_ORDERED"
 #else
-			"LOCAL"
+			"LOCAL allocator=MODEL"
 #endif
 		);
+		const auto& bound=driver->bound;
+		assert(driver->dummyLists==driver->idr && bound.checked==3*input+2*(driver->stalePredictions/7)
+			&& bound.rejected==9*bound.checked && bound.reused==driver->reuse);
+		printf("AVC_STORES epoch=%lu dummy_idr=%u slots_differ=%u lists_differ=%u overlaps=%u unused=%u "
+			"reused=%u objects=%u refused=%u addresses=NONE GPU=NOT_RUN\n",
+			epoch,driver->dummyLists,driver->moves,driver->changedLists,bound.sharedSlot,bound.spare,
+			bound.reused,bound.checked,bound.rejected);
 		if (epoch!=1) return;
+		assert(driver->moves==3900 && driver->changedLists==1950 && bound.sharedSlot==520
+			&& bound.checked==17810 && bound.rejected==160290 && bound.spare==25220 && bound.reused);
 		assert(driver->mfxLists==650+2*1235 && driver->stalePredictions>1950*7);
 		assert(driver->idr==65 && driver->issued==1950 && driver->b==1235 && driver->bref==585
 			&& driver->modifications==585 && driver->removals==1105 && driver->wraps==65

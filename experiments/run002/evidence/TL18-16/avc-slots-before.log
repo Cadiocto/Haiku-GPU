@@ -1,0 +1,3 @@
+AVC_DPB_TRACE dpb=4 reorder=2 B=1235 reference_B=585 av30=59e24e9cab7566fd40192956f3d5f78052334324545fbe3523e73f12d34c3b03
+dpb: /tmp/n16/dpb16/tests/run002-avc-reorder/dpb.cpp:76: void Capture::prediction(): Assertion `ref.picture_id==value.sources[i].surface && value.poc[stores[i]*2]==uint32_t(ref.TopFieldOrderCnt) && value.poc[stores[i]*2+1]==uint32_t(ref.BottomFieldOrderCnt)' failed.
+tests/run002-avc-reorder/check-dpb.sh: line 65:    33 Aborted                 "$work/dpb" "$work/n150-av-30.mkv"

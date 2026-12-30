@@ -43,7 +43,8 @@ void run(Q& q,S src,S dst,unsigned angle,R region,Timing& times,unsigned i)
 	times.wall[i]=now(CLOCK_MONOTONIC)-wall;
 	assert(state==Q::Transfer::Published && out.pixels==uint64_t(region.width)*region.height);
 }
-void compare(unsigned angle)
+enum class Mode { Original, Short, Edges };
+void compare(unsigned angle,Mode mode)
 {
 	Image input,a,b;
 	before::DesktopQueue old;
@@ -56,7 +57,7 @@ void compare(unsigned angle)
 	unsigned wins=0;
 	for (unsigned i=0;i<N;++i) {
 		const int x=(29*i)%960,y=(43*i)%944;
-		const unsigned w=960,h=128+((i*73)%128);
+		const unsigned w=960,h=mode==Mode::Short ? 4+((i*73)%124) : 128+((i*73)%128);
 		input.data[(y*W+x)*4]^=0x75;
 		const auto baseline=[&]{run(old,src0,dst0,angle,before::Rect{x,y,w,h},first,i);};
 		if (i%2) baseline();
@@ -64,7 +65,13 @@ void compare(unsigned angle)
 		if (!(i%2)) baseline();
 		wins+=second.cpu[i]<first.cpu[i];
 		const unsigned dx=angle==90 ? H-y-h:y;
-		bytes+=4*w*((dx+h)/16-(dx+15)/16)*16;
+		const unsigned lead=(16-(dx&15))&15,tail=(dx+h)&15;
+		// Relative to the selected baseline. Original staged the
+		// whole rectangle, while e36a0f1 already streams its middle.
+		const unsigned edges=(lead&~3u)+(tail&~3u);
+		const unsigned saved=mode==Mode::Short ? (h&~3u)
+			: edges+(mode==Mode::Original ? h-lead-tail:0);
+		bytes+=4*w*saved;
 		if (i%32==31) assert(!memcmp(a.data,b.data,B));
 	}
 	printf("angle=%u n=%u projected_tile_write_bytes_avoided=%llu cpu_faster=%u GPU=NOT_RUN\n",
@@ -73,8 +80,10 @@ void compare(unsigned angle)
 	second.report("current");
 }
 }
-int main()
+int main(int argc,char** argv)
 {
-	compare(90);
-	compare(270);
+	assert(argc==1 || (argc==2 && (!strcmp(argv[1],"--short") || !strcmp(argv[1],"--edges"))));
+	const auto mode=argc==1 ? Mode::Original : !strcmp(argv[1],"--short") ? Mode::Short : Mode::Edges;
+	compare(90,mode);
+	compare(270,mode);
 }

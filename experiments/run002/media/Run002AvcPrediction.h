@@ -5,9 +5,9 @@
 namespace n150_media {
 
 // Top and bottom fields have the same POC in this progressive subset.
-// The two reference-list records use the pre-marking DPB order as local
-// frame stores (PicID remapping off). The caller must bind surfaces and
-// their collocated motion vectors in this exact order. No GPU addresses
+// Retained frame stores keep their number (PicID remapping off). Source
+// order is the pre-marking VA list. POCs, L0/L1 and the associated image
+// and motion vector tables use hardware store order. No GPU addresses
 // are accepted or generated. This is not a standalone decoder batch.
 struct AvcPrediction {
 	struct Owner {
@@ -20,9 +20,11 @@ struct AvcPrediction {
 		uint32_t words[10];
 	};
 	Owner sources[16];
+	unsigned stores[16],used;
+	unsigned width,height;
 	uint32_t poc[34];
 	List lists[2];
-	uint32_t listCount, sourceCount, counts, prediction;
+	uint32_t listCount, recordCount, sourceCount, counts, prediction;
 
 	// lookup reads a retired producer for a surface in the current pool.
 	// A stale surface with a matching integer handle is insufficient.
@@ -36,6 +38,8 @@ struct AvcPrediction {
 		if (p.kind>2 || (p.kind==2)!=(set.count==0)) return false;
 		AvcPrediction out{};
 		out.sourceCount=set.count;
+		out.width=set.width;
+		out.height=set.height;
 		for (unsigned i=0;i<set.count;++i) {
 			const auto& pic=set.refs[i];
 			auto& owner=out.sources[i];
@@ -46,10 +50,18 @@ struct AvcPrediction {
 			for (unsigned j=0;j<i;++j)
 				if (out.sources[j].surface==owner.surface || out.sources[j].serial==owner.serial)
 					return false;
-			out.poc[2*i]=out.poc[2*i+1]=uint32_t(pic.poc);
+			const auto store=pic.store;
+			if (store>=16 || (out.used&(1u<<store))) return false;
+			out.stores[i]=store;
+			out.used|=1u<<store;
+			out.poc[2*store]=out.poc[2*store+1]=uint32_t(pic.poc);
 		}
 		out.poc[32]=out.poc[33]=uint32_t(p.target.poc);
 		out.listCount=p.kind==2 ? 0:p.kind+1;
+		// ADL-N inherits WaDummyReference. For an I slice emit one
+		// empty REF_IDX record, without activating a prediction list.
+		out.recordCount=out.listCount ? out.listCount:1;
+		if (!out.listCount) out.lists[0].words[0]=0x71040008;
 		for (unsigned i=0;i<out.listCount;++i) {
 			const unsigned slot=i ? p.l1Index:p.l0Index;
 			const auto& ref=i ? p.l1:p.l0;
@@ -59,7 +71,7 @@ struct AvcPrediction {
 			auto* w=out.lists[i].words;
 			w[0]=0x71040008;
 			w[1]=i;
-			w[2]=0x80808000u|(slot<<1);
+			w[2]=0x80808000u|(out.stores[slot]<<1);
 			for (unsigned j=3;j<10;++j) w[j]=0x80808080u;
 			out.counts|=1u<<(16+8*i);
 		}

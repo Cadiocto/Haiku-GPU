@@ -92,7 +92,8 @@ struct ScreenDamage::Data {
 #if defined(__SSE2__)
 	// A 4x4 transpose. For 270 degrees load from the left edge and
 	// reverse the output rows. Only the aligned full-line path streams.
-	template<bool clockwise,bool direct>
+	enum class Target { Tile, Front, Stream };
+	template<bool clockwise,Target target>
 	static inline void quad(const uint8_t* src,ptrdiff_t colStep,uint8_t* out,
 		unsigned r,unsigned c) {
 		const auto* s=src+ptrdiff_t(c)*colStep+4*r;
@@ -104,9 +105,9 @@ struct ScreenDamage::Data {
 		const auto l1=_mm_unpacklo_epi32(d,e),h1=_mm_unpackhi_epi32(d,e);
 		const auto store=[&](__m128i v,unsigned i) {
 			const auto y=clockwise ? r+i:kRows-1-r-i;
-			const auto pitch=direct ? kHeight:kCols;
+			const auto pitch=target==Target::Tile ? kCols:kHeight;
 			auto* dst=reinterpret_cast<__m128i*>(out+4*(y*pitch+c));
-			if (direct) _mm_stream_si128(dst,v);
+			if constexpr (target==Target::Stream) _mm_stream_si128(dst,v);
 			else _mm_storeu_si128(dst,v);
 		};
 		store(_mm_unpacklo_epi64(l0,l1),0);
@@ -121,22 +122,23 @@ struct ScreenDamage::Data {
 		if (!clockwise) src-=4*(kRows-1);
 		for (unsigned c=0;c<kCols;c+=4)
 			for (unsigned r=0;r<kRows;r+=4)
-				quad<clockwise,false>(src,colStep,reinterpret_cast<uint8_t*>(out),r,c);
+				quad<clockwise,Target::Tile>(src,colStep,reinterpret_cast<uint8_t*>(out),r,c);
 	}
 
 	// supported() requires exactly 1200 pixels per front row. Complete
 	// four adjacent rows before starting four more write-combining streams.
 	// Keep the single publication fence in finishFront() after all rectangles.
-	template<bool clockwise>
-	static void streamRows(const uint8_t* src,ptrdiff_t colStep,uint8_t* dst,uint32_t span,
+	template<bool clockwise,Target target>
+	static void frontRows(const uint8_t* src,ptrdiff_t colStep,uint8_t* dst,uint32_t span,
 		uint32_t block) {
+		static_assert(target!=Target::Tile,"front stores only");
 		static_assert(kHeight%16==0 && kCols%16==0,"whole cache lines");
 		if (!clockwise) src-=4*(kRows-1);
 		for (uint32_t k=0;k<span;k+=block) {
 			const auto end=std::min(span,k+block);
 			for (unsigned r=0;r<kRows;r+=4)
 				for (uint32_t c=k;c<end;c+=4)
-					quad<clockwise,true>(src,colStep,dst,r,c);
+					quad<clockwise,target>(src,colStep,dst,r,c);
 		}
 	}
 #endif
@@ -156,31 +158,42 @@ struct ScreenDamage::Data {
 		for (uint32_t r=0;r<x1-x0;r+=kRows) {
 			const uint32_t rows=std::min(kRows,x1-x0-r);
 #if defined(__SSE2__)
-			// Match the 512-byte threshold of Run002StoreFrontRow. The
-			// scratch tile is 256 columns wide, but a shorter span can
-			// also stream its aligned interior without a tile roundtrip.
-			if (rows==kRows && y1-y0>=128 && !(base&3)) {
-				// Only the interior consists of full aligned cache lines.
-				// Stage both edges normally. Never expand damage or touch
-				// a neighboring window, even by one pixel.
-				const uint32_t prefix=((64-(base&63))&63)/4;
-				const uint32_t span=(y1-y0-prefix)&~15u;
+			if (rows==kRows && y1-y0>=4 && !(base&3)) {
 				const auto* line=origin+ptrdiff_t(r)*rowStep;
 				auto* target=dst.pixels+size_t(dy+r)*dst.pitch+dx*4;
+				// For short scrolls or partial cache lines, use ordinary stores
+				// to copy each complete quad. The staged tail never extends
+				// into adjacent clean pixels or a streaming store.
 				const auto edge=[&](uint32_t offset,uint32_t count) {
+					if (count>=4) {
+						const uint32_t span=count&~3u;
+						const auto* input=line+ptrdiff_t(offset)*colStep;
+						auto* output=target+offset*4;
+						if (clockwise) frontRows<true,Target::Front>(input,colStep,output,span,kCols);
+						else frontRows<false,Target::Front>(input,colStep,output,span,kCols);
+						offset+=span;
+						count-=span;
+					}
 					if (!count) return;
 					Run002StageQuarterTurn(line+ptrdiff_t(offset)*colStep,
 						colStep,rowStep,count,kRows,tile,kCols);
 					for (uint32_t i=0;i<kRows;++i)
 						Run002StoreFrontRow(target+size_t(i)*dst.pitch+offset*4,tile+i*kCols,count);
 				};
+				if (y1-y0<128) {
+					edge(0,y1-y0);
+					continue;
+				}
+				// Stream only whole aligned cache lines from 512 bytes.
+				const uint32_t prefix=((64-(base&63))&63)/4;
+				const uint32_t span=(y1-y0-prefix)&~15u;
 				edge(0,prefix);
 				const auto* src0=line+ptrdiff_t(prefix)*colStep;
 				// Reuse the same source lines for the next four rows.
 				// Leave the large-rectangle path at its original width.
 				const uint32_t block=y1-y0<kCols ? 32u:kCols;
-				if (clockwise) streamRows<true>(src0,colStep,target+prefix*4,span,block);
-				else streamRows<false>(src0,colStep,target+prefix*4,span,block);
+				if (clockwise) frontRows<true,Target::Stream>(src0,colStep,target+prefix*4,span,block);
+				else frontRows<false,Target::Stream>(src0,colStep,target+prefix*4,span,block);
 				edge(prefix+span,y1-y0-prefix-span);
 				continue;
 			}

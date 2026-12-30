@@ -12,6 +12,36 @@ unsigned pending=0,ordered=0,fences=0,direct=0;
 uintptr_t streamBase=0;
 unsigned streamCols=0,streamRows=0;
 bool seen[16][300];
+uintptr_t frontBase=0,clipBase=0;
+unsigned frontCols=0,ordinary=0;
+bool seenOrdinary[16][300];
+
+// The same intrinsic also writes the scratch tile for non-pixel alignment.
+// Only count direct front stores. Check the first and last byte of each,
+// even when the starting address is not aligned to a 16-byte vector.
+void ordinaryStore(__m128i* address,__m128i value)
+{
+	const uintptr_t p=uintptr_t(address);
+	if (frontBase && p>=frontBase && p-frontBase<4800*1920) {
+		assert(p-frontBase+16<=4800*1920);
+		if (clipBase) {
+			assert(p>=clipBase && !(p&3));
+			const auto row=(p-clipBase)/4800,offset=(p-clipBase)%4800;
+			assert(row<streamRows && offset+16<=4*frontCols);
+			const auto prefix=streamBase-clipBase;
+			if (streamCols && offset>=prefix)
+				assert(!(p&15) && offset>=prefix+4*streamCols);
+			else
+				assert(offset%16==0 && (!streamCols || offset+16<=prefix));
+			const auto word=offset/16;
+			assert(!seenOrdinary[row][word]);
+			seenOrdinary[row][word]=true;
+		}
+		ordinary+=4;
+		pending+=4;
+	}
+	_mm_storeu_si128(address,value);
+}
 
 void stream(__m128i* address,__m128i value)
 {
@@ -44,10 +74,12 @@ void finishRows(bool needed)
 
 // Only direct stores in N150ScreenDamage.cpp are interposed here.
 // The row helper above was already compiled from the unmodified header.
+#define _mm_storeu_si128 ordinaryStore
 #define _mm_stream_si128 stream
 #define Run002StoreFrontRow storeRow
 #define Run002FinishFrontTile finishRows
 #include "N150ScreenDamage.cpp"
+#undef _mm_storeu_si128
 #undef _mm_stream_si128
 #undef Run002StoreFrontRow
 #undef Run002FinishFrontTile
@@ -71,30 +103,42 @@ static void checkDirect()
 	uint64_t generation=0;
 	for (unsigned angle:{90,270}) for (unsigned phase=0;phase<64;++phase)
 	for (unsigned width:{7,8,9,16,17})
-	for (unsigned height:{127,128,129,143,144,191,192,193,254,255,256,257,511,1199,1200}) {
+	for (unsigned height:{1,2,3,4,5,6,7,8,15,16,17,31,32,63,64,96,124,125,126,
+		127,128,129,143,144,191,192,193,254,255,256,257,511,1199,1200}) {
 		auto* base=aligned+phase;
 		const Surface dst{base,4*1920*1200,1200,1920,4800};
-		const Rect damage{64,0,width,height};
-		const unsigned y=angle==90 ? 64:1920-64-width;
-		const unsigned x=angle==90 ? 1200-height:0;
+		// Exercise both ends of the first and last logical rows.
+		// Leave a full front row on either side for the guard checks.
+		const int left=height>=127 ? 64:(phase&4 ? 1:1919-int(width));
+		const int top=height>=127 || (phase&8) ? 0:1200-int(height);
+		const Rect damage{left,top,width,height};
+		const unsigned y=angle==90 ? left:1920-left-width;
+		const unsigned x=angle==90 ? 1200-top-height:top;
 		auto* start=base+y*4800;
 		memset(start-64,0xcd,width*4800+128);
 		const auto first=uintptr_t(start)+x*4;
+		frontBase=uintptr_t(base);
+		clipBase=first;
+		frontCols=height;
+		memset(seenOrdinary,0,sizeof(seenOrdinary));
 		streamBase=(first+63)&~uintptr_t(63);
 		const auto end=(first+height*4)&~uintptr_t(63);
 		streamCols=height>=128 && !(phase&3) ? (end-streamBase)/4:0;
 		streamRows=width&~7u;
 		memset(seen,0,sizeof(seen));
 		out={};
-		ordered=fences=direct=0;
+		ordered=fences=direct=ordinary=0;
 		++generation;
 		assert(q.presentCompleted(src,dst,angle,generation,{generation,false},&damage,1,out)
 			==Queue::Transfer::Held);
-		assert(!pending && !fences && !direct);
+		assert(!pending && !fences && !direct && !ordinary);
 		assert(q.presentCompleted(src,dst,angle,generation,{generation,true},&damage,1,out)
 			==Queue::Transfer::Published);
 		assert(!pending && fences==1 && ordered==width*height && out.pixels==ordered);
-		assert(direct==streamRows*streamCols);
+		const unsigned lead=streamCols ? (streamBase-first)/4:0;
+		const unsigned tail=height-lead-streamCols;
+		const unsigned ordinaryCols=phase&3 ? 0:(lead&~3u)+(tail&~3u);
+		assert(direct==streamRows*streamCols && ordinary==streamRows*ordinaryCols);
 		for (unsigned row=0;row<width;++row) for (unsigned i=0;i<1200;++i) {
 			uint32_t pixel;
 			memcpy(&pixel,start+row*4800+i*4,4);
@@ -106,9 +150,9 @@ static void checkDirect()
 			assert(start[i-64]==0xcd && start[width*4800+i]==0xcd);
 	}
 	receipt=nullptr;
-	streamBase=0;
+	streamBase=frontBase=clipBase=0;
 	assert(q.close());
-	puts("PASS aligned front stores, 9600 clips, all 64 phases, 90/270, exactly one fence, guards");
+	puts("PASS aligned front stores and short transpose, 21760 clips, all 64 phases, 90/270, exactly one fence, guards");
 }
 
 int main()
@@ -117,6 +161,7 @@ int main()
 	std::vector<uint8_t> logical(1920*1200*4,0x33),front(logical.size());
 	const Surface src{logical.data(),logical.size(),1920,1200,7680};
 	checkDirect();
+	frontBase=uintptr_t(front.data());
 	const Surface dst{front.data(),front.size(),1200,1920,4800};
 	for (unsigned angle:{90,270}) {
 		Queue q;

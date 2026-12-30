@@ -18,6 +18,8 @@ public:
 		VASurfaceID surface;
 		unsigned number;
 		int32_t poc;
+		// Stable while retained, independent of the moving VA list.
+		unsigned store=16;
 	};
 	struct Plan {
 		uint64_t epoch;
@@ -196,8 +198,22 @@ public:
 				--next.count; // sliding window, oldest short-term writer
 			}
 			if (next.count>=capacity || find(current.number)>=0) return false;
+			// PicID remapping is off. Keep the surviving stores and give
+			// the new reference the first free one. Only the next picture
+			// can use this assignment, even when MMCO freed a store that
+			// THIS slice still needs.
+			bool occupied[16]{};
+			for (unsigned i=0;i<next.count;++i) {
+				const auto store=next.refs[i].store;
+				if (store>=capacity || occupied[store]) return false;
+				occupied[store]=true;
+			}
+			unsigned store=0;
+			while (store<capacity && occupied[store]) ++store;
+			if (store==capacity) return false;
+			plan.target.store=store;
 			for (unsigned i=next.count;i>0;--i) next.refs[i]=next.refs[i-1];
-			next.refs[0]=current;
+			next.refs[0]=plan.target;
 			++next.count;
 		}
 		if (pic.entropy_coding_mode_flag && !key
@@ -230,7 +246,7 @@ public:
 	struct DependencySet {
 		Plan current;
 		Picture refs[16];
-		unsigned count;
+		unsigned count,width,height;
 	};
 	bool dependencies(uint64_t epoch,uint64_t serial,VASurfaceID surface,DependencySet& out) const
 	{
@@ -238,6 +254,8 @@ public:
 		if (!pending || lost || draining || generation!=epoch || plan.epoch!=epoch
 			|| plan.target.serial!=serial || plan.target.surface!=surface) return false;
 		out.current=plan;
+		out.width=16u*(next.width+1);
+		out.height=16u*(next.height+1);
 		if (plan.kind!=2) {
 			out.count=state.count;
 			for (unsigned i=0;i<state.count;++i) out.refs[i]=state.refs[i];
