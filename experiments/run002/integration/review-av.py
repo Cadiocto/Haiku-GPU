@@ -426,7 +426,7 @@ def vld_route(lines, rows, pid, *, complete=True):
 
 
 def evaluate_capture(text, fps=0, *, vld=False):
-    require(fps in (0, 30, 60), "invalid private A/V rate")
+    require(fps in (0, 24, 30, 60), "invalid private A/V rate")
     require(not vld or fps == 60, "VLD requires the private 60 fps capture")
     fields, pattern, limit = (MINUTE_FIELDS, MINUTE, 12) if fps else (FIELDS, METRICS, 4)
     require(len(text) <= limit*1024*1024, "oversized A/V capture")
@@ -480,7 +480,7 @@ def evaluate_capture(text, fps=0, *, vld=False):
 
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
-        raise SystemExit("usage: review-av.py av.log [30|60|60-vld]")
+        raise SystemExit("usage: review-av.py av.log [24|30|60|60-vld]")
     vld = len(sys.argv) == 3 and sys.argv[2] == "60-vld"
     fps = 60 if vld else int(sys.argv[2]) if len(sys.argv) == 3 else 0
     with Path(sys.argv[1]).open("rb") as stream:

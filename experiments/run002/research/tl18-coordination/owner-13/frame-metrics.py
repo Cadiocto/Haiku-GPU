@@ -115,7 +115,7 @@ def player(files, key, report):
         return dict(status='NOT_OBSERVED' if not record else 'BLOCKED',
                     phase=record.get('phase') if record else None)
     vld = key == 'avc60'
-    name = {'audio30': 'av30.log', 'audio60': 'av60.log', 'avc60': 'vld60.log'}[key]
+    name = {'audio24': 'av24.log', 'audio30': 'av30.log', 'audio60': 'av60.log', 'avc60': 'vld60.log'}[key]
     fields = PLAYER.EVENTS | ({'VLD_OPEN','VLD_FRAME','VLD_CLOSE'} if vld else set())
     traces = PLAYER.traces(files[name].decode(errors='replace').splitlines(), 65536, events=fields)
     rows = traces[record['pid'], record['controller']]
@@ -158,7 +158,7 @@ def analyze(path, source):
             result['stores'] = store_series(CAD['rows'](files, 'desktop.log'), steady['start_us'],
                                              steady['end_us'], result['mode'])
             result['all_app_server'] = cadence['delivery']['app_server']
-    result['players'] = {key: player(files, key, review) for key in ('audio30', 'audio60', 'avc60')}
+    result['players'] = {key: player(files, key, review) for key in ('audio24', 'audio30', 'audio60', 'avc60')}
     result['status'] = 'RECORDED' if result['sync'] or any(p['status'] == 'VIEW_SYNC'
                                   for p in result['players'].values()) else 'NOT_OBSERVED'
     return result
@@ -217,7 +217,7 @@ def owner(result):
     rows += ['', '## Минутные отрезки MediaPlayer', '',
              'Поздним считается возврат Sync на период ролика или больше после PTS. '
              'Учитываются метки кадров в окне воспроизведения.']
-    for key, name in [('audio30','CPU 30'), ('audio60','CPU 60'), ('avc60','AVC 60')]:
+    for key, name in [('audio24','CPU 24'), ('audio30','CPU 30'), ('audio60','CPU 60'), ('avc60','AVC 60')]:
         p = result['players'][key]
         rows += ['', f'### {name}']
         if p['status'] != 'VIEW_SYNC':

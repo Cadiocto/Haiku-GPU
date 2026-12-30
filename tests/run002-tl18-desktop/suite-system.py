@@ -398,7 +398,8 @@ case "$*" in
         kernel "N150_MEDIA_RETURN gen=73 profile=1024 team=$worker file=$file last=$stop stop=$stop returned=1"
         if [[ $FAULT == vld_partial ]]; then exec "$LAB/avsuite" partial 60; fi
         exec "$LAB/avsuite" ok 60 ;;
-    --suite-av|--suite-av30|--suite-av60)
+    --suite-av|--suite-av24|--suite-av30|--suite-av60)
+        if [[ $FAULT == vld_complete && $1 == --suite-av24 ]]; then exec "$LAB/avcpu" ok 24; fi
         if [[ $MODE == av_fault && $1 == --suite-av30 ]]; then
             echo 'N150_AV_RESULT state=ERROR phase=close closed=0 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE'
             exit 1
@@ -618,6 +619,9 @@ fi
             "-DN150_TEST_VLD_MINUTE", "-DN150_SUITE_AV_MODEL", "-I"+str(work),
             "-I"+str(ROOT/"integration"), Path(__file__).with_name("av-session.cpp"),
             "-o", work/"avsuite"], check=True)
+    sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            "-I"+str(work), "-I"+str(ROOT/"integration"), Path(__file__).with_name("av-session.cpp"),
+            "-o", work/"avcpu"], check=True)
     for src, binary in ((relocate(APP / 'N150SuiteReport.cpp'), data / 'n150_suite_report'),
                         (SAMPLES, work / 'samples')):
         sp.run([os.environ.get('CXX', 'g++'), '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -796,6 +800,9 @@ def verify(work):
                     'missing minute trace')
             require(calls.index('--capture-av60-vld') < calls.index('--finish-session') < calls.index('--suite-av'),
                     'unsafe capture order')
+            if mode == 'vld_complete':
+                require(has('Audio24 SOFTWARE') and calls.count('--suite-av24') == 1,
+                        'missing genuine-rate CPU reference')
         elif mode.startswith('vld_'):
             require(has('AVC60 FAIL') and has('Release NOT TESTED'), 'unverified return, rows='+repr(rows))
             no_calls('--finish-session', '--suite-av')
@@ -862,7 +869,7 @@ def verify(work):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('measured', 'slow_return', 'reused_tag'):
-            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'GL blend PASS', 'GL depth PASS', 'GL window PASS', 'Audio BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
+            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS', 'GL triangle PASS', 'GL blend PASS', 'GL depth PASS', 'GL window PASS', 'Audio BLOCKED', 'Audio24 BLOCKED', 'Audio30 BLOCKED', 'Audio60 BLOCKED'):
                 require(has(field), 'missing '+field)
             require(has('h264-ip PASS') == (mode != 'reused_tag'), 'bad serial handoff')
             require(calls.count('--qualify-') == (6 if mode != 'reused_tag' else 2), 'repeated qualification')

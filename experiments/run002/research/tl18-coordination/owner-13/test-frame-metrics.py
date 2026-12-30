@@ -100,7 +100,7 @@ def player_minutes(work):
     sp.run([os.environ.get('CXX', 'g++'), '-std=c++17', '-Wall', '-Wextra', '-Werror',
             '-I'+str(work), '-I'+str(root/'integration'), source, '-o', target], check=True)
     reader = runpy.run_path(str(root/'integration/review-av.py'))['evaluate_capture']
-    for mode, fps in [('delay',30), ('phase_delay',30), ('ok',60)]:
+    for mode, fps in [('ok',24), ('delay',30), ('phase_delay',30), ('ok',60)]:
         run = sp.run([target, mode, str(fps)], check=True, capture_output=True)
         log = run.stderr + run.stdout
         item = reader(log, fps)
@@ -113,7 +113,7 @@ def player_minutes(work):
             assert data['frames']['missing_fraction'] == 3/1800 and data['gaps']['longest'] == 2
         if mode == 'phase_delay':
             assert data['offset']['longest'] == 3 and data['offset']['fraction'] == 3/1800
-    print('PASS CPU player fps=30/60 missing=3/1800 repeats=1 consecutive_late=3 MODEL=1')
+    print('PASS CPU player fps=24/30/60 missing=3/1800 repeats=1 consecutive_late=3 MODEL=1')
 
 
 def test_capture(work):
@@ -126,6 +126,9 @@ def test_capture(work):
     assert result['sync']['cpu_bitmap']['steady']['op_us']['copy']['n'] == 224
     assert result['stores']['status'] == 'NOT_OBSERVED' and result['scanout'] == 'UNMEASURED'
     assert result['players']['audio60']['status'] == 'BLOCKED'
+    cpu24 = result['players']['audio24']
+    assert cpu24['status'] == 'VIEW_SYNC' and cpu24['decode'] == 'CPU' and cpu24['fps'] == 24
+    assert cpu24['frames']['expected'] == cpu24['frames']['distinct_ids'] == 1440
     av = result['players']['avc60']
     assert av['frames']['missing_ids'] == 0 and av['frames']['expected'] == 3600
     assert av['worker_frames'] == 3780 and av['gaps']['us']['n'] == 3599 and av['av']['pairs'] == 3600

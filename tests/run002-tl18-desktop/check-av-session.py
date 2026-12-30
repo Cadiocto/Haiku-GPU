@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as work:
     print("AV_SESSION_HOST=PASS model_frames=400 negative=12 tamper_rejected=8 decoded_label_tests=1200 "
           "clock=MOCK media=MOCK closed=1 GPU=NOT_RUN")
     minutes = {}
-    for mode, fps in (("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
+    for mode, fps in (("ok", 24), ("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
                       ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),
                       ("phase_delay", 30), ("gap", 30), ("partial", 30),
                       ("wrong_size", 60), ("wrong_rate", 60), ("wrong_pcm", 30),
@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as work:
         assert d["route_checks"] == 6 and d["mixer_input"]["rate_millihz"] == 48000000
         assert d["physical_output"] == dict(node=2, rate_millihz=44100000, channels=2,
                                              format=2, buffer_bytes=4096)
-        assert [x["id"] for x in d["app_server_logical"]] == [fps*18//10-1, (fps*251+3)//4-1]
+        assert [x["id"] for x in d["app_server_logical"]] == [(fps*18+9)//10-1, (fps*251+3)//4-1]
         m = info["metrics"]
         assert m["fps"] == fps and m["window_us"] == 60000000 and m["expected"] == fps*60
         assert m["system_busy_permille"] == 500 and m["player_milli_cores"] == 1250
@@ -141,6 +141,19 @@ with tempfile.TemporaryDirectory() as work:
                 except ValueError:
                     continue
                 raise AssertionError("accepted wrong fps "+str(wrong))
+    # A genuine 24fps minute has 1440 labels, not the 1500 of a 25fps stream.
+    log24 = minutes[24]
+    for wrong in (25, 30, 60):
+        try:
+            reader.evaluate_capture(log24, wrong)
+        except ValueError:
+            continue
+        raise AssertionError("accepted 24fps as "+str(wrong))
+    p24 = reader.evaluate_capture(log24, 24)
+    assert p24["analysis"]["frames"]["expected"] == 1440
+    assert p24["analysis"]["frames"]["distinct_ids"] == 1440
+    assert p24["metrics"]["cadence_p50_us"] in (41666, 41667)
+    print("AV24_HOST=PASS model_labels=1440 rate_mismatches_rejected=3 CPU_ONLY=1")
     # A perfectly labelled CPU bitmap and a running mock speaker route
     # cannot certify the explicit VLD request if no worker ever opened.
     run = sp.run([binary, "missing_worker", "60"], capture_output=True, timeout=5)
@@ -148,10 +161,10 @@ with tempfile.TemporaryDirectory() as work:
     blocked = reader.evaluate_capture(run.stderr + run.stdout, 60, vld=True)
     assert (blocked["state"], blocked["phase"], blocked["decode"]) == ("BLOCKED", "worker", "NONE")
     print("AV_MISSING_VLD_WORKER=BLOCKED decode=NONE")
-    print("AV_MINUTE_HOST=PASS model_rates=30,60 altered_logs=17 negative=18 logical_reads=2 output_hz=44100 missed_run=2 late_run=3 gap_us=500000 "
+    print("AV_MINUTE_HOST=PASS model_rates=24,30,60 altered_logs=17 negative=18 logical_reads=2 output_hz=44100 missed_run=2 late_run=3 gap_us=500000 "
           "clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN")
 
-    for fps in (30, 60):
+    for fps in (24, 30, 60):
         for mode in ("edges", "drift", "edge_gap"):
             run = sp.run([binary, mode, str(fps)], capture_output=True, timeout=15, check=True)
             data = reader.evaluate_capture(run.stderr+run.stdout, fps)
@@ -183,7 +196,7 @@ with tempfile.TemporaryDirectory() as work:
 
     # Start between source ticks and keep a nonzero state activation offset.
     row = reader.playback.Row
-    for fps in (30, 60):
+    for fps in (24, 30, 60):
         start = 1000001
         states = [row("OPEN_RESULT", 0, -1, 0, 0, 0, 0),
                   row("STATE", 1, -1, 1000000//fps, 1, 0, 1)]
@@ -218,5 +231,5 @@ with tempfile.TemporaryDirectory() as work:
         member = files[f"av{fps}.log"]
         assert member == body
         assert reader.evaluate_capture(member, fps)["analysis"]["frames"]["distinct_ids"] == fps*60
-    print("AV_REPLAY_HOST=PASS fps=30,60 edge_skips=5 repeat_gap=1 drift_us=-5000 "
+    print("AV_REPLAY_HOST=PASS fps=24,30,60 edge_skips=5 repeat_gap=1 drift_us=-5000 "
           "clock_delta_us=5995 missing_edge_drift=UNKNOWN altered_returns=4 CRC=OK GPU=NOT_RUN")

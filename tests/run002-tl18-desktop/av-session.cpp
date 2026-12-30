@@ -406,7 +406,7 @@ int main(int argc,char** argv)
         assert(n150_av::label(pic.data.data(),pic.BitsLength(),pic.BytesPerRow(),stride)==-1);
         assert(n150_av::label(pic.data.data(),pic.BitsLength()-1,pic.BytesPerRow(),stride)==-1);
     }
-    if (fps==30 || fps==60) {
+    if (fps==24 || fps==30 || fps==60) {
         for (int stride : {2,4}) {
             BBitmap pic(stride);
             for (unsigned frame=0;frame<fps*65;++frame) {

@@ -54,6 +54,8 @@ START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
 		&& strcmp(argv[1], "--suite-av") == 0)
 		return argc == 2 ? n150_av::run() : 1;
 	if (argc >= 2 && argv != NULL && argv[1] != NULL) {
+		if (strcmp(argv[1], "--suite-av24") == 0)
+			return argc == 2 ? n150_av::run(24) : 1;
 		if (strcmp(argv[1], "--suite-av30") == 0)
 			return argc == 2 ? n150_av::run(30) : 1;
 		if (strcmp(argv[1], "--capture-av60-vld") == 0)

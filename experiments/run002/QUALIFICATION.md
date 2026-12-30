@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · 1080p24 · независимый программный эталон
+
+Linux FFmpeg 7.1.6: AV_CLIP_HOST=PASS, 1560 кадров 24 fps и 3120000 PCM stereo samples; неверный 25 fps отвергнут. AV_SESSION_HOST/AV_MINUTE_HOST/AV_REPLAY_HOST PASS 24/30/60 (mock). Полный сценарий AV24_ARCHIVE_HOST=PASS: 1440 меток, 3 tamper + missing. Frame-metrics конечный повтор PASS, ZIP32 65 members CRC PASS 27 refusals, HOST_SUITE_STAGE PASS 36 marker refusals. Обычный suite-system 146, review-suite 196 на промежуточной версии; финальный повтор системного комплекта в работе. Нативная компиляция, GPU, физические панель/звук NOT_RUN. Ни один результат CPU/модели не повышает аппаратную приёмку.
+
+[Вход 0755a547](https://github.com/Cadiocto/Haiku-GPU/commit/0755a547508e644ce31c9daf9a79999dac75ecec)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · независимая сверка №16 · интервалы CPU и BView
 
 Linux x86_64, штатный C++ отчётчик собран и проверен с UBSan командой python3 -B tests/run002-tl18-desktop/check-suite-pacing.py: до правки новая регрессия rc=1, после rc=0, synthetic=1 negatives=106 hardware_verdict=NONE. Четыре новых временных сценария отвергнуты. GPU/PANEL/NATIVE=NOT_RUN для этой правки. Снимок тимлида: verify.sh --replay PASS и software-gl.sh PASS, старый native audit ожидаемо FAIL, 4096×317 DWORD эквивалентны, llvmpipe/softpipe 262144 байта совпали.

@@ -21,7 +21,7 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle blend depth present video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip vldready vld60 vldback finish av av30 av60'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle blend depth present video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip vldready vld60 vldback finish av av24 av30 av60'.split()
 GL_MODES = ('compute', 'draw', 'texture', 'triangle', 'blend', 'depth')
 SCENES = {'triangle': (3032, 14), 'blend': (2192, 14), 'depth': (3984, 13)}
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
@@ -90,7 +90,7 @@ def read_zip(path):
                         'local header mismatch')
                 pos += 30+len(name)+entry.file_size
                 data = z.read(entry)  # reads the complete member and checks CRC32
-                minute = name in ('av30.log', 'av60.log', 'vld60.log')
+                minute = name in ('av24.log', 'av30.log', 'av60.log', 'vld60.log')
                 require(len(data) == entry.file_size and b'\0' not in data and
                         (not minute or len(data) <= 12 << 20) and
                         data.count(b'\n') <= (70000 if minute else 20000),
@@ -375,12 +375,12 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio30', 'Audio60', 'AVC60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
+              *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio24', 'Audio30', 'Audio60', 'AVC60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
         result[m[1]] = m[2]
-    required = {'RCS0', 'VCS0 IP', 'EGL reference', *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio30', 'Audio60', *PROFILES}
+    required = {'RCS0', 'VCS0 IP', 'EGL reference', *('GL '+n for n in GL_MODES), 'GL window', 'Audio', 'Audio24', 'Audio30', 'Audio60', *PROFILES}
     require(required <= result.keys() and ('2D / Layers' in result or {'2D', 'CPU', 'Layers'} <= result.keys()),
             'missing summary items')
     return result
@@ -401,6 +401,7 @@ def result_index(files, build, claims):
               'EGL reference': ('EGL', 'CPU', 'reference.log'), 'HCP Main': ('decode', 'VCS0', 'mainclip.log'), 'HCP Main10': ('decode', 'VCS0', 'tenclip.log'),
               'VP9 Profile0': ('decode', 'VCS0', 'vpclip.log'), 'VP9 Profile2': ('decode', 'VCS0', 'deepclip.log'),
               'Audio': ('MediaKit_audio', 'CPU', 'av.log'),
+              'Audio24': ('MediaKit_audio', 'CPU', 'av24.log'),
               'Audio30': ('MediaKit_audio', 'CPU', 'av30.log'),
               'AVC60': ('MediaKit_AVC', 'UNKNOWN', 'vld60.log'),
               'Audio60': ('MediaKit_audio', 'CPU', 'av60.log'),
@@ -1259,14 +1260,14 @@ def review(path, expected=None):
         parser = Path(__file__).resolve().parents[3]/'integration/review-av.py'
         require(parser.is_file(), 'missing audio reviewer')
         evaluate = runpy.run_path(str(parser))['evaluate_capture']
-        for suffix in ('','30','60'):
+        for suffix in ('','24','30','60'):
             label, key = 'Audio'+suffix, 'av'+suffix
             path = key+'.log'
             if claims.get('Release') != 'PASS':
                 require(key not in codes and path not in files and claims[label] == 'NOT TESTED',
                         'audio before release')
                 continue
-            require(key in codes, 'missing audio capture')
+            require(key in codes and path in files, 'missing audio capture')
             options = {'fps': int(suffix)} if suffix else {}
             av = report['audio'+suffix] = evaluate(files[path], **options)
             require((claims[label], codes[key]) ==

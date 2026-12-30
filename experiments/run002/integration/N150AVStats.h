@@ -15,7 +15,7 @@ inline int label(const uint8_t* bits, int64_t bytes, int64_t pitch, int stride, 
 	if (!bits || (stride != 2 && stride != 4) || pitch < 1920*stride
 		|| bytes <= 0 || pitch > bytes/1080)
 		return -1;
-	if (fps && fps!=30 && fps!=60)
+	if (fps && fps!=24 && fps!=30 && fps!=60)
 		return -1;
 	int value = 0;
 	for (int i=0; i<(fps ? 12 : 10); ++i) {

@@ -1588,6 +1588,7 @@ av_reference() {
     fi
 }
 av_reference av Audio 75 25
+av_reference av24 Audio24 105 24
 av_reference av30 Audio30 105 30
 av_reference av60 Audio60 105 60
 # Compact routing index for the owner. Its rows must agree with the
@@ -1616,7 +1617,7 @@ result_index() {
             'VP9 Profile0') layer=decode backend=VCS0 trace=vpclip.log ;;
             'VP9 Profile2') layer=decode backend=VCS0 trace=deepclip.log ;;
             AVC60) layer=MediaKit_AVC backend=UNKNOWN trace=vld60.log ;;
-            Audio|Audio30|Audio60) layer=MediaKit_audio backend=CPU trace=av${label#Audio}.log ;;
+            Audio|Audio24|Audio30|Audio60) layer=MediaKit_audio backend=CPU trace=av${label#Audio}.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;

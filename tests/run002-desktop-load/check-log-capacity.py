@@ -30,7 +30,7 @@ header = 'KERN: '
 intro = ''.join(header+line for line in boot)
 parse = runpy.run_path(str(APP/'review-cadence.py'))['stores']
 review = runpy.run_path(str(RUN/'research/tl18-coordination/owner-13/review-suite.py'))
-assert script.index('\nfinish_session\n') < script.index('\nav_reference av30 Audio30 105 30\n')
+assert script.index('\nfinish_session\n') < script.index('\nav_reference av24 Audio24 105 24\n') < script.index('\nav_reference av30 Audio30 105 30\n')
 assert 'av_reference av60 Audio60 105 60' in script and '++n<=16000' in script
 assert 'c->completed%16' in (RUN/'kernel/NativeRenderService.cpp').read_text()
 daemon = (source/'src/servers/syslog_daemon/syslog_output.cpp').read_text()

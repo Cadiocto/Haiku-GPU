@@ -277,7 +277,8 @@ struct Session {
 		phase="clip";
 		entry_ref ref;
 		const auto fps=N150PlaybackTrace::Rate();
-		const char* clip=fps==30 ? "/boot/system/data/n150-av-30.mkv"
+		const char* clip=fps==24 ? "/boot/system/data/n150-av-24.mkv"
+			: fps==30 ? "/boot/system/data/n150-av-30.mkv"
 			: fps==60 ? "/boot/system/data/n150-av-60.mkv"
 			: "/boot/system/data/n150-av-reference.mkv";
 		if (get_ref_for_path(clip,&ref)!=B_OK)
@@ -456,7 +457,7 @@ inline int run(unsigned fps=0,bool vld=false)
 		return n150_av::result(rc,phase,closed,vld);
 	};
 	if (vld && fps!=60) return result(1,"rate",true);
-	if (fps && fps!=30 && fps!=60) return result(1,"rate",true);
+	if (fps && fps!=24 && fps!=30 && fps!=60) return result(1,"rate",true);
 	N150PlaybackTrace::Rate()=fps;
 	if (getuid()!=geteuid() || getgid()!=getegid() || unsetenv("RENKU_N150_VAAPI_DEVICE")
 		|| (vld ? setenv("RENKU_N150_PRIVATE_VA","renku-ip-minute",1)

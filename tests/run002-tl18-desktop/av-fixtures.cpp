@@ -172,8 +172,9 @@ static void test(const char* path,int fps,int seconds)
 
 int main(int argc,char** argv)
 {
-	assert(argc==4);
+	assert(argc==5);
 	test(argv[1],25,24);
-	test(argv[2],30,65);
-	test(argv[3],60,65);
+	test(argv[2],24,65);
+	test(argv[3],30,65);
+	test(argv[4],60,65);
 }

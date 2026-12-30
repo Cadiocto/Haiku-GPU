@@ -112,8 +112,8 @@ def main(work):
         rejected += 1
 
     # Long captures can contain a clock, audio and video row for every
-    # delivery. Only the three one-minute traces get the extended line budget.
-    for key, n, expected in (('av.log',20001,False), ('av30.log',70000,True),
+    # delivery. Only the four one-minute traces get the extended line budget.
+    for key, n, expected in (('av.log',20001,False), ('av24.log',70000,True), ('av30.log',70000,True),
                              ('vld60.log',70001,False), ('av60.log',70001,False), ('av60.log',0,False)):
         archive = work/'bounds.zip'
         with zipfile.ZipFile(archive, 'w') as stream:
@@ -246,6 +246,7 @@ def main(work):
             change('kernel.log', 'bytes=3032 objects=14', 'bytes=3024 objects=14', 'GL triangle')
             change('av.log', 'phase=output', 'phase=complete', 'Release')
             change('av.log', 'decode=CPU', 'decode=GPU', 'Release')
+            change('av24.log', 'closed=1', 'closed=0', 'Release')
             change('av30.log', 'closed=1', 'closed=0', 'Release')
             change('av60.log', 'scanout=UNMEASURED', 'scanout=OK', 'Release')
             assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
@@ -376,8 +377,22 @@ def main(work):
     assert minute['vd0']['csb_id'] == 1797 and minute['metrics']['paired'] == 3600
     assert minute['bcs_before'] == 55 and minute['bcs_after'] == 56
     assert minute['hardware_verdict'] == 'NONE' and minute['simultaneous_gpu_execution'] == 'NOT_MEASURED'
+    cpu24 = report['audio24']
+    assert report['reported']['Audio24'] == 'SOFTWARE' and cpu24['state'] == 'RECORDED'
+    assert cpu24['decode'] == 'CPU' and cpu24['fps'] == 24
+    assert cpu24['analysis']['frames']['distinct_ids'] == cpu24['metrics']['paired'] == 1440
     with zipfile.ZipFile(path) as z:
         baseline = {k: z.read(k).decode() for k in z.namelist()}
+    for old, new in (('fps=24', 'fps=25'), ('views=1440', 'views=1439'),
+                     ('paired=1440', 'paired=1439'), ('decode=CPU', 'decode=GPU')):
+        change('av24.log', old, new, 'Release')
+    missing = work/'missing24.zip'
+    with zipfile.ZipFile(missing, 'w') as archive:
+        for name, body in baseline.items():
+            if name != 'av24.log':
+                archive.writestr(name, body)
+    assert 'Release' in cli(missing, 1)['rejected']
+    rejected += 1
     for old, new in (('serial=2103 id=57', 'serial=2103 id=58'),
                      ('serial=3843 id=1797', 'serial=3843 id=1798'),
                      ('file=104 last=3843', 'file=103 last=3843'), ('stop=3843', 'stop=3842'),

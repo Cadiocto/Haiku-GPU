@@ -18,6 +18,7 @@ AV_NAME = 'n150-av-reference.mkv'
 AV_SHA = 'fe8a4cd486bfa8175441d67442ad3c3573123d3b7fe7addc23494e1653748983'
 AV_SPECS = {
     25: (AV_NAME, 4709275, AV_SHA),
+    24: ('n150-av-24.mkv', 12782948, '0f3bf2ab0a043a5d313ac66fdfc63d0a4937cf92789f9f40856c8b87323ecc01'),
     30: ('n150-av-30.mkv', 12869154, '59e24e9cab7566fd40192956f3d5f78052334324545fbe3523e73f12d34c3b03'),
     60: ('n150-av-60.mkv', 13109235, '15436bddb401df4aeb083b9fcf051cc0592a4d2dea7f01b62feb1d1e4f0a11d9'),
 }
@@ -37,7 +38,7 @@ COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sl
 MANUAL = {
     'data/n150-direct/N150Player': (b'--suite-window', b'N150_PLAYER_FRAME ', b'N150_PLAYER_WINDOW ',
         b'--suite-av', b'N150_AV_METRICS ', b'N150_AV_RESULT ', b'N150_AV_ROUTE ', b'n150-av-reference.mkv',
-        b'--suite-av30', b'--suite-av60', b'N150_AV_MINUTE ', b'n150-av-30.mkv', b'n150-av-60.mkv'),
+        b'--suite-av24', b'n150-av-24.mkv', b'--suite-av30', b'--suite-av60', b'N150_AV_MINUTE ', b'n150-av-30.mkv', b'n150-av-60.mkv'),
     'data/n150-va/iris-client': (b'IRIS_FD file=', b'--blend-iris', b'--depth-iris',
                                    b'N150_WINDOW_OUTPUT', b'FAIL picture transport'),
     'data/n150-va/n150-va-direct': (b'N150_VA_OPEN clip=', b'N150_DECODE clip='),

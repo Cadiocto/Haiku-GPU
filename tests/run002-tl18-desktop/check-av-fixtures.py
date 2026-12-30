@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Decode all three A/V fixtures. Use TL18 private FFmpeg 6.1.5 or a system SDK."""
+"""Decode all four A/V fixtures. Use TL18 private FFmpeg 6.1.5 or a system SDK."""
 import os
 from pathlib import Path
 import shlex
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as work:
     folder = Path(work)
     (folder/"raw.inc").write_text(raw[start:end])
     files = []
-    for fps in (25, 30, 60):
+    for fps in (25, 24, 30, 60):
         file = folder/suite_live.AV_SPECS[fps][0]
         file.write_bytes(suite_live.av_clip(fps))
         files.append(file)
