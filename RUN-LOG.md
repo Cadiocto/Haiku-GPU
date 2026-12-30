@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Две текстуры, альфа и поворот в одном GL-контексте
+
+На Linux g++ -std=c++17 -O2 -Wall -Wextra -Werror с include Mesa и -ldl. --blend-software для llvmpipe и softpipe, rc=0, по 32768 пикселей и два отказа устаревшей ориентации. На обоих адаптерах также прошли triangle, обычные 32 кадра, 32 текстуры и 4 панели. На llvmpipe проверен compute.
+
+[Входной SHA 75b2533f](https://github.com/Cadiocto/Haiku-GPU/commit/75b2533f7668e3595f4b6daff495081761b064c9)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Штатный raw_decoder, проверка страниц и закрытие VA
 
 Iris CPU #28 52737576274 PASS на 766f9a2f. ZIP a91b6c167ff0f5d12746dfc37c98b25d9a06c7f61708bc7863e69b0160fa148d проверен, SHA256SUMS OK. triangle-reference.py и cmp PASS, check-reference.py #27/#28 PASS 38 объектов, 16 подмен. Окно #30 ZIP c68e4ef3a4851a4e288519c513bc24f70ada092d812d3c4ecfdd1d5871a46954 проверено, llvmpipe 22 кадра, 386 отказов. После правок test_suite_live.py и vm-runs.sh на pinned OS rc=0. В модели 16033 страницы, 133 запроса, при разделении 135. Разрывы и неполные ответы отклонены. ASan+UBSan check-direct.sh с N150_TEST_COPY=only подтвердил для 8/10 бит один вызов и отсутствие повтора после двух видов отказа.

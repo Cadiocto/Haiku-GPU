@@ -577,6 +577,93 @@ GLuint textureProgram(bool video=false)
 	check(ok,"texture program link");
 	return p;
 }
+// Offscreen RGBA8UI layers. The first file rotates the foreground by
+// one quarter turn and the second by three. Validate all four channels
+// independently of the shader and distinguish both orientations.
+static bool blendMatches(const uint8_t* rgba,unsigned turn)
+{
+	for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+		unsigned u=x/4,v=y/4;
+		for (unsigned r=0;r<turn;++r) {
+			const auto t=31-u;
+			u=v;
+			v=t;
+		}
+		const unsigned a=85*((u+v+1)%4);
+		const unsigned bg[]={3*(x/2),2*(y/2),64};
+		const unsigned fg[]={255-4*u,255-5*v,191};
+		const auto* p=rgba+4*(y*128+x);
+		for (unsigned c=0;c<3;++c)
+			if (p[c]!=(bg[c]*(255-a)+fg[c]*a+127)/255) return false;
+		if (p[3]!=255) return false;
+	}
+	return true;
+}
+
+void blend(unsigned seq)
+{
+	GLuint target=0,images[3]{},vao=0,pack=0;
+	glGenTextures(3,images);
+	glBindTexture(GL_TEXTURE_2D,images[2]);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,128,128,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	glGenFramebuffers(1,&target);
+	glBindFramebuffer(GL_FRAMEBUFFER,target);
+	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,images[2],0);
+	check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"blend FBO");
+	const auto pipeline=textureProgram();
+	glUseProgram(pipeline);
+	const auto base=glGetUniformLocation(pipeline,"base");
+	const auto overlay=glGetUniformLocation(pipeline,"overlay");
+	const auto turn=glGetUniformLocation(pipeline,"turn");
+	check(base>=0 && overlay>=0 && turn>=0,"blend uniforms");
+	const unsigned rotation=seq==1?1:3;
+	glUniform1i(base,0);
+	glUniform1i(overlay,1);
+	glUniform1i(turn,rotation);
+	glGenVertexArrays(1,&vao);
+	glBindVertexArray(vao);
+	for (unsigned layer=0;layer<2;++layer) {
+		glActiveTexture(GL_TEXTURE0+layer);
+		glBindTexture(GL_TEXTURE_2D,images[layer]);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		const unsigned n=layer?32:64;
+		uint8_t source[64*64*4];
+		for (unsigned y=0;y<n;++y) for (unsigned x=0;x<n;++x) {
+			auto* p=source+4*(n*y+x);
+			p[0]=layer?255-4*x:3*x;
+			p[1]=layer?255-5*y:2*y;
+			p[2]=layer?191:64;
+			p[3]=layer?85*((x+y+1)%4):255;
+		}
+		glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8UI,n,n,0,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,source);
+	}
+	constexpr unsigned bytes=128*128*4;
+	glGenBuffers(1,&pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+	glBufferData(GL_PIXEL_PACK_BUFFER,bytes,nullptr,GL_STREAM_READ);
+	glViewport(0,0,128,128);
+	glDisable(GL_DITHER);
+	glDrawArrays(GL_TRIANGLES,0,3);
+	glReadPixels(0,0,128,128,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	check(ready && glGetError()==GL_NO_ERROR,"blend fence");
+	glFlush();
+	const auto wait=glClientWaitSync(ready,0,1000000000ULL);
+	check(wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED,"blend completion");
+	const auto* rgba=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,bytes,GL_MAP_READ_BIT));
+	check(rgba && blendMatches(rgba,rotation) && !blendMatches(rgba,4-rotation),"layer pixels");
+	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"blend pack");
+	glDeleteSync(ready);
+	glDeleteBuffers(1,&pack);
+	glDeleteVertexArrays(1,&vao);
+	glDeleteFramebuffers(1,&target);
+	glDeleteTextures(3,images);
+	glUseProgram(0);
+	glDeleteProgram(pipeline);
+	check(glGetError()==GL_NO_ERROR,"blend cleanup");
+}
+
 
 using ReadReceipt=uint32_t (*)(void*,uint32_t);
 
@@ -843,7 +930,7 @@ void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned fir
 }
 
 bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,
-	bool images,TextureStats* texture,bool single)
+	bool images,TextureStats* texture,bool single,bool layers)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -912,13 +999,15 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& std::fflush(stdout)==0,"Iris file receipt");
 	}
 	if (single) {
-		triangle(first);
-		checked+=1024;
+		if (layers) blend(first);
+		else triangle(first);
+		checked+=layers?16384:1024;
 		if (!software) {
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
 				&& receipt.submitted==receipt.completed && hardware.accept(receipt)
 				&& hardware.end(),"triangle RCS retirement");
-			std::printf("IRIS_RCS_TRIANGLE=%u completed=%llu submitted=%llu pixels=1024\n",
+			std::printf(layers?"IRIS_RCS_BLEND=%u completed=%llu submitted=%llu pixels=16384\n"
+				:"IRIS_RCS_TRIANGLE=%u completed=%llu submitted=%llu pixels=1024\n",
 				first,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
 		}
 		close();
@@ -1033,8 +1122,9 @@ int main(int argc,char** argv)
 #endif
 	if (argc!=2) return 2;
 	const bool images=!std::strcmp(argv[1],"--check-texture-images");
-	const bool single=!std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--triangle-iris");
-	const bool sw=images || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
+	const bool layers=!std::strcmp(argv[1],"--blend-software") || !std::strcmp(argv[1],"--blend-iris");
+	const bool single=layers || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--triangle-iris");
+	const bool sw=images || !std::strcmp(argv[1],"--blend-software") || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
 		|| !std::strcmp(argv[1],"--texture-software");
 	const bool texture=!std::strcmp(argv[1],"--texture-iris") || !std::strcmp(argv[1],"--texture-software");
 	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
@@ -1052,14 +1142,18 @@ int main(int argc,char** argv)
 	RcsFrames hardware;
 	static TextureStats stats;
 	unsigned checked=0;
-	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr,single)) {
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr,single,layers)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single),"reopen");
+	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single,layers),"reopen");
 	check(hardware.frames()==(sw?0u:(dispatch || single)?2u:texture?36u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
-	if (single) {
+	if (layers) {
+		check(checked==32768,"layer pixel count");
+		std::printf("PASS adapter=%s cycles=2 contexts=2 blends=2 exact_pixels=32768 "
+			"turns=1,3 stale_refused=2 rcs_receipts=%s scanout=NOT_RUN\n",renderer,sw?"NOT_RUN":"2");
+	} else if (single) {
 		check(checked==2048,"triangle pixel count");
 		std::printf("PASS adapter=%s cycles=2 contexts=2 triangles=2 exact_pixels=2048 "
 			"stale_refused=2 rcs_receipts=%s scanout=NOT_RUN\n",renderer,sw?"NOT_RUN":"2");
