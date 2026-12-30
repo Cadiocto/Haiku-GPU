@@ -50,6 +50,18 @@ d = once(d, 'ioctl_fn_t core_ioctls[] = {',
          (here/'wait.c').read_text() + '\nioctl_fn_t core_ioctls[] = {')
 d = once(d, '[_IOC_NR(DRM_IOCTL_SYNCOBJ_WAIT)] = drm_shim_ioctl_stub,',
          '[_IOC_NR(DRM_IOCTL_SYNCOBJ_WAIT)] = n150_shim_wait,')
+# Upstream's no-op tool assigns every GL context ID 1. This masks
+# switching from the reader to the writer in the two-context client.
+# Keep the no-op device, assign distinct IDs as in a real file and log
+# their creation. Keep previous one-context fixtures on their old IDs.
+s = once(s, 'create->ctx_id = 1; /* Just return a fake non zero ID. */', r"""
+   static unsigned n150_context;
+   if (getenv("N150_CAPTURE_CONTEXTS")) {
+      create->ctx_id = __atomic_add_fetch(&n150_context, 1, __ATOMIC_RELAXED);
+      fprintf(stderr, "XCONTEXT %u\n", create->ctx_id);
+   } else {
+      create->ctx_id = 1;
+   }""")
 s = once(s, '[DRM_I915_GEM_EXECBUFFER2] = i915_ioctl_noop,',
          '[DRM_I915_GEM_EXECBUFFER2] = n150_shim_exec,')
 s = once(s, 'static ioctl_fn_t driver_ioctls[] = {',

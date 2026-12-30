@@ -25,6 +25,17 @@ compute = section('void compute(GLuint seed)', '\tconst auto arrived=glClientWai
 program = section('GLuint program()', 'bool match(')
 setup = section('\tconst auto display=eglGetPlatformDisplay(', '\tif (!loadGl()')
 draw = section('\tGLuint sink=0,pbo=0;', '\t\tuse(reader);')
+texture_program = section('struct TextureStats {', 'using ReadReceipt=')
+# Use exactly the client's first texture upload, draw and publication.
+# Omit the RCS receipt query. A no-op test has no hardware completion.
+texture_upload = section('\tGLuint readFbo=0,pack=0;', '\t\t// Exclude submissions')
+texture_draw = section('\t\tglDrawArrays(GL_TRIANGLES,0,3);\n\t\tTicket t{};\n\t\tcheck(exchange.publish(t),"texture producer fence");',
+                       '\t\tuse(reader);')
+texture = texture_upload + texture_draw
+removed = 'const auto start=stats.now(CLOCK_MONOTONIC),cpuStart=stats.now(CLOCK_PROCESS_CPUTIME_ID);'
+if texture.count(removed) != 1:
+    raise ValueError('texture timer drift')
+texture = texture.replace(removed, '(void)stats;')
 if 'check(exchange.publish(t)' not in draw or 'check(fence && glGetError()' not in compute:
     raise ValueError('lost first fence')
 src = prefix + compute + r"""
@@ -41,8 +52,8 @@ src = prefix + compute + r"""
         }
     }
 }
-""" + program + r"""
-static bool capture(bool dispatch, unsigned first) {
+""" + program + texture_program + r"""
+static bool capture(bool dispatch, bool texture, unsigned first) {
     constexpr bool images = false;
     constexpr bool software = false;
 """ + setup + r"""
@@ -63,6 +74,13 @@ static bool capture(bool dispatch, unsigned first) {
         compute(first==1?0u:0x10000u);
         return glGetError()==GL_NO_ERROR;
     }
+    if (texture) {
+        TextureStats stats{};
+""" + texture + r"""
+            return glGetError()==GL_NO_ERROR;
+        }
+        return false;
+    }
 """ + draw + r"""
         return glGetError()==GL_NO_ERROR;
     }
@@ -80,11 +98,12 @@ int main(int argc, char** argv) {
             !std::strstr(shim,"/libintel_noop_drm_shim.so") ||
             !std::getenv("N150_IRIS_TRACE")) return 77;
     const bool draw=!std::strcmp(argv[1],"draw");
+    const bool texture=!std::strcmp(argv[1],"texture");
     const bool repeat=!std::strcmp(argv[1],"repeat");
     if (repeat!=(std::getenv("N150_REPEAT_DISPATCH")!=nullptr)) return 2;
-    if (!draw && !repeat && std::strcmp(argv[1],"compute")) return 2;
+    if (!draw && !texture && !repeat && std::strcmp(argv[1],"compute")) return 2;
     const unsigned first=std::getenv("N150_SECOND_CONTEXT")?17:1;
-    if (!n150_gl::loadClient() || !n150_gl::capture(!draw,first)) return 1;
+    if (!n150_gl::loadClient() || !n150_gl::capture(!draw && !texture,texture,first)) return 1;
     std::fprintf(stderr,"CLIENT_SOURCE workload=%s first=%u fence=issued wait=0 gpu=NOT_RUN\n",
         argv[1],first);
     std::fflush(stderr);
@@ -93,5 +112,6 @@ int main(int argc, char** argv) {
 """
 Path(sys.argv[1]).write_text(src)
 print('CLIENT_SHA256='+sha256(s.encode()).hexdigest())
-for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('SETUP', setup), ('DRAW', draw)]:
+for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('SETUP', setup), ('DRAW', draw),
+                   ('TEXTURE', texture_upload+texture_draw), ('TEXTURE_PROGRAM', texture_program)]:
     print(name+'_SHA256='+sha256(text.encode()).hexdigest())

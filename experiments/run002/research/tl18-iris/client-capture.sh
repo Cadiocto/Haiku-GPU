@@ -10,10 +10,10 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$src" -Imesa/include "$src/iris-clie
 status=0
 ./client-source draw || status=$?
 test "$status" = 77
-for mode in --software --compute-software --check-texture-images; do
+for mode in --software --compute-software --check-texture-images --texture-software; do
     timeout 60 "${base[@]}" GALLIUM_DRIVER=llvmpipe ./client-control "$mode" | tee -a "$out/client-sw.txt"
 done
-test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 3
+test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 4
 client_run() {
     local mode=$1 id=$2
     shift 2
@@ -55,7 +55,10 @@ client_run repeat 1 N150_CAPTURE_DRAW=1 N150_REPEAT_DISPATCH=1
 python3 -B "$here/repeat-inputs.py" repeat "$out/client-repeat-1.txt" | tee "$out/repeat-inputs.txt"
 client_run compute 1 N150_CAPTURE_INPUTS=1
 client_run compute 17 N150_CAPTURE_INPUTS=1 N150_SECOND_CONTEXT=1
-client_run draw 1 N150_CAPTURE_DRAW=1
-client_run draw 17 N150_CAPTURE_DRAW=1 N150_SECOND_CONTEXT=1
-cmp "$out/draw-layout-1.txt" "$out/draw-layout-17.txt"
+for workload in draw texture; do
+    client_run "$workload" 1 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1
+    client_run "$workload" 17 N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_SECOND_CONTEXT=1
+    cmp "$out/$workload-layout-1.txt" "$out/$workload-layout-17.txt"
+done
+python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'
