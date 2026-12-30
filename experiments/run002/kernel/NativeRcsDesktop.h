@@ -258,14 +258,22 @@ private:
 		return lease.live(lease.cookie,serial) && q.current(serial);
 	}
 public:
+	bool inheritIris(const RcsParkReturn& proof,uint64_t epoch) {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || fFixedMode || fIrisMode || fBacking || fIrisBound
+			|| !fIrisQueue.inherit(proof,epoch)) return false;
+		fIrisMode=true;
+		return true;
+	}
 	// Serialized by the parent display session. Success here only queues a
 	// cold initializer. Caller always invokes close after the last poll.
 	rcs_file::Event submitIris(NativeRcsBacking& b,NativeRcsIrisBacking& pool,
 		const n150_rcs_grant& gate,RcsPlatformLease engine,Unbound unbound,
 		GgttSpan screen,const GgttSpan* denied,size_t count,const RcsContextProfile& profile,
 		const rcs_file::Job& job,const rcs_file::Ticket& ticket,RcsIrisProgram program,
-		int64_t until) {
+		int64_t until,const char** stage=nullptr) {
 		using Event=rcs_file::Event;
+		if (stage) *stage="gate";
 		rcs_detail::Transaction lock(fBusy);
 		if (!lock.acquired || fBacking || fFixedMode || fIrisBound || !fIrisQueue.available(job.slot)
 			|| !pool.reserved() || !pool.releasable() || !ticket.cookie
@@ -293,13 +301,19 @@ public:
 		DmaPage globals[kRcsGlobalPages]{};
 		for (unsigned i=0;i<kRcsGlobalPages;++i)
 			globals[i]={b.fBase+512*(1+kRcsVmPages+i),bus[kRcsVmPages+i]};
+		if (stage) *stage="snapshot";
 		const auto* snapshot=pool.snapshot(b.fEpoch,job);
+		if (!snapshot) return fail();
+		if (stage) *stage="command";
 		RcsIrisContext cold;
-		if (!snapshot || !cold.stage(profile,layout.ring,layout.context,globals,*snapshot,ticket)
-			|| !lease.install(lease.cookie,layout.ring,layout.context,globals,fIrisSerial)
-			|| fIrisSerial!=fTicket.serial || !lease.live(lease.cookie,fIrisSerial)
-			|| !pool.bindIris(b.fEpoch,ticket,cold,program)) return fail();
+		if (!cold.stage(profile,layout.ring,layout.context,globals,*snapshot,ticket)) return fail();
+		if (stage) *stage="window";
+		if (!lease.install(lease.cookie,layout.ring,layout.context,globals,fIrisSerial)
+			|| fIrisSerial!=fTicket.serial || !lease.live(lease.cookie,fIrisSerial)) return fail();
+		if (stage) *stage="bind";
+		if (!pool.bindIris(b.fEpoch,ticket,cold,program)) return fail();
 		fIrisBound=true;
+		if (stage) *stage="publish";
 		const auto result=fIrisQueue.start(pool,ticket,binding(),mapped,until);
 		return result==Event::Queued ? result:Event::Lost;
 	}

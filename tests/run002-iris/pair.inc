@@ -78,15 +78,15 @@ status_t get_memory_map(const void* ptr,size_t n,physical_entry* out,int32_t cou
 	}
 	return B_BAD_DATA;
 }
-static void checkBackingPair(unsigned repeats=0)
+static void checkBackingPair(unsigned repeats=0,unsigned priorTag=0)
 {
 	assert(!repeats || win::client);
 	const unsigned jobs=2+repeats;
 	old.count=1;
 	old.pages[0].physical=0x1000000;
 	assert(preserveIdentity(plan,{0xe00000,4096}));
-	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
 	if (win::use) assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
+	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
 	attached=true;
 	cpuResources.init();
 	const RcsIrisProgram reference{cpuResources.reference,sizeof(cpuResources.reference)};
@@ -133,7 +133,7 @@ static void checkBackingPair(unsigned repeats=0)
 				continue;
 			}
 			if (win::use) {
-				win::frame(job,t,slot?reference:RcsIrisProgram{},2*(cycle-1)+slot+1);
+				win::frame(job,t,slot?reference:RcsIrisProgram{},priorTag+2*(cycle-1)+slot+1);
 				evicted=t;
 				for (unsigned i=0;i<3072;++i)
 					assert(input[i]==((i+gen)^(slot && i==1535 ? 0x9e3779b9u:0u)));

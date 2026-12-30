@@ -353,16 +353,44 @@ int main()
 		assert(frame.qualify(video)==(mode==Fault::None));
 		assert(!frame.qualify(N150_FRAME_VCS_IP));
 		assert(!frame.qualify(N150_FRAME_VCS_IDR));
-		assert(frame.qualify(N150_FRAME_RCS_DRAW)==(mode==Fault::None));
 		assert(!frame.qualify(N150_FRAME_RCS_DRAW));
 		const auto& t=frame.traffic();
 		assert(t.completed==1 && t.submitted==1 && t.verified==1 && in==before
-			&& t.controls==(mode==Fault::None ? 4u:3u) && opens==opened+1);
+			&& t.controls==3 && opens==opened+1);
 		if (mode==Fault::None) {
 			assert(frame.submit(queue,logical,front,90,9,ops,3,2000002));
-			assert(t.completed==2);
+			assert(t.completed==2 && t.controls==4);
+			assert(frame.qualify(N150_FRAME_RCS_DRAW));
+			assert(!frame.qualify(N150_FRAME_RCS_DRAW) && t.controls==5);
+			assert(frame.submit(queue,logical,front,90,9,ops,3,2000003));
+			assert(t.completed==3 && t.verified==3 && t.controls==6);
 		} else assert(!live && t.failed==1);
 	}
+	{
+		// ACQUIRE alone is not a completion. Exact repeats may be kept
+		// only outside the first frame after a manual engine turn.
+		FrameClient frame;
+		std::vector<uint8_t> window(128*64*4,0x52);
+		const LayerSource source{window.data(),128*4};
+		const n150_frame_rect box{0,0,128,64,0,0,0,N150_FRAME_COPY};
+		const auto draw=[&]{ return frame.submit(queue,logical,front,90,9,&box,1,1,&source); };
+		const auto& t=frame.traffic();
+		fault=Fault::Deferred;
+		assert(!draw() && live && !t.completed && !frame.qualify(N150_FRAME_RCS_DRAW));
+		fault=Fault::None;
+		assert(draw() && draw() && t.completed==1 && t.keptFrames==1);
+		assert(frame.qualify(N150_FRAME_RCS_DRAW));
+		assert(!frame.qualify(N150_FRAME_VCS_IP));
+		assert(draw() && t.completed==2 && t.keptFrames==1);
+		assert(draw() && t.completed==2 && t.keptFrames==2);
+		assert(frame.qualify(N150_FRAME_VCS_IP));
+		fault=Fault::Deferred;
+		assert(!draw() && live && t.completed==2 && t.keptFrames==2 && !t.failed);
+		fault=Fault::None;
+		assert(draw() && t.completed==3 && t.layerFrames==3 && t.keptFrames==2);
+		assert(draw() && t.completed==3 && t.keptFrames==3 && !t.failed);
+	}
+	puts("PASS qualified RCS and VCS require fresh BCS, unchanged layers and DEFERRED");
 	puts("PASS qualification exact echo, one shot, five damaged or missing receipts");
 	assert(!live && opens==closes);
 	puts("TL18 MODEL invalid=11 service_retry=3 terminal=14 binding_change=2 stale_after_success=1 partial_commits=0 PASS");

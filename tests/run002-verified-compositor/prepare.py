@@ -204,6 +204,8 @@ assert ('TL18 compose_wait' in accel) == late
 if late:
     from rotation import add
     kit = add(kit, up, desktop, accel, (draw/'HWInterface.cpp').read_text(), method, between, replace)
+    from window_route import bind
+    kit = bind(kit, up, app, out, accel, comp, method, between, replace)
     kit = '#define HAVE_LATE_ROTATION 1\n'+kit
 (out/'probe-kit.h').write_text(kit)
 service = (load/'service.cpp').read_text()

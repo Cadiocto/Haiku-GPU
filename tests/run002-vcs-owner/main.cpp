@@ -18,6 +18,7 @@
 
 #ifdef N150_VCS_PEER_TEST
 static void runVcsPeer(bool);
+static void runVcsChain(unsigned);
 #endif
 using namespace n150_copy;
 using namespace n150_media;

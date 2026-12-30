@@ -3,6 +3,7 @@
 #include "Run002StreamWire.h"
 #include "N150DirectSlot.h"
 #include <string.h>
+#include <stdio.h>
 
 namespace n150_direct {
 // One private stream per socket. Seek closes the old worker and starts
@@ -22,16 +23,26 @@ inline bool ipMetadata(const AVCodecParameters& p)
 // Explicitly prequalified HEVC I/P only. Metadata cannot prove the
 // reference, tile, slice or weighting restrictions enforced downstream.
 constexpr uint32_t trustedHcpIp=0x18495002;
+// Player-local choices. These values never travel over the Direct ABI.
+// A copyback worker acquires VD0 only, without an EGL/GL peer. Media Kit
+// receives actual NV12/P010 planes through the existing v1 protocol.
+constexpr uint32_t copyHighIp=0x18495003,copyHcpIp=0x18495004;
+inline bool copyConnection(uint32_t mode)
+{
+	return mode==copyHighIp || mode==copyHcpIp;
+}
 inline uint32_t requestedConnection(const char* mode)
 {
+	if (mode && !strcmp(mode,"renku-ip-copy")) return copyHighIp;
+	if (mode && !strcmp(mode,"renku-hcp-copy")) return copyHcpIp;
 	if (mode && !strcmp(mode,"renku-ip")) return trustedHighIp;
 	if (mode && !strcmp(mode,"renku-hcp")) return trustedHcpIp;
 	return 0;
 }
 inline bool matchesCodec(uint32_t connection,unsigned codec)
 {
-	return !connection || (connection==trustedHighIp && codec==1)
-		|| (connection==trustedHcpIp && codec==2);
+	return !connection || ((connection==trustedHighIp || connection==copyHighIp) && codec==1)
+		|| ((connection==trustedHcpIp || connection==copyHcpIp) && codec==2);
 }
 inline bool hcpMetadata(const AVCodecParameters& p)
 {
@@ -41,6 +52,34 @@ inline bool hcpMetadata(const AVCodecParameters& p)
 		&& ((p.profile==AV_PROFILE_HEVC_MAIN && p.format==AV_PIX_FMT_YUV420P)
 			|| (p.profile==AV_PROFILE_HEVC_MAIN_10 && p.format==AV_PIX_FMT_YUV420P10LE));
 }
+// No arbitrary AVC or HEVC track is promoted based on its metadata.
+// For automatic playback compare the whole seekable stream against the
+// installed, build-verified corpus. ReadAt preserves the demuxer's cursor.
+// This selects a decoder only. All fd, SPS and per-picture checks remain.
+template<class ReadAt>
+inline uint32_t includedMovie(const AVCodecParameters& p,int64_t bytes,ReadAt readAt)
+{
+	if (p.width!=256 || p.height!=144 || bytes<=0 || bytes>262144) return 0;
+	const bool avc=ipMetadata(p);
+	if (!avc && !hcpMetadata(p)) return 0;
+	const char* name=avc ? "/boot/system/data/n150-test/h264-ip.mkv"
+		:p.profile==AV_PROFILE_HEVC_MAIN ? "/boot/system/data/n150-test/hevc-main.mkv"
+		:"/boot/system/data/n150-test/hevc-main10.mkv";
+	FILE* fp=fopen(name,"rb");
+	if (!fp) return 0;
+	unsigned char source[1024],reference[1024];
+	bool ok=true;
+	for (size_t pos=0;ok && pos<size_t(bytes);) {
+		const auto left=size_t(bytes)-pos,n=left>sizeof(source) ? sizeof(source):left;
+		ok=fread(reference,1,n,fp)==n && readAt(pos,source,n)==int64_t(n)
+			&& !memcmp(reference,source,n);
+		pos+=n;
+	}
+	ok=ok && fgetc(fp)==EOF && !ferror(fp);
+	if (fclose(fp) || !ok) return 0;
+	return avc ? copyHighIp:copyHcpIp;
+}
+
 constexpr uint32_t present=6,discard=7;
 struct Track {
 	uint32_t matrix,range,primaries,trc,chroma,reserved;
@@ -51,6 +90,18 @@ struct Track {
 };
 static_assert(sizeof(Track)==24,"local track ABI");
 
+template<size_t N>
+inline uint32_t playbackConnection(const char* mode,bool tagged,const unsigned char (&data)[N])
+{
+	static_assert(N>=8+sizeof(Track),"media_format metadata");
+	if (tagged && mode && !strcmp(mode,"auto-direct")) {
+		Track t{};
+		memcpy(&t,data+8,sizeof(t));
+		return copyConnection(t.reserved) ? t.reserved:0;
+	}
+	return requestedConnection(mode);
+}
+
 // Preserve the original four-byte codec tag and its terminating zero.
 // B_CODEC_TYPE_INFO has 48 bytes. Copy by value to avoid alignment issues.
 template<size_t N>
@@ -59,8 +110,8 @@ inline void remember(unsigned char (&data)[N],const AVCodecParameters& p,uint32_
 	static_assert(N>=8+sizeof(Track),"media_format metadata");
 	const Track t{uint32_t(p.color_space),uint32_t(p.color_range),uint32_t(p.color_primaries),
 		uint32_t(p.color_trc),uint32_t(p.chroma_location),
-		requested==trustedHighIp && ipMetadata(p) ? trustedHighIp:
-		requested==trustedHcpIp && hcpMetadata(p) ? trustedHcpIp:version};
+		(requested==trustedHighIp || requested==copyHighIp) && ipMetadata(p) ? requested:
+		(requested==trustedHcpIp || requested==copyHcpIp) && hcpMetadata(p) ? requested:version};
 	memcpy(data+8,&t,sizeof(t));
 }
 template<size_t N>

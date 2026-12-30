@@ -249,6 +249,40 @@ static void checkCompactInput(ExecBuffer exec,Object* bos) {
 		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 	}
 }
+// An unsupported draw in the first private batch has no retirement
+// ticket. It must leave the arena as clean as an unopened file. A
+// missing owner return remains terminal even before the first LOAD.
+void checkFirstRefusal(ExecBuffer exec,Object* bos) {
+	for (unsigned fault=0;fault<2;++fault) {
+		const auto child=fork();
+		assert(child>=0);
+		if (!child) {
+			const auto stores=win::sets;
+			uint32_t bad=0x7b000005u;
+			Transfer tx{bos[0].handle,0,0,sizeof(bad),uintptr_t(&bad)};
+			assert(run(Write,tx)==B_OK && owner.cleanForOpen(&old,epoch,plan));
+			resume=!fault;
+			const auto rc=run(Exec,exec);
+			assert(!win::held && !win::bound && stores==win::sets && !win::regs[0x550/4]);
+			if (fault) {
+				assert(rc==B_BAD_DATA && paused && active->retained());
+				assert(!api->ready(api->cookie,serial) && NativeRcsFile::release(fd)==B_BUSY);
+				_exit(0);
+			}
+			assert(rc==B_NOT_SUPPORTED && !paused && !active->retained());
+			assert(owner.cleanForOpen(&old,epoch,plan));
+			n150_gl::RcsReceipt q{};
+			assert(run(Query,q)==B_OK && !q.submitted && !q.completed);
+			runWorker();
+			assert(NativeRcsFile::release(fd)==B_OK && !fd);
+			DisplayGuard guard;
+			assert(port.unbindOwner(*active,epoch,serial));
+			_exit(0);
+		}
+		int status=0;
+		assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+	}
+}
 void issue(const Job& j,unsigned tag,bool traced=false) {
 	const bool compact=traced && j.sequence>2;
 	if (!traced && cpuResources.full && j.sequence<=2) cpuResources.importJob(j);
@@ -311,6 +345,7 @@ void issue(const Job& j,unsigned tag,bool traced=false) {
 		0xc1800u+j.slot,ctx.id,0};
 	assert(!port.scheduled());
 	if (!j.slot) {
+		checkFirstRefusal(exec,bos);
 		const auto pid=fork();
 		assert(pid>=0);
 		if (!pid) {

@@ -36,6 +36,17 @@ public:
 		return unpinPeer(e,1) && ok;
 	}
 #ifdef N150_DESKTOP_IRIS
+#ifdef N150_DESKTOP_LIVE_PORTS
+	bool renderIdentity(uint64_t e,uint32_t& pci,uint32_t& subsystem,uint32_t& revision) {
+		return active(e) && fIdentity.renderIdentity(e,pci,subsystem,revision) && active(e);
+	}
+	bool renderPci(uint64_t e,pci_info& data) {
+		return peerHeld(e,1) && fSession.renderPci(e,data) && peerHeld(e,1);
+	}
+	bool ownIris(uint64_t e,void* executor,uint32_t serial);
+	bool isolatedIris(uint64_t e,void* executor,uint32_t serial);
+	bool dropIris(uint64_t e,void* executor,uint32_t serial);
+#endif
 	// Only a kernel executor holding the same peer can install its
 	// ticket verifier. No callback or BO address crosses the device ABI.
 	NativeRcsIrisBacking* borrowIris(uint64_t e,void* executor,
@@ -101,6 +112,10 @@ private:
 #ifdef N150_DESKTOP_SESSION
 #ifdef N150_DESKTOP_VCS
 	bool observeVd0(uint64_t e,unsigned phase);
+#endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+	void* fIrisExecutor=nullptr;
+	uint32_t fIrisSerial=0;
 #endif
 	n150_peer_control* fControl=nullptr;
 	unsigned fPeer=0;

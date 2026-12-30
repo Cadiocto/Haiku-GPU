@@ -67,9 +67,11 @@ kernel() {
     printf '%s%s\n' "$header" "$msg" >>"$LAB/$dest"
 }
 vd0() {
-    local tag=$1 i mode=00000008
+    local tag=$1 i mode=00000008 prev=0 state=00000001
+    if [[ $tag == 11 ]]; then prev=3 state=00008001; fi
+    if [[ $MODE == reused_tag && $tag == 11 ]]; then prev=0; fi
     if [[ $MODE == legacy_vd0 ]]; then mode=00000000; fi
-    kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=$mode el=00000001 ctl=00000000 serial=0 id=0"
+    kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=$mode el=$state ctl=00000000 serial=$prev id=$prev"
     for i in 0 1 2 3; do
         if [[ $MODE == missing_cache && $i == 1 ]]; then continue; fi
         kernel "N150_BCS_VD0_CACHE gen=73 phase=$((i/2)) sample=$((i%2)) mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
@@ -145,6 +147,16 @@ case "$*" in
             if [[ $MODE == only_view ]]; then bcs 32; fi
         elif [[ $MODE != no_resume ]]; then
             bcs "$(<"$LAB/next")"
+            if [[ $(<"$LAB/next") == 50 ]]; then
+                case $MODE in
+                    measured|reused_tag|wrong_seq|repeat_bind|unmeasured)
+                        bind='N150_BOARD_BIND gen=73 client=4 seq=50 iris=1 profiles=1536'
+                        if [[ $MODE == wrong_seq ]]; then bind=${bind/seq=50/seq=49}; fi
+                        if [[ $MODE == unmeasured ]]; then bind=${bind/profiles=1536/profiles=1552}; fi
+                        kernel "$bind"
+                        if [[ $MODE == repeat_bind ]]; then kernel "$bind"; fi ;;
+                esac
+            fi
         fi
         if [[ $MODE == wrong_screen ]]; then sed s/1920x1200/1200x1920/ "$LAB/view"
         elif [[ $MODE == wrong_digest ]]; then sed s/971b60326d5a6d41/971b60326d5a6d40/ "$LAB/view"
@@ -258,8 +270,10 @@ case "$*" in
             if [[ $MODE == bad_file ]]; then file=4; fi
             if [[ $MODE == bad_latency ]]; then tail=32; fi
             if [[ $MODE == wrong_pid ]]; then ((++team)); fi
-            vd0 8
-            kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=$file last=$LAST stop=8 returned=1"
+            stop=8
+            if [[ $MODE == measured || $MODE == reused_tag ]]; then stop=11; fi
+            vd0 "$stop"
+            kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=$file last=$LAST stop=$stop returned=1"
             if [[ $MODE == two_returns ]]; then
                 kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=90 last=5 stop=8 returned=1"
             fi
@@ -384,6 +398,8 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
+    if mode in ('measured', 'reused_tag', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+        iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
     env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
 
@@ -409,7 +425,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'iris', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'iris', 'measured', 'reused_tag', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -448,6 +464,13 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+        elif mode in ('measured', 'reused_tag'):
+            for field in ('RCS0 PASS', 'VCS0 IP PASS', 'GL compute PASS', 'GL draw PASS', 'GL texture PASS'):
+                require(has(field), 'missing '+field)
+            require(has('h264-ip PASS') == (mode == 'measured'), 'bad serial handoff')
+            require(calls.count('--qualify-') == 2, 'repeated qualification')
+        elif mode in ('wrong_seq', 'repeat_bind', 'unmeasured'):
+            no_calls('--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
         elif mode in ('cold', 'cold_el'):
             require(has('RCS0 BLOCKED '+('legacy' if mode=='cold' else 'cold_el')), 'lost RCS skip')
             require(has('VCS0 IP BLOCKED legacy' if mode=='cold' else 'VCS0 IP PASS'), 'lost VD0 result')

@@ -461,6 +461,29 @@ int main()
 	}
 	assert(waitpid(repeat,&status,0)==repeat && WIFEXITED(status) && !WEXITSTATUS(status));
 	puts("PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN");
+	const auto bootstrap=fork();
+	assert(bootstrap>=0);
+	if (!bootstrap) {
+		win::use=true;
+		const RcsParkReturn prior{epoch,1,8,0x300,0,0,1,win::serial};
+		auto bad=prior;
+		assert(!win::desktop.inheritIris(prior,epoch+1));
+		bad.serial=UINT64_MAX-1;
+		assert(!win::desktop.inheritIris(bad,epoch));
+		bad=prior;
+		bad.tag=2045;
+		assert(!win::desktop.inheritIris(bad,epoch));
+		bad=prior;
+		bad.mi&=~0x100u;
+		assert(!win::desktop.inheritIris(bad,epoch));
+		assert(win::desktop.inheritIris(prior,epoch));
+		assert(!win::desktop.inheritIris(prior,epoch));
+		checkBackingPair(0,prior.tag);
+		assert(!win::desktop.inheritIris(prior,epoch));
+		_exit(0);
+	}
+	assert(waitpid(bootstrap,&status,0)==bootstrap && WIFEXITED(status) && !WEXITSTATUS(status));
+	puts("PASS Iris after fixed draw, descriptor tags 2..5, epoch/STOP/exhaustion/replay refused, GPU=NOT_RUN");
 	const auto desktopChild=fork();
 	assert(desktopChild>=0);
 	if (!desktopChild) {

@@ -34,6 +34,11 @@ public:
 		__atomic_store_n(&fPublished,true,__ATOMIC_RELEASE);
 		return true;
 	}
+	bool owns(const MediaReference& board) const
+	{
+		return fLoaded && fRead && board.valid(fBoard.publisher)
+			&& board.profiles==fBoard.profiles && board.disablePrefetch==fBoard.disablePrefetch;
+	}
 	bool delegate(uint64_t publisher,int32_t team,uint64_t epoch,uint32_t serial,
 		uint32_t profiles,uint32_t width,uint32_t height)
 	{

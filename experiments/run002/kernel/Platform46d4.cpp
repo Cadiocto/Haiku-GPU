@@ -317,6 +317,10 @@ status_t retain(uint64_t e,const Qualified46d4* p)
 	if (scanout!=B_OK || !sameNativeScanout(live,sScan)) {
 		return abandon(N150_FAIL_SCANOUT_MISMATCH,scanout!=B_OK ? scanout : B_BAD_DATA);
 	}
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (!sIrisIssuer.retainBoard(e,sProfile,sLayout,sScan))
+		return abandon(N150_FAIL_PROFILE_MISMATCH,B_BAD_DATA);
+#endif
 	sEpoch=e;
 	return B_OK;
 }

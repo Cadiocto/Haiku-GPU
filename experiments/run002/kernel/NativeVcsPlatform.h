@@ -25,6 +25,7 @@ struct VcsColdOwner {
 	int64_t (*clockUs)(void*);
 	void (*pauseUs)(void*,unsigned);
 	bool prediction=false;
+	VcsContinuation* continuation=nullptr;
 };
 
 class NativeVcsPlatform {
@@ -40,13 +41,41 @@ public:
 			|| gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.install
 			|| !gate.bound || !gate.release || !b.domain(o.domain,o.epoch) || !b.releasable()
 			|| !b.held(o.epoch,nullptr) || !o.held(o.cookie,o.epoch)) return {};
+		if (auto* c=o.continuation) {
+			if (!o.prediction || (c->state!=VcsContinuation::Cold
+				&& (!c->ready(o.epoch) || c->backing!=&b || !c->iova || !c->ticket
+					|| memcmp(&c->gate,&gate,sizeof(gate))))) return {};
+			prior=c->proof;
+			completed=prior.serial;
+			lastTicket=c->ticket;
+			lastIova=c->iova;
+		}
 		owner=o;
 		// Discovery may sample the retained, already powered page. Never
 		// enable the engine or claim GGTT space just to probe capabilities.
 		if (!pin([&] { return parked(); })) return {};
 		grant=gate;
 		return {this,o.epoch,o.vd0,0,held,evicted,bind,bound,enter,leave,stop,unbind,
-			clockUs,pauseUs,o.domain,claim,o.prediction ? renew:nullptr};
+			clockUs,pauseUs,o.domain,claim,o.prediction ? renew:nullptr,false,o.continuation};
+	}
+	bool checkpoint(const VcsParkReturn& proof,const VcsEviction& retired)
+	{
+		auto* c=owner.continuation;
+		if (!c || c->state!=VcsContinuation::Active || lost || spent || pending || pendingRoot
+			|| installed || hws || started || image.cpu || ticket.serial || !lastIova || !lastTicket
+			|| !proof.same(prior) || !proof.valid(owner.epoch) || !retired.loaded
+			|| completed!=proof.serial || (c->proof.epoch && !proof.newer(c->proof))) return false;
+		// The initial service chain covers AVC only. A retired frame
+		// with a decode error may return to BCS but cannot seed a file.
+		if ((retired.error&VcsContext::errorMask) || (retired.conceal&VcsContext::concealMask))
+			return false;
+		c->proof=proof;
+		c->eviction=retired;
+		c->iova=lastIova;
+		c->ticket=lastTicket;
+		c->gate=grant;
+		c->state=VcsContinuation::Stopped;
+		return true;
 	}
 	bool remap(const VcsParkReturn& proof,volatile uint32_t* page)
 	{
@@ -275,6 +304,10 @@ class NativeVcsBinding {
 public:
 	status_t start(NativeVcsBacking&,const VcsColdOwner&,VcsHcpLease* = nullptr);
 	status_t stop();
+	bool checkpoint(const VcsParkReturn& proof,const VcsEviction& retired)
+	{
+		return fHardware.checkpoint(proof,retired);
+	}
 #ifdef N150_DESKTOP_SESSION
 	bool suspend(const VcsParkReturn& proof)
 	{

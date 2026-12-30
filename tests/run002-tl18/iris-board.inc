@@ -91,6 +91,10 @@ bool boardIrisModule(const char* name,module_info** out,status_t& status)
 	if (out) {
 		assert(!refs++);
 		if (info.ops) status=info.ops(B_MODULE_INIT);
+		if (iris && status==B_ENTRY_NOT_FOUND) {
+			--refs;
+			return true;
+		}
 		assert(status==B_OK);
 		*out=&info;
 	} else {
@@ -104,6 +108,7 @@ void prepareBoardIris()
 {
 	using namespace board_test;
 	active=true;
+	irisOnlyBoot=true;
 	initDevice();
 	static uint8_t bytes[65536]{};
 	static uint32_t pixels[1024]{};
@@ -239,4 +244,29 @@ void checkBoardReleased()
 {
 	using namespace board_test;
 	assert(!issuerRefs && !registryRefs && !dpcRefs && !sIris.issuer && !sIris.boardHeld);
+}
+
+void prepareDormantBoard()
+{
+	board_test::active=true;
+}
+void exerciseDormantBoard()
+{
+	using namespace board_test;
+	assert(registryRefs==1 && !issuerRefs && !dpcRefs && sMeasure.pending());
+	assert(gN150MeasuredPools==3 && !sMedia.module && !sIris.policyHeld);
+	for (unsigned i:{1u,2u}) {
+		auto* page=sOwner->pausePeer(sEpoch,i);
+		assert(page);
+		page[0x29c/4]=0;
+		page[0x234/4]=i==1 ? 0:1;
+		assert(sOwner->resumePeer(sEpoch,i));
+	}
+	extern void dormantFile();
+	dormantFile();
+	assert(!sMeasure.pending() && !sMeasure.ready() && !sMeasurementBoard);
+	assert(!registryRefs && !issuerRefs && !dpcRefs && !sQuarantined && !sOwner->paused());
+	assert(!registration.iris(sPublisher) && !registration.media(sPublisher));
+	assert(!gN150RenderService.rcs && !gN150RenderService.allowVideoClient);
+	assert(!renderCalls && !videoCalls && !privateRefs);
 }

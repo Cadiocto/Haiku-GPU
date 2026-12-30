@@ -12,6 +12,7 @@ namespace n150_render {
 // comparison. Rejection leaves every caller pixel untouched.
 struct FrameTraffic {
 	// Verified WindowBuffer submissions only. No layer or front writes.
+	uint64_t windowMoves=0,windowMoveRects=0,windowMovePixels=0;
 	uint64_t windowFills=0,windowCopies=0,windowBatches=0,windowPixels=0;
 	uint64_t layerAttempts=0,layerFrames=0,layerPixels=0,layerInput=0;
 	// Subset of verified batches. Never count layers, fills or CPU fallback.
@@ -91,6 +92,8 @@ private:
 	int64_t fNextCheck=0;
 #endif
 	int fFd=-1;
+	// Only a new verified BCS frame can complete a manual engine turn.
+	bool fAwaitPeerFrame=false;
 	bool fStopped=false;
 	bool fScratchClear=false,fKept=false;
 	unsigned fLayerCount=0;

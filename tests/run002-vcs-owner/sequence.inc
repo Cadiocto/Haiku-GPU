@@ -3,7 +3,7 @@
 namespace sequence {
 enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp,
 	Head, Tail, Start, Status, Valid, Hws, Cursor, Queue, WrongGeneration,
-	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Count };
+	WrongReceipt, LostWait, Continue, DriftTurn, Peers, FailedReturn, Chain, Drift, FailHandoff, ChainNoLoad, Count };
 static VideoEngine api;
 static unsigned scenario,submitted;
 static uint64_t root0;
@@ -120,9 +120,10 @@ void test(unsigned c)
 	};
 #ifdef N150_VCS_PEER_TEST
 	if (scenario>=Peers) {
-		runVcsPeer(scenario==FailedReturn);
+		if (scenario>=Chain) runVcsChain(scenario);
+		else runVcsPeer(scenario==FailedReturn);
 		gN150VideoEngine=api;
-		if (scenario==FailedReturn) return; // lost BCS return pins the instance
+		if (scenario==FailedReturn || scenario==FailHandoff) return; // lost BCS return pins the instance
 		assert(!references && api.info.ops(B_MODULE_UNINIT)==B_OK);
 		finishGate(false);
 		active=false;

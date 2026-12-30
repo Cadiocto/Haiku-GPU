@@ -219,6 +219,8 @@ s=splice(s,'const void* get_boot_item(const char* name,size_t* size)\n{','''cons
 #ifdef N150_TEST_NO_POLICY
     extern const void* qualificationGrant(const char*,size_t*);
     if (const auto* grant=qualificationGrant(name,size)) return grant;
+    extern bool missingVideoGrant(const char*);
+    if (missingVideoGrant(name)) { *size=0; return nullptr; }
 #endif
 #ifdef N150_TEST_IRIS_OWNER
     extern const void* irisGrant(size_t*);

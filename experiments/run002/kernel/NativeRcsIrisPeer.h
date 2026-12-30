@@ -43,15 +43,23 @@ struct RcsIrisAuthority {
 };
 #endif
 class NativeRcsIrisPeer {
+	friend class NativeIrisIssuer;
 	using Ticket=rcs_file::Ticket;
 public:
 	NativeRcsIrisPeer()=default;
 	NativeRcsIrisPeer(const NativeRcsIrisPeer&)=delete;
 	NativeRcsIrisPeer& operator=(const NativeRcsIrisPeer&)=delete;
+	bool inherit(const RcsParkReturn& proof,uint64_t epoch) {
+		if (fOwner || fPrevious.epoch || retained() || !fDesktop.inheritIris(proof,epoch))
+			return false;
+		fPrevious=proof;
+		return true;
+	}
 	bool connect(CandidateEngineOwner& owner,const RcsIrisPeerPolicy& p,
 		const n150_rcs_grant& gate) {
 		Topology46d4 topo{};
-		if (fOwner || !p.cookie || !p.live || !p.serial || !p.epoch || p.team<=0
+		if (fOwner || (fPrevious.epoch && !fPrevious.valid(p.epoch))
+			|| !p.cookie || !p.live || !p.serial || !p.epoch || p.team<=0
 			|| !p.timestampHz || p.timestampHz>INT32_MAX || !p.contextIsolation
 			|| !p.reference.bytes || p.reference.size!=65536 || !p.census.valid()
 			|| gate.version!=1 || gate.size!=sizeof(gate) || !gate.claim || !gate.holds

@@ -108,6 +108,8 @@ logdir=$(finddir B_SYSTEM_LOG_DIRECTORY 2>/dev/null) || logdir=
 fatal=
 media=unknown
 iris=unknown
+board_seen=
+continued=0
 session=
 pci_epoch=0
 snapshot() {
@@ -115,6 +117,9 @@ snapshot() {
     local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
     local prefix head stamp='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] '
     local n=0 segment stage=0 current_iris=unknown current_media=unknown mask
+    local board= prior= resume_gen= resume_file= resume_seq= resumed=0 r_ok=0 v_ok=0
+    local binding='^N150_BOARD_BIND gen=([1-9][0-9]{0,17}) client=([1-9][0-9]{0,9}) seq=([1-9][0-9]{0,17}) iris=([01]) profiles=(0|1536)$'
+    local resume='^N150_BCS_WORK gen=([1-9][0-9]*) client=([1-9][0-9]*) seq=([1-9][0-9]*) .* verified=1$'
     local epoch=0 id='([1-9][0-9]{0,17})' flags='([1-9][0-9]{0,2})'
     local pci="^N150_BCS_PCI publisher=$id gen=$id bus=0 slot=2 function=0 class=([1-9][0-9]{0,5}) bar0_flags=$flags bar2_flags=$flags$"
     local ready='^N150_MEDIA authority=ready reference_profiles=([1-9][0-9]{0,3}) delegated=0$'
@@ -190,12 +195,32 @@ snapshot() {
                         epoch=${BASH_REMATCH[2]}
                     else fatal=display_PCI_mismatch
                     fi ;;
-                N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+                N150_BOARD_BIND*)
+                    if [[ -z $board && $stage == 6 && $current_iris == absent && $current_media == absent &&
+                          $prior =~ $resume ]]; then
+                        resume_gen=${BASH_REMATCH[1]} resume_file=${BASH_REMATCH[2]} resume_seq=${BASH_REMATCH[3]}
+                    else fatal=board_binding_order; fi
+                    if [[ $body =~ $binding && ${BASH_REMATCH[1]} == "$epoch" && $resume_gen == "$epoch" &&
+                          ${BASH_REMATCH[2]} == "$resume_file" && ${BASH_REMATCH[3]} == "$resume_seq" ]]; then
+                        board=$body
+                        if [[ ${BASH_REMATCH[4]} == 1 ]]; then
+                            [[ $r_ok == "gen=$epoch client=$resume_file "* ]] || fatal=board_render_source
+                            current_iris=ready
+                        fi
+                        if [[ ${BASH_REMATCH[5]} == 1536 ]]; then
+                            [[ $v_ok == "gen=$epoch client=$resume_file completed_before=$((resume_seq-1))" ]] || fatal=board_video_source
+                            current_media=ready
+                        fi
+                    else fatal=board_binding_mismatch; fi ;;
+                'N150_RCS_DRAW rc=0 loaded=1 pixels=1024 returned=1 '*) r_ok=${body#*returned=1 } ;;
+                'N150_VCS_IP rc=0 loaded=1 verified=3 y_errors=0 uv_errors=0 stop=0 returned=1 '*) v_ok=${body#*returned=1 } ;;
+                N150_IRIS_FILE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
                 'app_server TL18 frame_'*|'app_server TL18 compose_'*|'app_server N150_WINDOW_BLT '*) ;;
                 *) continue ;;
             esac
             ((++n<=16000)) || { fatal=log_limit; break 2; }
             list+=("$body")
+            prior=$body
         done <"$segment" || { fatal=syslog_unavailable; return 1; }
     done
     printf '%s\n' "${list[@]}" >"$file.log" || exit 1
@@ -205,6 +230,9 @@ snapshot() {
     fi
     if [[ -n $fatal ]]; then return 1; fi
     if [[ $pci_epoch != 0 && $epoch != "$pci_epoch" ]]; then fatal=display_PCI_lost; return 1; fi
+    if [[ -n $board_seen && $board_seen != "$board" ]]; then fatal=board_binding_lost; return 1; fi
+    board_seen=$board
+    if [[ -n $board && $current_media == ready ]]; then continued=1; fi
     iris=$current_iris media=$current_media pci_epoch=$epoch
 }
 # Count only kernel completions for one stable app_server client.
@@ -496,10 +524,16 @@ clock_ok() {
 # Reconcile the two STOP samples, four cache reads and the return
 # with the exact current workload. The repeat display has no new LOAD.
 vd0_ok() {
-    local expected=$1 row phase sample mi el gfx tag=0 i=0
+    local expected=$1 row phase sample mi el gfx tag=0 i=0 previous=0 split=0
+    local end=$expected
+    if ((expected==11)); then expected=3; fi
     local ring="^N150_BCS_VD0_RING gen=$g phase=([01]) mi=([a-f0-9]{8}) gfx=([a-f0-9]{8}) el=([a-f0-9]{8}) ctl=00000000 serial=([0-9]{1,2}) id=([0-9]{1,4})$"
     local cache="mocs3=00000005 l3=00100030 pat=00000003/00000001/00000002/00000000 index=3 aux=00000000 pair_ok=1"
     while IFS= read -r row; do
+        if [[ $row == N150_BOARD_BIND* && $end == 11 ]]; then
+            ((i==7 && !split && tag==3)) && [[ $row == "$board_seen" ]] || return 1
+            previous=3 expected=11 split=1 i=0
+        fi
         [[ $row == N150_BCS_VD0_* ]] || continue
         case $i in
             0|5)
@@ -508,7 +542,10 @@ vd0_ok() {
                 ((phase==BASH_REMATCH[1] && mi!=0xffffffff && gfx!=0xffffffff &&
                   (mi&0x300)==0x300 && (gfx&8) && !(el&((1<<30)|(1<<7)|(15<<1)|(15<<17))))) || return 1
                 if ((i==0)); then
-                    [[ ${BASH_REMATCH[5]} == 0 && ${BASH_REMATCH[6]} == 0 ]] && ((!(el&0xc000))) || return 1
+                    [[ ${BASH_REMATCH[5]} == "$previous" && ${BASH_REMATCH[6]} == "$previous" ]] || return 1
+                    if ((previous)); then
+                        ((el&1 && (!(el&0xc000) || (!(el&0x3000) && (el&0x8000))))) || return 1
+                    else ((!(el&0xc000))) || return 1; fi
                 else
                     tag=${BASH_REMATCH[6]}
                     [[ ${BASH_REMATCH[5]} == "$expected" && $tag =~ ^[1-9][0-9]{0,3}$ ]] &&
@@ -523,7 +560,7 @@ vd0_ok() {
         esac
         ((++i))
     done <kernel.log
-    ((i==7))
+    ((i==7 && expected==end && (end!=11 || (split && tag==11))))
 }
 
 # Pair the app_server response with a new engine receipt and BCS0 return.
@@ -741,13 +778,21 @@ video_receipt() {
     ((launches==1 && emitted==1 && pid<2147483648)) || return 1
     # NativeMediaPort::nextMedia advances only HCP/tile serials. AVC
     # numbers its eight submissions in NativeVcsEngine instead.
-    vd0_ok 8 || return 1
-    local last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
+    local stop=8 last=8 mask=0 avc=1536 allowed=$((1536|8|16|32|64))
     if ((profile==1024)); then last=0; fi
-    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=([1-9][0-9]{0,9}) last=$last stop=8 returned=1$"
+    if ((continued)); then
+        ((profile==1024)) || return 1
+        last=11 stop=11 mask=1536
+    fi
+    vd0_ok "$stop" || return 1
+    local expected="^N150_MEDIA_RETURN gen=$g profile=$profile team=$pid file=([1-9][0-9]{0,9}) last=$last stop=$stop returned=1$"
     local reference='^N150_MEDIA authority=ready reference_profiles=([1-9][0-9]{0,3}) delegated=0$'
     while IFS= read -r line; do
         if [[ $line == "N150_MEDIA authority="* ]]; then
+            if ((continued)); then
+                [[ $line == 'N150_MEDIA authority=absent delegated=0 profiles=0' ]] || return 1
+                continue
+            fi
             [[ $mask == 0 && $line =~ $reference ]] || return 1
             mask=${BASH_REMATCH[1]}
         elif [[ $line == "N150_MEDIA_RETURN "* ]]; then

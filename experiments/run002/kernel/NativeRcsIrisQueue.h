@@ -3,6 +3,7 @@
 #define RENKU_RUN002_RCS_IRIS_QUEUE_H
 #include "NativeRcsIrisBacking.h"
 #include "RcsExeclist.h"
+#include "NativeRcsParkLease.h"
 #ifdef N150_DESKTOP_IRIS
 namespace n150_copy {
 
@@ -20,6 +21,19 @@ public:
 	NativeRcsIrisQueue()=default;
 	NativeRcsIrisQueue(const NativeRcsIrisQueue&)=delete;
 	NativeRcsIrisQueue& operator=(const NativeRcsIrisQueue&)=delete;
+
+	// The separate fixed draw already used one hardware descriptor tag
+	// and one GGTT grant. Carry forward both lower bounds before the first
+	// file. Otherwise an independent queue would reuse descriptor tag 1.
+	bool inherit(const RcsParkReturn& proof,uint64_t epoch) {
+		rcs_detail::Transaction lock(fBusy);
+		if (!lock.acquired || fOwner || fQueue.fLost || fQueue.fJob.epoch || fQueue.fTag
+			|| fLastGrant || fEpoch || !proof.valid(epoch) || proof.tag>2044
+			|| proof.serial>UINT64_MAX-2) return false;
+		fQueue.fTag=proof.tag;
+		fLastGrant=proof.serial;
+		return true;
+	}
 
 	// An unsuccessful operation after acquisition retains the gate.
 	// Retrying a failed LOAD or unbinding an uncertain job is forbidden.

@@ -169,6 +169,36 @@ def services(log, attach, start):
                 delegated_at_reservation=0, client_authorized=None)
 
 
+def measured_services(log, service, codes, claims):
+    """Distinguish a pre-existing reservation from a verified transition."""
+    if not any(row.startswith('N150_BOARD_BIND') for row in log):
+        return
+    row = one(log, 'N150_BOARD_BIND')
+    at = log.index(row)
+    gen, client, seq, iris, mask = numbers(
+        f'N150_BOARD_BIND gen={P} client={P} seq={P} iris={N} profiles={N}', row, 'board bind')
+    require(iris in (0, 1) and mask in (0, 1536) and client < 2**32
+            and service['iris'] == service['media'] == 'absent' and at > 0
+            and log[at-1].startswith(f'N150_BCS_WORK gen={gen} client={client} seq={seq} ')
+            and 'rcs' in codes and 'vcs' in codes, 'unbound or repeated service transition')
+    previous = 0
+    for op, authorized, name in ((65538, iris, 'RCS0'), (65539, mask, 'VCS0 IP')):
+        entry = one(log, f'N150_PEER op={op} ')
+        m = re.fullmatch(f'N150_PEER op={op} rc=(0|-[1-9][0-9]*) paused=0 gen={gen} '
+                         f'client={client} completed_before={P}', entry)
+        require(m and (not authorized or m[1] == '0' and claims[name] == 'PASS'), 'unverified '+name)
+        end = int(m[2])+1
+        i = log.index(entry)
+        first = next((r for r in log[i+1:at] if r.startswith('N150_BCS_WORK ')), '')
+        require(previous < i < at and first.startswith(f'N150_BCS_WORK gen={gen} client={client} seq={end} ')
+                and (op != 65539 or end == seq), 'missing BCS return before binding')
+        previous = log.index(first)
+    require(not any(s.startswith(('N150_MEDIA_RETURN ', 'N150_IRIS_FILE ')) for s in log[:at]),
+            'client before service')
+    service.update(measured=True, iris='ready' if iris else 'absent', media='ready' if mask else 'absent',
+                   reference_profiles=mask, gen=gen, client=client, seq=seq)
+
+
 def render_pci(log, start, gen):
     # Older captures have only the boot PCI identities. The software
     # publisher and display lease use consecutive monotonic generations
@@ -643,7 +673,8 @@ def loader_links(files, codes):
 def video(files, codes, log, owner, service, key):
     profile = PROFILES[key]
     require(profile and service.get('reference_profiles', 0) & profile, 'unsupported or unadvertised profile')
-    require(codes.get('video') == 0 and 'vcs' not in codes, 'unresolved video run or VD0 conflict')
+    continued = service.get('measured') and profile == 1024
+    require(codes.get('video') == 0 and (continued or 'vcs' not in codes), 'unresolved video run or VD0 conflict')
     rows = lines(files, 'video/SUMMARY.txt')
     require(len(rows) == 7 and rows == lines(files, 'video.log')
             and all(len([s for s in rows if s.startswith('VIDEO '+c+' ')]) == 1 for c in PROFILES),
@@ -661,14 +692,15 @@ def video(files, codes, log, owner, service, key):
                f'p95_us={N} p99_us={N}')
     m = re.fullmatch(pattern, row)
     require(m and int(m[3]) <= int(m[4]) <= U64, 'decode, sync, pixels or latency')
-    last = 0 if profile == 1024 else 8
+    stop = 11 if continued else 8
+    last = 11 if continued else 0 if profile == 1024 else 8
     receipt = one(log, 'N150_MEDIA_RETURN ')
     gen = owner['gen']
     serial, = numbers(f'N150_MEDIA_RETURN gen={gen} profile={profile} team={pid} file={P} last={last} '
-                      'stop=8 returned=1', receipt, 'VCS return')
+                      f'stop={stop} returned=1', receipt, 'VCS return')
     require(serial != owner['client'] and serial < 2**32, 'video file serial')
     return dict(profile=profile, gen=gen, team=pid, file=serial, format=fmt, decoded=n, repeats=n-8,
-                parked_serial=8, last=last, check_fps=float(m[1]), cpu_pct=float(m[2]),
+                parked_serial=stop, last=last, check_fps=float(m[1]), cpu_pct=float(m[2]),
                 p95_us=int(m[3]), p99_us=int(m[4]), presentation='NOT_MEASURED')
 
 
@@ -701,6 +733,7 @@ def review(path, expected=None):
         if service['media'] == 'ready':
             require('vcs' not in codes and not any(s.startswith(('N150_VCS_', 'N150_PEER op=65539 '))
                                                     for s in log), 'private VD0 conflicts with fixed video')
+        measured_services(log, service, codes, claims)
         if 'video' in codes:
             require(one(lines(files, 'protocol.txt'), 'video_rc=') ==
                     f"video_rc={codes['video']} media_authority={service['media']} iris_authority={service['iris']}",
@@ -764,10 +797,11 @@ def review(path, expected=None):
                 require(not any(s.startswith(f'N150_PEER_SKIP engine={engine} ') for s in log),
                         'preflight refusal conflicts with completion')
                 if key == 'VCS0 IP':
-                    require(service['media'] == 'absent', 'VD0 already reserved')
+                    require(service.get('measured') or service['media'] == 'absent', 'VD0 already reserved')
                 data = peer(files, codes, logs, owner, key == 'RCS0', report['rcs_clock'])
             elif key.startswith('GL '):
-                require(service['iris'] == 'ready' and claims['RCS0'] == 'BLOCKED',
+                require(service['iris'] == 'ready' and
+                        (('RCS0' in report['evidence']) if service.get('measured') else claims['RCS0'] == 'BLOCKED'),
                         'Iris without an exclusive service reservation')
                 data = gl(files, codes, key[3:])
             elif key in PROFILES:
@@ -775,7 +809,7 @@ def review(path, expected=None):
                         'missing private video loader receipts')
                 # With both private services reserved neither fixed peer
                 # runs, so the latest retained snapshot is desktop.log.
-                require(claims['VCS0 IP'] == 'BLOCKED'
+                require((('VCS0 IP' in report['evidence']) if service.get('measured') else claims['VCS0 IP'] == 'BLOCKED')
                         and not any(s.startswith('N150_MEDIA_RETURN ') for s in logs.get('after', logs['desktop'])),
                         'stale or conflicting media receipt')
                 data = video(files, codes, log, owner, service, key)
@@ -786,9 +820,20 @@ def review(path, expected=None):
                 parser = Path(__file__).resolve().parents[3]/'media/check-vd0-observation.py'
                 if not parser.is_file():
                     raise ValueError('missing VD0 observation parser')
-                observed = runpy.run_path(str(parser))['observe'](log)
+                api = runpy.run_path(str(parser))
+                pair = service.get('measured') and service['reference_profiles'] and any(
+                    r.startswith('N150_MEDIA_RETURN ') for r in log)
+                if pair:
+                    initial, final = api['observe_pair'](log)
+                    observed = initial if key == 'VCS0 IP' else final
+                    require(log.index(one(log, 'N150_MEDIA_RETURN ')) >
+                            max(i for i, r in enumerate(log) if r.startswith('N150_BCS_VD0_BACK ')),
+                            'file returned before VD0')
+                else:
+                    observed = api['observe'](log)
                 require(observed['epoch'] == owner['gen'] and
-                        observed['serial'] == (3 if key == 'VCS0 IP' else 8), 'VD0 submission mismatch')
+                        observed['serial'] == (3 if key == 'VCS0 IP' else data['parked_serial']),
+                        'VD0 submission mismatch')
                 data['vd0'] = observed
             report['evidence'][key] = data
         except ValueError as exc:

@@ -40,6 +40,7 @@ struct VcsParkReturn {
 // held checks VD0 forcewake, GuC exclusion, qualified MOCS3/AUX policy,
 // faults, peer STOP and epoch. Do not require VD0 STOP while it executes.
 // No page unmap or power release until NativeVcsPark::stop succeeds.
+class VcsContinuation;
 struct VcsParkLease {
 	void* cookie;
 	void* domain;
@@ -53,6 +54,7 @@ struct VcsParkLease {
 	// A fixed IDR remains single-shot. Only the retained display owner
 	// may request sequential, independently evicted roots in one pause.
 	bool prediction=false;
+	VcsContinuation* continuation=nullptr;
 };
 }
 #endif

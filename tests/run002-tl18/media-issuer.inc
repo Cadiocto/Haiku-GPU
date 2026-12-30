@@ -108,7 +108,39 @@ static void issuerQueries()
 }
 static void forkIssuer()
 {
-	assert(sMedia.authority==&issuerTable && issuer.drained());
+	assert(sMedia.authority==&issuerTable && issuer.drained() && issuer.owns(sMedia.reference));
+	auto wrong=sMedia.reference;
+	++wrong.publisher;
+	assert(!issuer.owns(wrong));
+	wrong=sMedia.reference;
+	wrong.profiles^=RENKU_AVC_HIGH_IP;
+	assert(!issuer.owns(wrong));
+	wrong=sMedia.reference;
+	wrong.disablePrefetch^=RENKU_HEVC_MAIN10;
+	assert(!issuer.owns(wrong));
+#ifdef N150_DESKTOP_LIVE_PORTS
+	// New private files start after the three-picture bootstrap. The
+	// service sequence itself remains fixed until a matching BCS return.
+	DesktopMedia resumed{};
+	resumed.issuer=&issuer;
+	resumed.delegated=sNext+1;
+	resumed.permission.offer.serial=resumed.delegated;
+	resumed.permission.offer.caps.codecs=RENKU_N150_CODEC_AVC_IP_ONLY;
+	resumed.sequence=3;
+	n150_media::VcsParkReturn proof{sEpoch,0x2200000,176,1,11,11};
+	assert(mediaStopInRange(resumed,proof));
+	proof.id=10;
+	assert(!mediaStopInRange(resumed,proof));
+	proof.serial=proof.id=3;
+	assert(!mediaStopInRange(resumed,proof));
+	proof.serial=proof.id=11;
+	++proof.epoch;
+	assert(!mediaStopInRange(resumed,proof));
+	--proof.epoch;
+	++resumed.delegated;
+	assert(!mediaStopInRange(resumed,proof));
+	puts("PASS media STOP range after AVC bootstrap, old STOP, stale epoch, tag and file refused");
+#endif
 	auto queries=fork();
 	if (!queries) { issuerQueries(); _exit(0); }
 	mediaJoin(queries);

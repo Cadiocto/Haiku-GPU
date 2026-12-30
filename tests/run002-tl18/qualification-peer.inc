@@ -3,6 +3,7 @@
 // engine tests must still be able to request their own GGTT windows.
 // The only possible outcome of the model grants is a clean refusal.
 namespace {
+bool irisOnlyBoot=false;
 unsigned renderCalls=0,videoCalls=0,privateRefs=0,coldLines=0;
 }
 // The host counter is static. A partial interval or observation before
@@ -20,6 +21,7 @@ void coldObservation(const char* line)
 	assert(!strncmp(line,"N150_RCS_COLD_",14) && !strncmp(line+14,expected,length)
 		&& !strcmp(line+14+length,"\n"));
 }
+bool missingVideoGrant(const char* name) { return irisOnlyBoot && !strcmp(name,RENKU_VCS_GRANT_ITEM); }
 const void* qualificationGrant(const char* name,size_t* bytes)
 {
 	static n150_rcs_grant render{1,sizeof(render),
@@ -43,7 +45,7 @@ const void* qualificationGrant(const char* name,size_t* bytes)
 		[](const n150_vcs_ticket*,uint64_t){ abort(); return false; },
 		[](const n150_vcs_ticket*){ abort(); return false; }};
 	if (!strcmp(name,RENKU_RCS_GRANT_ITEM)) { *bytes=sizeof(render); return &render; }
-	if (!strcmp(name,RENKU_VCS_GRANT_ITEM)) { *bytes=sizeof(video); return &video; }
+	if (!strcmp(name,RENKU_VCS_GRANT_ITEM)) { if (irisOnlyBoot) return nullptr; *bytes=sizeof(video); return &video; }
 	return nullptr;
 }
 

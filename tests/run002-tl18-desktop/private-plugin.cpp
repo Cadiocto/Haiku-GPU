@@ -62,4 +62,10 @@ main()
 	setenv("RENKU_N150_PRIVATE_VA", "direct", 1);
 	assert(n150LoadRegisteredPlugin({4}, "original") == -1);
 	assert(originalCalls == 8 && privateCalls == 7);
+	setenv("RENKU_N150_PRIVATE_VA", "renku-ip-copy", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 2);
+	privateResult = 1;
+	setenv("RENKU_N150_PRIVATE_VA", "renku-hcp-copy", 1);
+	assert(n150LoadRegisteredPlugin({4}, "original") == 1);
+	assert(originalCalls == 9 && privateCalls == 9);
 }

@@ -137,7 +137,8 @@ private:
 		}
 		const auto result=avc.start(*claim.backing,claim.lease);
 		if (result==B_OK) {
-			if (gN150VideoEngine.generation(&gN150RenderService)!=offer.epoch
+			if ((claim.lease.continuation && !avc.initialStop())
+				|| gN150VideoEngine.generation(&gN150RenderService)!=offer.epoch
 				|| !gN150VideoEngine.lowDelay(offer.epoch)) return B_NOT_ALLOWED;
 			channel.avc=&gN150VideoEngine;
 			channel.ticket=claim.ticket;

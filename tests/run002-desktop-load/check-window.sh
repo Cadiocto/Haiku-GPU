@@ -19,12 +19,13 @@ TL18_PROFILE=1 TL18_LATE_ROTATION=1 python3 -B $r/app_server/stage-desktop-run.p
 app=$work/src/servers/app
 sed -n '/^status_t transferRegions(/,/^}/p' "$r/kernel/NativeRenderService.cpp" >"$tmp/transfer.inc"
 for item in WindowBuffer:WindowBufferHWInterface::TryDesktopBlt WindowBuffer:WindowBufferHWInterface::TryDesktopBatch \
+    WindowBuffer:WindowBufferHWInterface::TryDesktopMove \
     WindowBuffer:WindowBufferHWInterface::_TryWindow Compositor:Compositor::TryWindowBatch \
     drawing/interface/local/AccelerantHWInterface:AccelerantHWInterface::TryWindowBatch; do
     echo bool >>"$tmp/window-methods.inc"
     sed -n "/^${item#*:}(/,/^}/p" "$app/${item%%:*}.cpp" >>"$tmp/window-methods.inc"
 done
-test "$(grep -c '^}' "$tmp/window-methods.inc")" = 5
+test "$(grep -c '^}' "$tmp/window-methods.inc")" = 6
 flags=(-std=c++17 -Wall -Wextra -Wshadow -Werror -O2 -I"$s" -I"$r/render" -I"$r"
     -Itests/run002-mock -Itests/run002-buffer-lab -I"$tmp" -no-pie)
 if [[ ${SANITIZE:-} ]]; then

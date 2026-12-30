@@ -10,6 +10,7 @@ namespace n150_media {
 // forcewake, context and status slot are required for VCS0. evicted checks
 // the status/ring/context PTEs and old HWSP. Enqueue must enter the retained
 // platform epoch again before any publication. A timeout does not imply idle.
+class VcsContinuation;
 struct VcsQueueLease {
 	void* cookie;
 	uint64_t epoch;
@@ -27,6 +28,7 @@ struct VcsQueueLease {
 	// Explicit owner approval in addition to the pre-seal memory budget.
 	bool lowDelay=false;
 	bool hcp=false;
+	VcsContinuation* continuation=nullptr;
 };
 
 // Exclusive HCP endpoint. Only an internal codec owner can provide this.
@@ -70,7 +72,7 @@ public:
 		const bool reusable=lease.readyForRoot!=nullptr;
 		const VcsOwner avc{this,lease.epoch,held,reserve,publish,poll,release,
 			!reusable,reusable ? reservePool:nullptr,lease.lowDelay};
-		const auto result=attachVcsOwner(hcp ? *hcp:avc);
+		const auto result=attachVcsOwner(hcp ? *hcp:avc,lease.continuation);
 		if (result==B_OK) fCookie=hcp ? hcp->cookie:this;
 		if (result!=B_OK) {
 			fBacking=nullptr;

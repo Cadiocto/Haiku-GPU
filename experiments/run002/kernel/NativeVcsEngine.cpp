@@ -35,6 +35,9 @@ struct Guard {
 VcsOwner sOwner{};
 bool sSuspended=false;
 uint64_t sLastEpoch=0,sSerial=0;
+#ifdef N150_DESKTOP_SESSION
+VcsContinuation* sChain=nullptr;
+#endif
 enum class State { Empty, Reserved, Issued, Visible, Lost };
 struct Context {
 	State state;
@@ -285,15 +288,26 @@ status_t moduleOps(int32 op,...)
 	return B_OK;
 }
 }
-status_t attachVcsOwner(const VcsOwner& owner)
+status_t attachVcsOwner(const VcsOwner& owner,VcsContinuation* chain)
 {
 	Guard lock;
 	if (sOwner.epoch || s.state!=State::Empty) return B_BUSY;
-	if (!owner.cookie || !owner.epoch || owner.epoch<=sLastEpoch || !owner.held
+	if (!owner.cookie || !owner.epoch || owner.epoch<sLastEpoch || !owner.held
 		|| (owner.lowDelay && (owner.single || !owner.reservePool))
 		|| (owner.hcp ? owner.reserve || owner.reservePool || owner.single || owner.lowDelay:!owner.reserve)
 		|| !owner.publish || !owner.poll || !owner.retireAndDrop
 		|| !owner.held(owner.cookie,owner.epoch,nullptr)) return B_NOT_ALLOWED;
+#ifdef N150_DESKTOP_SESSION
+	// A new engine cookie alone cannot reopen a spent generation. Only
+	// the exact in-kernel continuation, acknowledged by BCS, can do so.
+	if (owner.epoch==sLastEpoch) {
+		if (!chain || chain!=sChain || !chain->ready(owner.epoch)
+			|| chain->last()!=sSerial || !owner.lowDelay || owner.hcp) return B_NOT_ALLOWED;
+	} else if (chain && (chain->last() || !owner.lowDelay || owner.hcp)) return B_NOT_ALLOWED;
+	sChain=chain;
+#else
+	if (chain || owner.epoch==sLastEpoch) return B_NOT_ALLOWED;
+#endif
 	sOwner=owner;
 	sLastEpoch=owner.epoch;
 	return B_OK;

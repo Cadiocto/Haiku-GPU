@@ -102,7 +102,7 @@ def main(work):
             assert key in report['rejected'] and key not in report['evidence'], (key, report)
         rejected += 1
 
-    for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers'):
+    for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers', 'measured'):
         path = produce(work, mode)
         result = cli(path, 0)
         assert result['status'] == 'CONSISTENT' and result['crc32'] == 'OK'
@@ -137,6 +137,13 @@ def main(work):
                 for name, data in baseline.items():
                     archive.writestr(name, data.replace(old, '') if name == 'SUMMARY.txt' else data)
             assert 'Window' not in cli(work/'legacy.zip', 0)['reported']
+        if mode == 'measured':
+            assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
+            assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
+            for old, new in (('seq=50 iris=', 'seq=49 iris='), ('iris=1 profiles=', 'iris=0 profiles='),
+                             ('profiles=1536', 'profiles=1552'), ('last=11 stop=11', 'last=8 stop=8'),
+                             ('serial=3 id=3', 'serial=0 id=0'), ('serial=11 id=11', 'serial=10 id=10')):
+                change('kernel.log', old, new)
         if mode in MODEL['MEDIA']:
             clip, profile, _, last, _ = MODEL['MEDIA'][mode]
             assert checks[clip]['profile'] == profile and checks[clip]['last'] == last
@@ -234,7 +241,7 @@ def main(work):
             accepted = ((11250-width-1)*hz//1000000 <= 216000 <=
                         ((11250+width+1)*hz+999999)//1000000)
             assert accepted == (lo <= hz <= hi)
-    print(f'PASS review-suite archives=6 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
+    print(f'PASS review-suite archives=7 negative={rejected} rate_boundaries=12 MODEL=1 GPU=NOT_RUN')
 
 
 if __name__ == '__main__':

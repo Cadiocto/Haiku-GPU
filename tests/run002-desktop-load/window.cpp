@@ -80,7 +80,8 @@ struct WindowBufferHWInterface {
 	Compositor* fCompositor=nullptr;
 	bool TryDesktopBlt(RenderingBuffer*,const BRect&,int32,int32,const rgb_color*);
 	bool TryDesktopBatch(RenderingBuffer*,const BRegion&,const rgb_color&,const BRegion*);
-	bool _TryWindow(const BRect*,const BRegion*,const BRegion*,int32,int32,const rgb_color*);
+	bool TryDesktopMove(RenderingBuffer*,const BRegion&,int32,int32,bool&);
+	bool _TryWindow(const BRect*,const BRegion*,const BRegion*,int32,int32,const rgb_color*,bool* = nullptr);
 };
 static unsigned streamLosses=0;
 static inline void debug_printf(const char* line)

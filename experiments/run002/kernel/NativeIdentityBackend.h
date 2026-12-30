@@ -22,6 +22,15 @@ public:
 	IdentityBackend callbacks();
 	uint64_t token() const { return fEpoch; }
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_LIVE_PORTS
+	bool renderIdentity(uint64_t e,uint32_t& pci,uint32_t& subsystem,uint32_t& revision) {
+		if (!scanoutStillHeld(e)) return false;
+		pci=fScanout.pciIdentity;
+		subsystem=fScanout.pciSubsystem;
+		revision=fScanout.revision;
+		return true;
+	}
+#endif
 	bool present(uint64_t serial) {
 		return scanoutStillHeld(fEpoch) && fDisplay->present && fDisplay->present(serial,fEpoch);
 	}

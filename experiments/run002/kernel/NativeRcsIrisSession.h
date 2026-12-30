@@ -137,19 +137,44 @@ private:
 		auto us=fOwner.clockUs(fOwner.cookie);
 		return us>=0 && us<=INT64_MAX/1000 ? us:-1;
 	}
-	Event lost(){ fLost=true; return Event::Lost; }
+	// Only the kernel job outcome. User GL pixels and file return have
+	// their own independent witnesses. Keep the sizes, never GEM bytes.
+	Event report(Event event,const char* stage) const {
+#ifdef __HAIKU__
+		dprintf("N150_RCS_IRIS gen=%llu team=%ld file=%lu seq=%llu slot=%lu bytes=%lu "
+			"objects=%lu returned=%u state=%s stage=%s\n",
+			(unsigned long long)fOwner.epoch,long(fOwner.team),(unsigned long)fOwner.serial,
+			(unsigned long long)fAttempt,(unsigned long)fSlot,(unsigned long)fBytes,
+			(unsigned long)fObjects,unsigned(event!=Event::Lost),
+			event==Event::Lost ? "lost":event==Event::Completed ? "completed":"refused",stage);
+#else
+		(void)stage;
+#endif
+		return event;
+	}
+	Event lost() {
+		fLost=true;
+		return report(Event::Lost,fStage);
+	}
 	Event submit(const rcs_file::Job& j,Ticket& out) {
 		rcs_detail::Transaction lock(fBusy);
-		if (!lock.acquired || fPending.cookie || fUnreported || !ready(j.generation) || fSerial==UINT64_MAX
-			|| !irisControlSlot(j.slot,j.sequence) || j.sequence!=1+fDone.sequence
-			|| !j.context || !j.vm || (fContext && (fContext!=j.context || fVm!=j.vm)))
+		if (!lock.acquired || fPending.cookie || fUnreported || !ready(j.generation))
 			return Event::Refused;
+		fAttempt=j.sequence;
+		fSlot=j.slot;
+		fBytes=j.bytes;
+		fObjects=j.count;
+		if (fSerial==UINT64_MAX || !irisControlSlot(j.slot,j.sequence)
+			|| j.sequence!=1+fDone.sequence || !j.context || !j.vm
+			|| (fContext && (fContext!=j.context || fVm!=j.vm)))
+			return report(Event::Refused,"profile");
 		const auto at=time();
-		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return Event::Refused;
+		if (at<0 || at>INT64_MAX/1000-kBudgetUs) return report(Event::Refused,"clock");
 		const Ticket ticket{j.generation,j.sequence,++fSerial};
 		RcsIrisLease lease{};
+		fStage="loan";
 		if (!fOwner.begin(fOwner.cookie,fOwner.epoch,ticket,lease))
-			return live() ? Event::Refused:lost();
+			return live() ? report(Event::Refused,fStage):lost();
 		fLimit=at+kBudgetUs;
 		fLast=at;
 		if (!live() || !lease.pool || (fPool && fPool!=lease.pool)
@@ -159,13 +184,17 @@ private:
 		if (lease.globals)
 			status=fDesktop->submitIris(*lease.globals,*fPool,lease.gate,lease.engine,lease.unbound,
 				lease.screen,lease.denied,lease.count,lease.profile,j,ticket,
-				j.slot ? fOwner.reference:RcsIrisProgram{},fLimit);
+				j.slot ? fOwner.reference:RcsIrisProgram{},fLimit,&fStage);
 		if (status==Event::Refused) {
+			const auto* refused=fStage;
+			fStage="cancel";
 			if (!live() || !fDesktop->close() || !fPool->releasable()
+				|| (!fDone.cookie && !fPool->scrubRejected(fOwner.epoch))
 				|| !fOwner.end(fOwner.cookie,fOwner.epoch,ticket,false) || !live()) return lost();
-			return status;
+			return report(status,refused);
 		}
 		if (status!=Event::Queued || !live()) return lost();
+		fStage="completion";
 		fContext=j.context;
 		fVm=j.vm;
 		fPending=out=ticket;
@@ -188,13 +217,14 @@ private:
 			if (!live()) return lost();
 			const auto status=fDesktop->pollIris(t);
 			if (status==Event::Completed) {
+				fStage="return";
 				if (!live() || !fDesktop->retiredIris(fOwner.epoch,t) || !fDesktop->close()
 					|| !fPool->releasable() || !fOwner.end(fOwner.cookie,fOwner.epoch,t,true)
 					|| !live()) return lost();
 				fDone=t;
 				fUnreported=true;
 				fPending={};
-				return status;
+				return report(status,fStage);
 			}
 			const auto now=time();
 			if (status!=Event::Pending || now<fLast || now>=fLimit || !live()) return lost();
@@ -218,7 +248,8 @@ private:
 		}
 		if (!live() || !fPool->releaseGeneration(fOwner.epoch,t)) return false;
 		if (!fOwner.end(fOwner.cookie,fOwner.epoch,t,false)) {
-			fLost=true;
+			fStage="scrub";
+			(void)lost();
 			return false;
 		}
 		fScrubbing=false;
@@ -232,7 +263,9 @@ private:
 	NativeRcsDesktop* fDesktop=nullptr;
 	NativeRcsIrisBacking* fPool=nullptr;
 	Ticket fPending{},fDone{};
-	uint64_t fSerial=0;
+	const char* fStage="open";
+	uint64_t fSerial=0,fAttempt=0;
+	uint32_t fSlot=0,fBytes=0,fObjects=0;
 	uint32_t fContext=0,fVm=0;
 	int64_t fLast=0,fLimit=0;
 	bool fBusy=false,fLost=false,fReleased=false,fUnreported=false,fScrubbing=false;

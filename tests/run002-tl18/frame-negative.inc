@@ -181,6 +181,34 @@ void reservedClient(unsigned op)
 #endif
 
 #ifdef N150_TEST_NO_POLICY
+void dormantFile()
+{
+	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);
+	assert(fd>=0);
+	static uint32_t input[N150_FRAME_BYTES/4],output[N150_FRAME_BYTES/4];
+	n150_frame_command base{};
+	base.version=N150_FRAME_VERSION;
+	base.operation=N150_FRAME_ACQUIRE;
+	assert(!ioctl(fd,N150_FRAME_CONTROL,&base,sizeof(base)));
+	for (unsigned n=1;n<=3;++n) {
+		auto frame=base;
+		frame.input=uintptr_t(input);
+		frame.output=uintptr_t(output);
+		frame.count=1;
+		frame.operation=N150_FRAME_REGIONS;
+		frame.submitted=n;
+		frame.rect[0]={0,0,20,20,0,0,0xff556677,N150_FRAME_FILL};
+		assert(!ioctl(fd,N150_FRAME_CONTROL,&frame,sizeof(frame)));
+		assert(frame.verified && frame.completed==n);
+		base.completed=n;
+		if (n==3) break;
+		auto q=base;
+		q.operation=n==1 ? N150_FRAME_RCS_DRAW:N150_FRAME_VCS_IP;
+		assert(!ioctl(fd,N150_FRAME_CONTROL,&q,sizeof(q)));
+		assert(!q.verified && q.operation==N150_FRAME_NOT_STARTED);
+	}
+	assert(!close(fd));
+}
 void coldClients()
 {
 	const int fd=open(RENKU_N150_RENDER_DEVICE,O_RDWR);

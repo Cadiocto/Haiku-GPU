@@ -36,6 +36,20 @@ public:
 			[](void*,unsigned us){ snooze(us); }};
 	}
 	bool renderTried() const { return fRenderTried; }
+#ifdef N150_DESKTOP_IRIS
+	// Same boot, same display and only after resumePeer accepted the
+	// hardware return. Neither the syslog nor an ioctl supplies pixels.
+	bool renderEvidence(CandidateEngineOwner& owner,uint64_t epoch,RcsParkReturn& proof,
+		uint32_t (&pixels)[1024]) {
+		if (&owner!=fRenderOwner || owner.paused() || !owner.active(epoch)) return false;
+		const auto stop=fRender.returned();
+		if (!stop.valid(epoch) || !fRender.takeDesktop(epoch,pixels)) return false;
+		fRenderOwner=nullptr;
+		if (!owner.active(epoch)) return false;
+		proof=stop;
+		return true;
+	}
+#endif
 	status_t draw(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
 		bool& notStarted) {
 		if (!epoch || !serial || fRenderTried || owner.paused()) return B_NOT_ALLOWED;
@@ -96,13 +110,19 @@ public:
 		(void)completed;
 #endif
 		if (!returned) return B_BUSY;
-		return rc!=B_OK ? rc:proof.valid(epoch) ? B_OK:B_BAD_DATA;
+		if (rc!=B_OK) return rc;
+		if (!proof.valid(epoch)) return B_BAD_DATA;
+#ifdef N150_DESKTOP_IRIS
+		fRenderOwner=&owner;
+#endif
+		return B_OK;
 	}
 #endif
 #ifdef N150_DESKTOP_VCS
 	bool videoTried() const { return fVideoTried; }
 	status_t video(CandidateEngineOwner& owner,uint64_t epoch,uint32_t serial,uint64_t completed,
-		bool prediction,bool& notStarted) {
+		bool prediction,bool& notStarted,n150_media::VcsContinuation* chain=nullptr) {
+		if (chain && (fVideoTried || !prediction || chain->last())) return B_NOT_ALLOWED;
 		// Only the same publisher of the fixed IP test may continue.
 		// It must have completed another verified BCS frame since return.
 		const bool repeat=fVideoTried;
@@ -133,7 +153,7 @@ public:
 			[](void* c,uint64_t e){ return self(c).pinPeer(e,2); },
 			[](void* c,uint64_t e){ return self(c).unpinPeer(e,2); },
 			[](void*) -> int64_t { return system_time(); },
-			[](void*,unsigned us){ snooze(us); },prediction};
+			[](void*,unsigned us){ snooze(us); },prediction,chain};
 		status_t rc=backing ? (repeat ? fVideo.resume(*backing,lease,fProof)
 			:fVideo.start(*backing,lease)):B_NOT_ALLOWED;
 		// A mismatched second turn cannot be released on an old receipt.
@@ -142,12 +162,23 @@ public:
 		if (rc==B_OK) rc=prediction ? n150_media::runVcsPrediction(epoch,serial,verified,y,uv)
 			:n150_media::runVcsPicture(epoch,serial,y,uv);
 		n150_media::VcsParkReturn proof{};
-		const bool next=prediction && rc==B_OK && verified==3 && !y && !uv;
+		const bool next=!chain && prediction && rc==B_OK && verified==3 && !y && !uv;
 		const auto stopped=next ? fVideo.suspend(proof):fVideo.stop();
 		const bool loaded=stopped==B_OK && (next ? proof.valid(epoch):fVideo.receipt(proof));
 		const bool fresh=loaded && (!repeat || proof.newer(fProof));
 		const bool returned=stopped==B_OK && (!next || fresh)
 			&& (!repeat || !loaded || fresh) && owner.resumePeer(epoch,2,loaded ? &proof:nullptr);
+		// The bootstrap case detaches the fixed decoder entirely. Only
+		// the returned, independently verified IP sequence can seed the
+		// next kernel receiver. Never suspend it as a hidden file owner.
+		if (chain && returned && loaded && rc==B_OK && verified==3 && !y && !uv
+			&& proof.id==3 && proof.serial==3 && chain->returned(proof)) {
+			fClient=serial;
+			fVideoOwner=&owner;
+			fProof=proof;
+			fGrant=grant;
+			fContinuation=chain;
+		}
 		if (returned && next) {
 			fClient=serial;
 			fVideoOwner=&owner;
@@ -171,7 +202,17 @@ public:
 #endif
 		if (!returned) return B_BUSY;
 		if (rc!=B_OK) return rc;
-		return loaded && !y && !uv && (!prediction || verified==3) ? B_OK:B_BAD_DATA;
+		return loaded && !y && !uv && (!prediction || verified==3) && (!chain || chain->ready(epoch))
+			? B_OK:B_BAD_DATA;
+	}
+	bool verifiedVideo(CandidateEngineOwner& owner,uint64_t epoch,
+		const n150_media::VcsContinuation& chain,const n150_vcs_grant& gate) const
+	{
+		return fVideoTried && !fReturned && fClient && fContinuation==&chain
+			&& fVideoOwner==&owner && !owner.paused() && fProof.valid(epoch)
+			&& fProof.id==3 && chain.ready(epoch) && fProof.serial==chain.last()
+			&& fGrant.claim==gate.claim && fGrant.install==gate.install
+			&& fGrant.bound==gate.bound && fGrant.release==gate.release;
 	}
 	status_t closeVideo(CandidateEngineOwner& owner)
 	{
@@ -275,6 +316,9 @@ private:
 #ifdef N150_DESKTOP_RCS
 	bool fRenderTried=false;
 	NativeRcsPicture fRender;
+#ifdef N150_DESKTOP_IRIS
+	CandidateEngineOwner* fRenderOwner=nullptr;
+#endif
 #endif
 	static CandidateEngineOwner& self(void* p) { return *static_cast<CandidateEngineOwner*>(p); }
 #ifdef N150_DESKTOP_VCS
@@ -284,6 +328,7 @@ private:
 	uint64_t fCompleted=0;
 	n150_vcs_grant fGrant{};
 	n150_media::VcsParkReturn fProof{};
+	n150_media::VcsContinuation* fContinuation=nullptr;
 	n150_media::NativeVcsPark fVideo;
 #endif
 };

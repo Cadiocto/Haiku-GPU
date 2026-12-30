@@ -19,6 +19,39 @@ extern "C" {
 #include <libavutil/imgutils.h>
 }
 
+// Supply the staged reader with a BPositionIO-like source. Only redirect
+// the read-only Live corpus paths, never the input file being tested.
+using int32=int32_t;
+enum { B_MEDIA_SEEKABLE=12 };
+extern "C" FILE* __real_fopen(const char*,const char*);
+extern "C" FILE* __wrap_fopen(const char* name,const char* mode)
+{
+	static const char prefix[]="/boot/system/data/n150-test/";
+	if (!strncmp(name,prefix,sizeof(prefix)-1)) {
+		assert(!strcmp(mode,"rb") && getenv("N150_TEST_COPY"));
+		char local[100];
+		const int len=snprintf(local,sizeof(local),"corpus/%s",name+sizeof(prefix)-1);
+		assert(len>0 && len<int(sizeof(local)));
+		return __real_fopen(local,mode);
+	}
+	return __real_fopen(name,mode);
+}
+struct PlayerSource {
+	FILE* file=nullptr;
+	void GetFlags(int32* flags) { *flags=getenv("N150_TEST_STREAMING") ? 1:B_MEDIA_SEEKABLE; }
+	int GetSize(off_t* size) {
+		assert(file && !fseek(file,0,SEEK_END));
+		*size=ftell(file);
+		return B_OK;
+	}
+	ssize_t ReadAt(size_t pos,void* data,size_t n) {
+		assert(!fseek(file,pos,SEEK_SET));
+		return fread(data,1,n,file);
+	}
+};
+static int fSourceLock;
+static PlayerSource* fSource;
+
 // A packet with no PTS must still carry its payload through Media Kit.
 // Decode both versions in software and compare all visible planes in
 // display order, including delayed pictures released by draining.
@@ -226,7 +259,19 @@ extern "C" bool open_stream(const char* path,const char* name)
 	d.fCodecContext->pkt_timebase={1,1000000};
 	auto* format=&d.fInputFormat;
 	auto* codecParams=d.input->streams[0]->codecpar;
+	PlayerSource movie{};
+	if (getenv("N150_TEST_COPY")) {
+		assert((movie.file=fopen(path,"rb")));
+		fSource=&movie;
+	}
 #include "colors.inc"
+	if (movie.file) {
+		assert(!fclose(movie.file));
+		fSource=nullptr;
+		const auto mode=n150_direct::playbackConnection("auto-direct",true,format->user_data);
+		assert(mode==(getenv("N150_TEST_COPY_NEGATIVE") ? 0:
+			codecParams->codec_id==AV_CODEC_ID_H264 ? n150_direct::copyHighIp:n150_direct::copyHcpIp));
+	}
 	d.fCodecContext->colorspace=AVCOL_SPC_UNSPECIFIED;
 	d.fCodecContext->color_range=AVCOL_RANGE_UNSPECIFIED;
 	d.fCodecContext->color_primaries=AVCOL_PRI_UNSPECIFIED;
@@ -299,4 +344,39 @@ extern "C" void check_v1()
 	assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR);
 	assert(client.frames()==16 && client.downloaded()==16*128*80*3/2 && client.stop());
 	puts("V1 regression frames=16 NV12 PASS");
+}
+
+// No Direct claim or GL provider. Exercise two separate workers and the
+// existing RAM handoff into AVCodecDecoder, with exact synthetic Y + UV.
+extern "C" void checkCopy(bool ten)
+{
+	auto& d=decoder;
+	auto& client=d.fRun002Stream;
+	for (unsigned pass=0;pass<2;++pass) {
+		if (pass) {
+			assert(!av_seek_frame(d.input,0,0,AVSEEK_FLAG_BACKWARD));
+			assert(client.seek(*d.fCodecContext));
+		}
+		assert(d._ResetTempPacket());
+		for (unsigned i=1;i<=8;++i) {
+			assert(d._DecodeNextVideoFrame()==B_OK && !client.pending());
+			const auto& frame=*d.fRawDecodedPicture;
+			assert(!frame.hw_frames_ctx && frame.format==(ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)
+				&& frame.width==256 && frame.height==144 && frame.pts>=0
+				&& llabs(frame.pts*30-1000000LL*(i-1))<=30000);
+			for (unsigned p=0;p<2;++p)
+				for (unsigned y=0;y<(144u>>p);++y) {
+					const auto* row=frame.data[p]+frame.linesize[p]*y;
+					for (unsigned x=0;x<256;++x) {
+						const unsigned v=p ? 128:((x+3*y+i)%17<8 ? 235:16);
+						if (ten) assert(!row[2*x] && row[2*x+1]==v);
+						else assert(row[x]==v);
+					}
+				}
+		}
+		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && client.frames()==8
+			&& client.downloaded()==8*256*144*3/2*(ten?2:1));
+	}
+	assert(client.stop());
+	puts("PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN");
 }

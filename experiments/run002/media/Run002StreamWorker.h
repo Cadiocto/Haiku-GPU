@@ -102,7 +102,7 @@ public:
 		local=false;
 		return finish();
 	}
-	bool serve(int fd)
+	bool serve(int fd,Connection mode=Connection::General)
 	{
 		if (used) return false;
 		used=true;
@@ -117,7 +117,7 @@ public:
 			if (!pipe.start(2147483647) || !pipe.receive(&q,sizeof(q)) || q.abi!=version
 				|| q.serial!=id || q.reserved || q.bytes>limit || q.key>1
 				|| (id==1)!=(q.op==Open) || !pipe.start()) return false;
-			int result=process(q,r,pipe);
+			int result=process(q,r,pipe,mode);
 			if (result==0) r.status=q.op==Receive ? Frame : Success;
 			else if (result==AVERROR(EAGAIN)) r.status=Again;
 			else if (result==AVERROR_EOF) r.status=End;
@@ -330,9 +330,9 @@ private:
 		r.chroma=frame->chroma_location;
 		return 0;
 	}
-	int process(const Request& q,Reply& r,Pipe& pipe)
+	int process(const Request& q,Reply& r,Pipe& pipe,Connection mode)
 	{
-		if (q.op==Open) return start(q,pipe);
+		if (q.op==Open) return start(q,pipe,nullptr,mode);
 		if (!codec || !avcodec_is_open(codec) || q.width || q.height || q.codec
 			|| (q.op!=Send && (q.bytes || q.key))) return AVERROR(EINVAL);
 		switch (q.op) {
@@ -368,9 +368,10 @@ private:
 	VADisplay display=nullptr;
 	n150_media::VaDecoder gate;
 };
-}
 
-extern "C" int n150_va_decode_stream_v1()
+// The trusted subset is selected by the private worker invocation.
+// It cannot be negotiated or changed by packet data on the v1 socket.
+inline int copyStream(Connection mode)
 {
 	// Called exclusively by the disposable child, never in Media Kit.
 	struct stat input{};
@@ -379,5 +380,11 @@ extern "C" int n150_va_decode_stream_v1()
 	if (flags<0 || (flags&O_ACCMODE)!=O_RDWR || fcntl(STDIN_FILENO,F_SETFL,flags|O_NONBLOCK)
 		|| signal(SIGPIPE,SIG_IGN)==SIG_ERR) return 1;
 	n150_stream::Decoder decoder;
-	return decoder.serve(STDIN_FILENO) ? 0 : 1;
+	return decoder.serve(STDIN_FILENO,mode) ? 0 : 1;
+}
+}
+
+extern "C" int n150_va_decode_stream_v1()
+{
+	return n150_stream::copyStream(n150_stream::Connection::General);
 }

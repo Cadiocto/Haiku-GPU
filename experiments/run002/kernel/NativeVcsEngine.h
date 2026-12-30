@@ -62,7 +62,8 @@ struct VcsOwner {
 	// The AVC entry points remain unavailable for this entire lease.
 	bool hcp=false;
 };
-status_t attachVcsOwner(const VcsOwner&);
+class VcsContinuation;
+status_t attachVcsOwner(const VcsOwner&,VcsContinuation* = nullptr);
 status_t detachVcsOwner(void*,uint64_t);
 #ifdef N150_DESKTOP_SESSION
 // Hide an idle, reusable AVC owner across display turns without

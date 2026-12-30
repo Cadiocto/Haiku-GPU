@@ -75,3 +75,69 @@ static void runVcsPeer(bool fail)
 	assert(!references && peer.video(owner,epoch,id,2,true,skipped)==B_NOT_ALLOWED);
 	puts("PASS NativePeerSession two IP turns, one intervening BCS completion, no stale caller");
 }
+
+static void runVcsChain(unsigned scenario)
+{
+	using namespace sequence;
+	peerModel=cold();
+	n150_copy::CandidateEngineOwner owner{};
+	n150_copy::NativePeerSession peer;
+	VcsContinuation chain;
+	bool skipped=false;
+	owner.fail=scenario==FailHandoff;
+	assert(peer.video(owner,epoch,picture::serial,0,true,skipped,&chain)
+		==(owner.fail ? B_BUSY:B_OK));
+	assert(!skipped && submitted==3 && !references && !model.attached && !model.pinned);
+	assert(!gN150VideoEngine.generation(&gN150RenderService));
+	assert(!chain.ready(epoch+1) && chain.ready(epoch)==!owner.fail);
+	if (owner.fail) {
+		assert(owner.paused() && !owner.turns);
+		puts("PASS failed bootstrap BCS handoff never admits successor");
+		return;
+	}
+	assert(peer.verifiedVideo(owner,epoch,chain,gates::sVcsGrant));
+	auto bad=gates::sVcsGrant;
+	bad.release=nullptr;
+	assert(!peer.verifiedVideo(owner,epoch,chain,bad));
+	assert(!peer.verifiedVideo(owner,epoch+1,chain,gates::sVcsGrant));
+	assert(!chain.returned(owner.previous));
+	for (unsigned i=1;i<=2;++i) {
+		auto l=peerModel;
+		l.vd0=owner.pausePeer(epoch,2);
+		l.prediction=true;
+		l.continuation=&chain;
+		VcsContinuation wrong;
+		auto unrelated=l;
+		unrelated.continuation=&wrong;
+		NativeVcsPark stale;
+		assert(stale.start(storage,unrelated)==B_NOT_ALLOWED && stale.stop()==B_OK && !references);
+		NativeVcsPark next;
+		if (scenario==Drift) {
+			regs[0x34/4]^=8;
+			assert(next.start(storage,l)==B_NOT_ALLOWED && !references && submitted==3);
+			assert(!model.pinned && !model.attached && !gates::vcs::grant.ticket.serial);
+			puts("PASS changed STOP prevents new VCS file attachment");
+			return;
+		}
+		assert(next.start(storage,l)==B_OK && references==1 && !chain.ready(epoch));
+		assert(next.initialStop() && !chain.returned(owner.previous));
+		VcsParkReturn proof{};
+		if (scenario==ChainNoLoad) {
+			assert(next.stop()==B_OK && !next.receipt(proof));
+			assert(!chain.ready(epoch) && !chain.returned(owner.previous));
+			NativeVcsPark reuse;
+			assert(reuse.start(storage,l)==B_NOT_ALLOWED && !references && submitted==3);
+			puts("PASS idle new file cannot replay predecessor STOP or issue twice");
+			return;
+		}
+		uint32_t n=0,y=0,uv=0;
+		assert(runVcsPrediction(epoch,picture::serial+i,n,y,uv)==B_OK && n==3 && !y && !uv);
+		assert(next.stop()==B_OK && next.receipt(proof) && proof.newer(owner.previous));
+		assert(!references && !chain.ready(epoch) && !chain.returned(owner.previous));
+		assert(owner.resumePeer(epoch,2,&proof) && chain.returned(proof));
+		assert(chain.ready(epoch) && !chain.returned(proof));
+		assert(!peer.verifiedVideo(owner,epoch,chain,gates::sVcsGrant));
+	}
+	assert(owner.turns==3 && submitted==9 && chain.last()==9);
+	puts("PASS VCS fixed IP to two independent files, 9 model LOADs, two remaps, exact GGTT return GPU=NOT_RUN");
+}

@@ -4,7 +4,7 @@
 #pragma once
 #include "Run002TimeWindow.h"
 using bigtime_t=int64_t;
-struct BAutolock { explicit BAutolock(int) {} };
+struct BAutolock { explicit BAutolock(int) {} bool IsLocked() const { return true; } };
 enum { B_MEDIA_ENCODED_VIDEO=23,B_MEDIA_RAW_VIDEO,B_MEDIA_RAW_AUDIO,B_MEDIA_ENCODED_AUDIO,
 	B_MEDIA_KEY_FRAME };
 struct VideoFormat {

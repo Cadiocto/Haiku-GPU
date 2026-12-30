@@ -9,6 +9,9 @@
 #endif
 #include <string.h>
 
+#ifdef N150_DESKTOP_LIVE_PORTS
+extern unsigned gN150MeasuredPools;
+#endif
 namespace n150_copy {
 namespace {
 constexpr unsigned pages=kFrameTables+2*kFramePages;
@@ -211,12 +214,16 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 			&& !r.fRecoveryLost && (r.fRegisters.state()==VtdRegisterLease::Armed
 				|| r.fRegisters.state()==VtdRegisterLease::Restored);
 	};
-	// No worker registration means the existing AVC IDR/IP footprint.
+	// Reserve space before sealing. Neither this plan nor pool ownership grants a file.
 	// A preinstalled kernel policy reserves one exclusive AVC/HCP pool.
 	// Failure before seal must never downgrade or resize an active domain.
 	n150_media::NativeVcsBacking::Pool budget{};
 	if (!n150_media::NativeVcsBacking::desktopPlan(
-		gN150RenderService.allowVideoClient!=nullptr,budget)) return fail(B_BAD_VALUE);
+		gN150RenderService.allowVideoClient!=nullptr
+#ifdef N150_DESKTOP_LIVE_PORTS
+		|| (gN150MeasuredPools&2u)
+#endif
+		,budget)) return fail(B_BAD_VALUE);
 	const auto vcs=fVcs.extend({&route,e,route.fOriginalRoot,fDomain.walk,policy,
 		route.fPrior,route.fAperture,valid,online,restored},route.fPending,pat,budget);
 	if (vcs!=B_OK) return fail(vcs);
@@ -226,9 +233,13 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 #if !defined(N150_DESKTOP_RCS) || !defined(N150_DESKTOP_VCS)
 #error N150_DESKTOP_IRIS requires the combined desktop profile
 #endif
-	// The provider table is fixed for this module lifetime. A missing or
-	// restricted executor must not enlarge the shared 2D and video lease.
-	if (!hasIrisPoolOwner(gN150RenderService.rcs)) {
+	// Keep the original footprint unless a full provider or both live
+	// grants and the independent measurement bank are present.
+	if (!hasIrisPoolOwner(gN150RenderService.rcs)
+#ifdef N150_DESKTOP_LIVE_PORTS
+		&& !(gN150MeasuredPools&1u)
+#endif
+		) {
 		copy.frames=&fDesktop;
 		return true;
 	}

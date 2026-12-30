@@ -20,6 +20,12 @@
 #include "NativeAuthorityPath.h"
 #ifdef N150_DESKTOP_LIVE_PORTS
 #include "NativeBoardAuthorities.h"
+#include "NativeLiveQualification.h"
+#ifdef __HAIKU__
+#include <image.h>
+#include <sys/stat.h>
+#include <vfs.h>
+#endif
 #endif
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
@@ -40,6 +46,10 @@
 #endif
 #endif
 using namespace n150_copy;
+#ifdef N150_DESKTOP_LIVE_PORTS
+// Internal arena budget only. These flags never grant an fd or an engine.
+unsigned gN150MeasuredPools=0;
+#endif
 namespace {
 mutex sLock;
 TransitionClock sClock;
@@ -116,6 +126,42 @@ status_t ensureOwner()
 #endif
 
 #ifdef N150_DESKTOP_SESSION
+#ifdef N150_DESKTOP_LIVE_PORTS
+LiveQualification sMeasure;
+BoardRegistration* sMeasurementBoard=nullptr;
+LiveRecipient sRecipient;
+uint32_t sIrisRecipient=0;
+LiveRecipient identifyRecipient(team_id team,const LiveRecipient* prior=nullptr)
+{
+#ifdef __HAIKU__
+	// Bounded scratch storage under sLock. The kernel launch record is
+	// independent of the runtime loader's registered primary image.
+	static image_info app;
+	team_info info{};
+	int32 cookie=0;
+	if (team<=0 || team!=team_get_current_team_id() || get_team_info(team,&info)!=B_OK
+		|| info.team!=team || info.start_time<=0 || info.image_count<1 || info.image_count>512
+		|| !memchr(info.args,0,sizeof(info.args))) return {};
+	for (int32 i=0;i<info.image_count;++i) {
+		if (get_next_image_info(team,&cookie,&app)!=B_OK) return {};
+		if (app.type!=B_APP_IMAGE) continue;
+		if (app.id<=0 || !app.text || app.text_size<=0 || !memchr(app.name,0,sizeof(app.name)))
+			return {};
+		const unsigned role=LiveRecipient::roleOf(info.args,app.name);
+		if (!role) return {};
+		LiveRecipient r{team,app.id,info.start_time,role};
+		if (prior) return prior->same(r) ? r:LiveRecipient{};
+		struct stat st{};
+		if (vfs_read_stat(-1,app.name,false,&st,true)!=B_OK || !S_ISREG(st.st_mode)
+			|| !(st.st_mode&0111) || st.st_dev!=app.device || st.st_ino!=app.node) return {};
+		return r;
+	}
+#else
+	(void)team; (void)prior;
+#endif
+	return {};
+}
+#endif
 struct DesktopClient {
 	uint32_t id,last;
 	team_id team;
@@ -126,6 +172,9 @@ struct DesktopClient {
 #endif
 	bool frames=false,delegated=false;
 	uint8_t permits=0,role=0;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	LiveRecipient recipient{};
+#endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 	n150_media::NativeMediaGrant video{};
 #endif
@@ -164,6 +213,12 @@ struct DesktopIris {
 DesktopIris sIris;
 
 #ifdef N150_DESKTOP_LIVE_PORTS
+bool currentRecipient(const NativeIrisIssuer::Client& who)
+{
+	return sRecipient.role==LiveQualification::Render && sRecipient.team==who.team
+		&& sIrisRecipient==who.serial && who.publisher==sPublisher && who.epoch==sEpoch
+		&& !gKernelShutdown && !sQuarantined;
+}
 bool validBoard(const BoardRegistration* b)
 {
 	return b && b->info.name && !strcmp(b->info.name,RENKU_BOARD_QUALIFICATION)
@@ -176,12 +231,16 @@ bool validBoard(const BoardRegistration* b)
 status_t reserveIris()
 {
 	auto& r=sIris;
-	if (!sPublisher || sPhase!=Phase::Starting || r.policyHeld || gN150RenderService.rcs)
+	bool starting=sPhase==Phase::Starting;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	starting=starting || (sPhase==Phase::Online && (sMeasure.ready()&LiveQualification::Render));
+#endif
+	if (!sPublisher || !starting || r.policyHeld || gN150RenderService.rcs)
 		return B_NOT_ALLOWED;
 	auto rc=acquireAuthority(RENKU_IRIS_AUTHORITY,RENKU_BOARD_IRIS,r.authorityName,r.authority);
 	if (rc==B_ENTRY_NOT_FOUND) {
 #ifdef __HAIKU__
-		dprintf("N150_IRIS authority=absent delegated=0\n");
+		if (sPhase==Phase::Starting) dprintf("N150_IRIS authority=absent delegated=0\n");
 #endif
 		return B_OK;
 	}
@@ -235,7 +294,7 @@ status_t reserveIris()
 	gN150RenderService.rcs=r.port.reserve([](unsigned us){ snooze(us); });
 	if (!hasIrisPoolOwner(gN150RenderService.rcs)) return B_BAD_DATA;
 #ifdef __HAIKU__
-	dprintf("N150_IRIS authority=ready delegated=0\n");
+	if (sPhase==Phase::Starting) dprintf("N150_IRIS authority=ready delegated=0\n");
 #endif
 	return B_OK;
 }
@@ -243,15 +302,40 @@ status_t reserveIris()
 // Under sLock, only for the next available delegated file. Asking for an
 // identity is not authorization. The independently pinned authority must
 // recognize this publisher, team, epoch and serial and keep them live.
-void attachIris(team_id team)
+void attachIris(team_id team
+#ifdef N150_DESKTOP_LIVE_PORTS
+	,const LiveRecipient& app
+#endif
+	)
 {
 	auto& r=sIris;
 	if (!r.policyHeld || r.serial || !r.port.reserved(gN150RenderService.rcs)
 		|| !sOwner || !sEpoch || sPhase!=Phase::Online || sQuarantined || sFinished
 		|| gKernelShutdown || sNext==UINT32_MAX || team<=0 || sTeam<=0 || team==sTeam) return;
 	RcsIrisPeerPolicy p{};
-	if (!r.authority->authorize(sPublisher,team,sEpoch,sNext+1,p)
-		|| p.team!=team || p.epoch!=sEpoch || p.serial!=sNext+1
+	bool authorized=r.authority->authorize(sPublisher,team,sEpoch,sNext+1,p);
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (!authorized && r.issuer && (sMeasure.ready()&LiveQualification::Render)
+		&& app.team==team && app.role==LiveQualification::Render && !sIrisRecipient) {
+		sRecipient=app;
+		sIrisRecipient=sNext+1;
+		const auto rc=r.issuer->measureAndDelegate(*sOwner,r.peer,
+			{sPublisher,sEpoch,team,sIrisRecipient},currentRecipient);
+		if (rc==B_BUSY || sOwner->paused()) sQuarantined=true;
+		authorized=rc==B_OK && !sQuarantined && identifyRecipient(team,&app).same(app)
+			&& r.authority->authorize(sPublisher,team,sEpoch,sNext+1,p);
+		if (!authorized) {
+			if (rc==B_OK) sQuarantined=true;
+			sIrisRecipient=0;
+			sRecipient={};
+		}
+#ifdef __HAIKU__
+		dprintf("N150_IRIS_FILE gen=%llu team=%ld file=%lu measure=%ld issued=%u\n",
+			(unsigned long long)sEpoch,long(team),(unsigned long)(sNext+1),long(rc),unsigned(authorized));
+#endif
+	}
+#endif
+	if (!authorized || p.team!=team || p.epoch!=sEpoch || p.serial!=sNext+1
 		|| p.reference.bytes || p.reference.size) return;
 	p.reference={r.code,sizeof(r.code)};
 	if (!r.peer.connect(*sOwner,p,r.gate)) return;
@@ -277,7 +361,14 @@ void detachIris()
 	r.port.unbindOwner(r.peer,sEpoch,r.serial,[&](const RcsIrisReturn& proof) {
 		r.serial=0;
 #ifdef N150_DESKTOP_LIVE_PORTS
-		if (r.issuer) r.issuer->returned(sPublisher,r.team,proof);
+		if (r.issuer) {
+			const bool clean=r.issuer->returned(sPublisher,r.team,proof);
+			if (sIrisRecipient) {
+				if (!clean) sQuarantined=true;
+				sRecipient={};
+				sIrisRecipient=0;
+			}
+		}
 		r.team=0;
 #else
 		(void)proof;
@@ -371,7 +462,11 @@ uint64_t clientAccess(uint32_t serial,bool video)
 	if (!c->delegated) return online() ? sEpoch:0;
 	const auto role=video ? kVideoRole:kIrisRole;
 	if (!(c->permits&role) || (c->role && c->role!=role)) return 0;
-	if (!allowedRole(c->team,serial,role)) {
+	if (
+#ifdef N150_DESKTOP_LIVE_PORTS
+		(c->recipient.role && !identifyRecipient(c->team,&c->recipient).same(c->recipient)) ||
+#endif
+		!allowedRole(c->team,serial,role)) {
 		// Revocation is terminal for this permission on this file.
 		c->permits&=~role;
 		return 0;
@@ -388,6 +483,7 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		if (!c || c->delegated!=*delegated) return B_BAD_VALUE;
 		*c={};
 #ifdef N150_DESKTOP_LIVE_PORTS
+		detachMedia(*serial);
 		if (sIris.issuer && sIris.serial==*serial && sPhase==Phase::Online && live()) detachIris();
 #endif
 		return B_OK;
@@ -396,6 +492,19 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 	const auto team=team_get_current_team_id();
 	const bool external=team!=sTeam;
 	uint8_t permits=0;
+#ifdef N150_DESKTOP_LIVE_PORTS
+	LiveRecipient recipient{};
+	if (external && sMeasure.ready()) {
+		unsigned used=0,freeSlots=0;
+		for (const auto& entry:sClients) {
+			if (!entry.id) ++freeSlots;
+			else if (entry.delegated) ++used;
+		}
+		if (!freeSlots || used>=6 || sPhase!=Phase::Online || !live()) return B_BUSY;
+		recipient=identifyRecipient(team);
+		if (!recipient.role || !(sMeasure.ready()&recipient.role)) return B_NOT_ALLOWED;
+	}
+#endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 	n150_media::NativeMediaGrant video{};
 #endif
@@ -410,7 +519,14 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 				++occupied;
 				if (c.delegated) ++externalFiles;
 			}
-			if (occupied<sizeof(sClients)/sizeof(sClients[0]) && externalFiles<6) attachIris(team);
+			if (occupied<sizeof(sClients)/sizeof(sClients[0]) && externalFiles<6) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+				attachIris(team,recipient);
+				if (sQuarantined) return B_BUSY;
+#else
+				attachIris(team);
+#endif
+			}
 		}
 #endif
 		if (allowedRole(team,sNext+1,kIrisRole)) permits|=kIrisRole;
@@ -433,13 +549,24 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 		if (gN150RenderService.allowVideoClient==allowMedia) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+			if (recipient.role==LiveQualification::Video && !permits) delegateMedia(team,sNext+1);
+#endif
 			if (mediaOwner(team,sEpoch,sNext+1)
 				&& video.issue(*sMedia.authority,sMedia.reference,sPublisher,team,sEpoch,sNext+1))
 				permits|=kVideoRole;
 		} else
 #endif
 		if (allowedRole(team,sNext+1,kVideoRole)) permits|=kVideoRole;
-		if (!permits) return B_NOT_ALLOWED;
+		if (!permits) {
+#ifdef N150_DESKTOP_LIVE_PORTS
+			if (sMedia.delegated==sNext+1) {
+				++sNext;
+				detachMedia(sNext);
+			}
+#endif
+			return B_NOT_ALLOWED;
+		}
 		// Leave at least two bindings for app_server and its replacement.
 		unsigned used=0;
 		for (const auto& c:sClients) if (c.id && c.delegated) ++used;
@@ -451,6 +578,9 @@ status_t clientBinding(bool opening,uint32_t* serial,bool* delegated)
 		c={*serial,0,team};
 		c.delegated=external;
 		c.permits=permits;
+#ifdef N150_DESKTOP_LIVE_PORTS
+		c.recipient=recipient;
+#endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 		c.video=video;
 #endif
@@ -469,6 +599,51 @@ bool take(uint64_t request)
 // sLock serializes use of the existing CPU-only input snapshot through
 // the last output copy. A retained job keeps its arena, including shadow.
 [[maybe_unused]] NativePeerSession sPeerSession;
+#ifdef N150_DESKTOP_LIVE_PORTS
+bool dropMeasurement()
+{
+	if (!sMeasurementBoard) return true;
+	sMeasurementBoard=nullptr;
+	return put_module(RENKU_BOARD_QUALIFICATION)==B_OK;
+}
+bool stageCurrent(unsigned engine)
+{
+	uint32_t pci=0,subsystem=0,revision=0;
+	if (!validBoard(sMeasurementBoard) || !online() || sOwner->paused()
+		|| !sOwner->renderIdentity(sEpoch,pci,subsystem,revision)) return false;
+	if (engine==LiveQualification::Video)
+		return stageAvcProbe(*sMeasurementBoard,sPeerSession,pci,subsystem,revision)==B_OK;
+	static uint32_t pixels[1024];
+	RcsParkReturn proof{};
+	if (!sPeerSession.renderEvidence(*sOwner,sEpoch,proof,pixels)
+		|| !sIris.peer.inherit(proof,sEpoch)) return false;
+	const RenderQualification capture{pci,subsystem,revision,sEpoch,proof,proof.valid(sEpoch),
+		!sOwner->paused() && sOwner->active(sEpoch),pixels};
+	// Kernel-owned copy, never the application's shader or a log record.
+	memset(sIris.code,0,sizeof(sIris.code));
+	memcpy(sIris.code,iris_control::bytes,sizeof(iris_control::bytes));
+	const bool accepted=sMeasurementBoard->stageIris(capture,sIris.code);
+	memset(sIris.code,0,sizeof(sIris.code));
+	memset(pixels,0,sizeof(pixels));
+	return accepted;
+}
+bool publishMeasured(uint32_t serial,uint64_t done)
+{
+	if (!sMeasure.resume(sPublisher,sEpoch,serial,done)) return true;
+	const unsigned mask=sMeasure.ready();
+	const auto rc=validBoard(sMeasurementBoard) && online() && !sOwner->paused()
+		? sMeasurementBoard->start(sPublisher):B_BAD_DATA;
+	if (!dropMeasurement() || rc!=B_OK) return false;
+	if ((mask&LiveQualification::Render) && (reserveIris()!=B_OK || !sIris.issuer)) return false;
+	if ((mask&LiveQualification::Video) && (reserveMedia()!=B_OK || !sMedia.issuer)) return false;
+#ifdef __HAIKU__
+	dprintf("N150_BOARD_BIND gen=%llu client=%lu seq=%llu iris=%u profiles=%lu\n",
+		(unsigned long long)sEpoch,(unsigned long)serial,(unsigned long long)done,
+		unsigned(sIris.issuer!=nullptr),(unsigned long)sMedia.reference.profiles);
+#endif
+	return online();
+}
+#endif
 FrameList sFrameList{};
 FramePackets sValidated{};
 // Called only after frameControl has proved both complete user ranges
@@ -581,9 +756,22 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		}
 		status_t rc=B_NOT_SUPPORTED;
 		bool untouched=false;
+#ifdef N150_DESKTOP_LIVE_PORTS
+		const unsigned engine=q.operation==N150_FRAME_RCS_DRAW ? LiveQualification::Render
+			:q.operation==N150_FRAME_VCS_IP ? LiveQualification::Video:0u;
+		const bool measure=sMeasure.planned(engine);
+		if (measure && !sMeasure.begin(sPublisher,sEpoch,serial,c->completed,engine)) {
+			q.operation=N150_FRAME_NOT_STARTED;
+			return B_OK;
+		}
+#endif
 #ifdef N150_DESKTOP_VCS
 		if (q.operation==N150_FRAME_VCS_IDR || q.operation==N150_FRAME_VCS_IP) {
-			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP,untouched);
+			rc=sPeerSession.video(*sOwner,sEpoch,serial,c->completed,q.operation==N150_FRAME_VCS_IP,untouched
+#ifdef N150_DESKTOP_LIVE_PORTS
+				,measure ? &sMedia.continuation:nullptr
+#endif
+				);
 			untouched=untouched || !sPeerSession.videoTried();
 		}
 #endif
@@ -591,6 +779,14 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 		if (q.operation==N150_FRAME_RCS_DRAW) {
 			rc=sPeerSession.draw(*sOwner,sEpoch,serial,c->completed,untouched);
 			untouched=untouched || !sPeerSession.renderTried();
+		}
+#endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+		if (measure) {
+			const bool safe=!sOwner->paused() && (rc==B_OK || (untouched && rc==B_NOT_SUPPORTED))
+				&& online();
+			const bool accepted=safe && rc==B_OK && stageCurrent(engine);
+			sMeasure.finish(safe,accepted);
 		}
 #endif
 #ifdef __HAIKU__
@@ -686,6 +882,13 @@ status_t runFrame(uint32_t serial,n150_frame_command& q)
 			(unsigned long long)sEpoch,(unsigned long long)serial,(unsigned long long)c->completed,
 			(unsigned long long)c->fills,(unsigned long long)c->copies,(unsigned long long)c->regionJobs);
 		c->reportNext=false;
+	}
+#endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (!publishMeasured(serial,c->completed)) {
+		sQuarantined=true;
+		sPhase=Phase::Lost;
+		return B_BUSY;
 	}
 #endif
 	return B_OK;
@@ -785,6 +988,9 @@ status_t releaseOwner()
 	return sQuarantined ? B_BUSY:B_OK;
 #else
 #ifdef N150_DESKTOP_MEDIA_FILE
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (!dropMeasurement()) { sQuarantined=true; return B_BUSY; }
+#endif
 	if (!releaseMedia()) {
 		sQuarantined=sFinished=true;
 		return B_BUSY;
@@ -822,7 +1028,9 @@ status_t releaseOwner()
 // Client counters start at zero and never include this private ticket.
 #ifdef N150_DESKTOP_LIVE_PORTS
 // sLock held. No device callbacks under Haiku's module lock. The board
-// only copies verified records which were staged before publisher attach.
+// accepts either independent, already staged evidence or this session's
+// two manual turns. A dormant bank grants nothing. The registration stays
+// pinned from the memory plan through the last post-probe BCS receipt.
 status_t bindBoard(uint64_t publisher)
 {
 	module_info* info=nullptr;
@@ -831,7 +1039,16 @@ status_t bindBoard(uint64_t publisher)
 	if (rc!=B_OK) return rc;
 	auto* r=reinterpret_cast<BoardRegistration*>(info);
 	if (!validBoard(r)) rc=B_BAD_DATA;
-	else rc=r->start(publisher);
+	else {
+		size_t bytes=0;
+		const auto* render=get_boot_item(RENKU_RCS_GRANT_ITEM,&bytes);
+		n150_vcs_grant gate{};
+		if (render && bytes==sizeof(n150_rcs_grant) && mediaGate(gate)) {
+			sMeasurementBoard=r;
+			return B_OK;
+		}
+		rc=r->start(publisher);
+	}
 	return put_module(RENKU_BOARD_QUALIFICATION)==B_OK ? rc:B_BUSY;
 }
 #endif
@@ -850,6 +1067,17 @@ status_t startDesktop(uint64_t publisher)
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
 	if (rc==B_OK) rc=reserveMedia();
+#endif
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (rc==B_OK && sMeasurementBoard) {
+		// Respect an existing independent v1 provider. Do not mix it
+		// with a new pair of measurements on this boot.
+		if (sIris.policyHeld || sMedia.module) {
+			if (!dropMeasurement()) rc=B_BUSY;
+		} else if (sMeasure.plan(publisher,LiveQualification::Render|LiveQualification::Video))
+			gN150MeasuredPools=LiveQualification::Render|LiveQualification::Video;
+		else rc=B_BAD_DATA;
+	}
 #endif
 	if (rc==B_OK) rc=ensureOwner();
 	if (rc==B_OK) {

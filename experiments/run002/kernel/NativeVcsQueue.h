@@ -3,6 +3,7 @@
 #define RENKU_RUN002_NATIVE_VCS_QUEUE_H
 #include "NativeVcsDesktop.h"
 #include "NativeVcsParkLease.h"
+#include "NativeVcsGrant.h"
 #include "NativeCache.h"
 
 namespace n150_media {
@@ -13,6 +14,34 @@ struct VcsEviction {
 	uint64_t serial;
 	uint32_t id,cursor,status,error,conceal;
 	bool loaded;
+};
+
+// Only a service-owned, noncopyable chain may move a fully retired VD0
+// queue to a new file under the same retained display and DMA epoch.
+// A terminal receipt from any other session cannot be imported. The
+// previous ring is re-checked before attaching and before every LOAD.
+class VcsContinuation {
+public:
+	VcsContinuation()=default;
+	VcsContinuation(const VcsContinuation&)=delete;
+	VcsContinuation& operator=(const VcsContinuation&)=delete;
+	bool ready(uint64_t e) const { return state==Ready && proof.valid(e) && proof.id<2046; }
+	bool returned(const VcsParkReturn& receipt) {
+		if (state!=Stopped || !proof.same(receipt)) return false;
+		state=Ready;
+		return true;
+	}
+	uint64_t last() const { return proof.serial; }
+private:
+	friend class NativeVcsPlatform;
+	friend class NativeVcsPark;
+	friend class NativeVcsQueue;
+	enum { Cold, Active, Stopped, Ready } state=Cold;
+	NativeVcsBacking* backing=nullptr;
+	VcsParkReturn proof{};
+	VcsEviction eviction{};
+	n150_vcs_grant gate{};
+	uint64_t iova=0,ticket=0;
 };
 
 // Kernel-only. The parent owns a UC page at BAR0+0x1c0000 on 8086:46D4
@@ -46,6 +75,7 @@ struct VcsPlatformLease {
 	// Explicit platform approval for HCP power, WA and register policy.
 	// The ordinary desktop AVC lease leaves this disabled.
 	bool hcp=false;
+	VcsContinuation* continuation=nullptr;
 };
 
 // Serialized by NativeVcsEngine. A queue remains resident while attached
@@ -68,8 +98,17 @@ public:
 			|| !l.exclusive(l.cookie,l.epoch) || !l.evicted(l.cookie,l.epoch)) return {};
 		fBacking=&b;
 		f=l;
+		if (auto* c=l.continuation) {
+			if (!l.renew || (c->proof.epoch && !c->ready(l.epoch))) return {};
+			if (c->proof.epoch) {
+				f.base=c->proof.start;
+				fId=c->proof.id;
+				fSerial=c->proof.serial;
+				fStatus=c->proof.status;
+			}
+		}
 		return {this,l.epoch,held,absent,enqueue,poll,park,domain,
-			l.renew ? readyForRoot:nullptr,l.renew && !l.hcp,l.hcp};
+			l.renew ? readyForRoot:nullptr,l.renew && !l.hcp,l.hcp,l.continuation};
 	}
 	// Only the already evicted turn can cross a BCS interval. Preserve
 	// sequence, CSB and prior ring evidence but clear the UC pointer.

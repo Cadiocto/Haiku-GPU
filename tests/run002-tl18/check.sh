@@ -47,6 +47,8 @@ fi
 if [[ -n ${N150_OS_PARTS:-} ]]; then
     cxx+=(-DN150_TEST_USER_COPY)
 fi
+"${cxx[@]}" "$t/live-qualification.cpp" -o "$work/live-qualification"
+"$work/live-qualification"
 "${cxx[@]}" "$t/frame-cache.cpp" "$base/kernel/NativeCache.cpp" -o "$work/frame-cache"
 "$work/frame-cache"
 "${cxx[@]}" "$t/staging.cpp" -o "$work/staging"

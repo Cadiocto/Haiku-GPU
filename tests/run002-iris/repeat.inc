@@ -138,8 +138,8 @@ void checkChain() {
 	old.count=1;
 	old.pages[0].physical=0x1000000;
 	assert(preserveIdentity(plan,{0xe00000,4096}));
-	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
 	assert(win::globals.reserve(epoch,win::dma,{exclusions,exclusions})==B_OK);
+	assert(owner.reserve(domain,plan,128,1024,128,3)==B_OK && opened==3);
 	attached=true;
 	cpuResources.init();
 	for (unsigned serial=20;serial<=21;++serial) {

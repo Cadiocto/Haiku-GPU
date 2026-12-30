@@ -22,42 +22,49 @@
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
 +		if (active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
-@@ -32,0 +48,5 @@
+@@ -32,0 +48,6 @@
 +		held=false;
 +		connection=requested;
-+		claim=direct ? reinterpret_cast<n150_direct::Claim>(
++		const bool copy=n150_direct::copyConnection(connection);
++		claim=direct && !copy ? reinterpret_cast<n150_direct::Claim>(
 +			dlsym(RTLD_DEFAULT,"n150_player_claim_v2")):nullptr;
-+		if (direct && !claim) return false;
-@@ -43 +63,3 @@
++		if (direct && !copy && !claim) return false;
+@@ -43 +64,3 @@
 -			char path[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +67,2 @@
+@@ -45 +68,4 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
-+			char* option=direct ? mode2:mode1;
-@@ -114 +137,2 @@
++			char avc[]="--copy-avc",hevc[]="--copy-hevc";
++			char* option=copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
++				:direct ? mode2:mode1;
+@@ -83,0 +110,3 @@
++		if (copy)
++			fprintf(stderr,"N150_MEDIAKIT open=OK codec=%s worker=%ld output=RAM submit=NOT_RUN\n",
++				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
+@@ -114 +143,2 @@
 -		seekFailed=!(stop() && launch(context));
-+		const bool direct=claim!=nullptr;
++		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -154 +178,3 @@
+@@ -154 +184,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:version;
-@@ -158,0 +185,2 @@
+@@ -158,0 +191,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +188 @@
+@@ -159,0 +194 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +190 @@
+@@ -161 +196 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +200 @@
+@@ -171 +206 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +205,11 @@
+@@ -175,0 +211,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -69,16 +76,17 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -206,0 +247,3 @@
+@@ -206,0 +253,3 @@
 +	n150_direct::Claim claim=nullptr;
 +	bool held=false;
 +	uint32_t connection=0;
 --- a/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
 +++ b/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
-@@ -419,2 +419,8 @@
+@@ -419,2 +419,9 @@
 -	if (privateVa && !strcmp(privateVa, "1") && fContextCodec == fCodec) {
 -		if (n150_stream::candidate(*fCodecContext,
-+	const auto connection = n150_direct::requestedConnection(privateVa);
++	const auto connection = n150_direct::playbackConnection(privateVa,
++		fInputFormat.user_data_type == B_CODEC_TYPE_INFO, fInputFormat.user_data);
 +	const bool automatic = connection || (privateVa && !strcmp(privateVa, "auto-direct"));
 +	const bool direct = automatic || (privateVa && !strcmp(privateVa, "direct"));
 +	const bool metadata = direct && fInputFormat.user_data_type == B_CODEC_TYPE_INFO
@@ -86,7 +94,7 @@
 +	if (privateVa && (direct || !strcmp(privateVa, "1")) && fContextCodec == fCodec) {
 +		if ((!connection || metadata)
 +			&& n150_stream::candidate(*fCodecContext,
-@@ -422 +428,11 @@
+@@ -422 +429,11 @@
 -			return fRun002Stream.launch(*fCodecContext) ? B_OK : B_ERROR;
 +		{
 +			if (fRun002Stream.launch(*fCodecContext, direct, connection))
@@ -99,10 +107,10 @@
 +				fCodec->name);
 +			return B_OK;
 +		}
-@@ -782 +798 @@
+@@ -782 +799 @@
 -	bool decodeNow = fDecodedDataSizeInBytes == 0;
 +	bool decodeNow = fDecodedDataSizeInBytes == 0 && !fRun002Stream.pending();
-@@ -793,0 +810,10 @@
+@@ -793,0 +811,10 @@
 +	if (fRun002Stream.pending()) {
 +		// No pixel buffer crosses the worker socket. A non-player reader
 +		// has no synchronous claim and must never get a fake RGB frame.
@@ -113,7 +121,7 @@
 +		*outFrameCount = 1;
 +		return B_OK;
 +	}
-@@ -1662,0 +1689,10 @@
+@@ -1662,0 +1690,10 @@
 +	if (fRun002Stream.pending()) {
 +		if ((fOutputWidth && fOutputWidth != fRawDecodedPicture->width)
 +			|| (fOutputHeight && fOutputHeight != fRawDecodedPicture->height))
@@ -230,8 +238,24 @@
 -			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
 +			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")
 +				|| !strcmp(privateVa, "auto-direct") || n150_direct::requestedConnection(privateVa)))
-@@ -1117,0 +1121,4 @@
+@@ -1117,0 +1121,20 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
 +			&& (!strcmp(privateVa, "direct") || !strcmp(privateVa, "auto-direct") || n150_direct::requestedConnection(privateVa))
-+			&& n150_stream::codecBit(codecParams->codec_id))
-+			n150_direct::remember(format->user_data, *codecParams, n150_direct::requestedConnection(privateVa));
++			&& n150_stream::codecBit(codecParams->codec_id)) {
++			auto requested = n150_direct::requestedConnection(privateVa);
++			if (!strcmp(privateVa, "auto-direct") && codecParams->width == 256
++				&& codecParams->height == 144 && fSource != NULL) {
++				BAutolock sourceLock(fSourceLock);
++				int32 flags = 0;
++				off_t bytes = 0;
++				if (sourceLock.IsLocked()) {
++					fSource->GetFlags(&flags);
++					if (flags == B_MEDIA_SEEKABLE && fSource->GetSize(&bytes) == B_OK)
++						requested = n150_direct::includedMovie(*codecParams, bytes,
++							[&](size_t at, void* data, size_t n) {
++								return fSource->ReadAt(at, data, n);
++							});
++				}
++			}
++			n150_direct::remember(format->user_data, *codecParams, requested);
++		}

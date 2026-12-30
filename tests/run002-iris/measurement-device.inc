@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // RAM device identity shared by the standalone validator and desktop tests.
-#ifdef N150_PCI_RECORD
+#ifdef N150_BOOTSTRAP_PCI
+using MeasuredPci=pci_info;
+#elif defined(N150_PCI_RECORD)
 using uchar=unsigned char;
 using uint32=uint32_t;
 #include "PciInfo.inc"

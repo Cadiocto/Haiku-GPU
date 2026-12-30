@@ -17,6 +17,7 @@ extern "C" void checkNoReplay();
 extern "C" int64_t frame(void*);
 extern "C" void close_stream();
 extern "C" void check_v1();
+extern "C" void checkCopy(bool);
 extern "C" void checkSoftware(const char*,const char*);
 
 enum { B_OK, B_TIMED_OUT, B_LAST_BUFFER_ERROR, B_ERROR };
@@ -168,6 +169,17 @@ int main(int argc,char** argv)
 		timeline=unsigned(atoi(getenv("N150_TIMELINE")))*rate;
 		assert(timeline>=4*rate && timeline<=60*rate);
 		return runTimeline(argv[1]);
+	}
+	if (getenv("N150_TEST_COPY")) {
+		setup(profile,ten,8);
+		if (getenv("N150_TEST_COPY_NEGATIVE")) {
+			assert(!open_stream(argv[1],argv[2]));
+			return 0;
+		}
+		assert(open_stream(argv[1],argv[2]));
+		if (getenv("N150_TEST_LOST")) checkNoReplay();
+		else checkCopy(ten);
+		return 0;
 	}
 	setup(profile,ten,0);
 	if (getenv("UNEXPORTED")) {

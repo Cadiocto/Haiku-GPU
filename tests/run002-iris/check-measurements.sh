@@ -24,3 +24,5 @@ if (( $# )); then
 fi
 "${CXX:-g++}" "${flags[@]}" "$t/measurements.cpp" -o "$w/measurements"
 "$w/measurements"
+"${CXX:-g++}" "${flags[@]}" -UN150_DESKTOP_VCS -UN150_DESKTOP_MEDIA_FILE "$t/bootstrap.cpp" -o "$w/bootstrap"
+"$w/bootstrap"

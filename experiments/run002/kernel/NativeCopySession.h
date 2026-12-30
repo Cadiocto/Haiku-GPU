@@ -2,6 +2,7 @@
 #ifndef RENKU_RUN002_NATIVE_COPY_SESSION_H
 #define RENKU_RUN002_NATIVE_COPY_SESSION_H
 #include <KernelExport.h>
+struct pci_info;
 #include "NativeCopyController.h"
 #include "NativeForcewake.h"
 #include "NativeCachePolicy.h"
@@ -122,6 +123,9 @@ public:
 	bool resident() const { return fActive; }
 #ifdef N150_DESKTOP_SESSION
 #ifdef N150_DESKTOP_RCS
+#ifdef N150_DESKTOP_LIVE_PORTS
+	bool renderPci(uint64_t e,pci_info&);
+#endif
 	// Cold peer telemetry. No AUX mapping or backing grant.
 	bool coldInventory(uint64_t e,RenderPower& p,RcsClockSource& r) {
 		return peerPower(e) && fMmio.fBetween && !fMmio.fTransfer

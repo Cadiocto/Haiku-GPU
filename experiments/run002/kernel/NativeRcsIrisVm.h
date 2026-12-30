@@ -174,12 +174,7 @@ public:
 		if (!lastCompleted(t)) return false;
 		fClosed=t.generation;
 		fDone={};
-		fJob={};
-		fTables=fInputs=fOutputs={};
-		for (auto& ptr:fCpu) ptr=nullptr;
-		for (auto& o:fCopies) o={};
-		for (auto& dma:fDma) dma=0;
-		__builtin_memset(fPage,0,sizeof(fPage));
+		forget();
 		return true;
 	}
 	static constexpr unsigned maxObjects=256,maxPayload=128u<<20;
@@ -188,6 +183,16 @@ public:
 	static constexpr unsigned maxDirs=512,maxLeaves=2*maxObjects+maxPayload/(2u<<20);
 	static constexpr unsigned maxTables=6+maxDirs+maxLeaves;
 private:
+	// Drop stale CPU pointers after a complete scrub. A cancelled first
+	// snapshot has no retirement ticket and cannot advance fClosed.
+	void forget() {
+		fJob={};
+		fTables=fInputs=fOutputs={};
+		for (auto& ptr:fCpu) ptr=nullptr;
+		for (auto& o:fCopies) o={};
+		for (auto& dma:fDma) dma=0;
+		__builtin_memset(fPage,0,sizeof(fPage));
+	}
 	struct Slot { uint32_t key,index; };
 	static bool overlap(uint64_t a,uint64_t n,uint64_t b,uint64_t m) {
 		return a>=b ? a-b<m:b-a<n;

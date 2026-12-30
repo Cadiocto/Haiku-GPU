@@ -87,7 +87,7 @@ struct IrisWindow {
 	}
 } engine;
 }
-static void dispatchPair(const Ticket& t,unsigned tag,unsigned slot)
+static __attribute__((noinline)) void dispatchPair(const Ticket& t,unsigned tag,unsigned slot)
 {
 	auto io=engine.init(t);
 	const Ticket wrong{t.generation,t.sequence,t.cookie+1};

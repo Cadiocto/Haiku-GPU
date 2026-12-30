@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <KernelExport.h>
+#ifdef N150_DESKTOP_LIVE_PORTS
+#include <PCI.h>
+#endif
 #include "CandidateEngineOwner.h"
 #ifdef N150_DESKTOP_SESSION
 #include "CandidatePlatformContract.h"
@@ -180,9 +183,62 @@ bool CandidateEngineOwner::renderPower(uint64_t e,RenderPower& out)
 }
 #endif
 #ifdef N150_DESKTOP_IRIS
+#ifdef N150_DESKTOP_LIVE_PORTS
+bool NativeCopySession::renderPci(uint64_t e,pci_info& data)
+{
+	auto* pci=static_cast<pci_module_info*>(fMmio.fPci);
+	if (!pci || !pci->get_nth_pci_info || !peerPower(e)
+		|| !fMmio.fBetween || fMmio.fTransfer) return false;
+	bool found=false;
+	for (unsigned i=0;i<4096;++i) {
+		pci_info next{};
+		const auto rc=pci->get_nth_pci_info(i,&next);
+		// PCI::GetNthInfo on the pinned RenkuOS returns B_ERROR at end.
+		if (rc!=B_OK) return rc==B_ERROR && found && peerPower(e);
+		if (next.bus || next.device!=2 || next.function) continue;
+		if (found) return false;
+		data=next;
+		found=true;
+	}
+	return false;
+}
+// Dedicated kernel-only PPGTT banks, guarded IOVA ranges and a single
+// executor. The executor builds and rechecks every word of the cold
+// ring and context; no previous context image may be restored by a file.
+bool CandidateEngineOwner::ownIris(uint64_t e,void* executor,uint32_t serial)
+{
+	if (!executor || !serial || fIrisExecutor || serial<=fIrisSerial || paused()
+		|| !active(e) || fTranslated.fIrisBorrow.peer || !fTranslated.frameSnapshot(e)
+		|| !fTranslated.fFrames.fRcs.releasable()
+		|| !fTranslated.fFrames.fIris.cleanForOpen(&fTranslated,e,fTranslated.fPending)
+		|| !active(e)) return false;
+	fIrisExecutor=executor;
+	fIrisSerial=serial;
+	return true;
+}
+bool CandidateEngineOwner::isolatedIris(uint64_t e,void* executor,uint32_t serial)
+{
+	const auto& b=fTranslated.fIrisBorrow;
+	return executor && executor==fIrisExecutor && serial && serial==fIrisSerial
+		&& fTranslated.frameSnapshot(e) && fTranslated.fFrames.fIris.reserved()
+		&& (!b.peer || (b.peer==this && b.executor==executor)) && active(e);
+}
+bool CandidateEngineOwner::dropIris(uint64_t e,void* executor,uint32_t serial)
+{
+	if (paused() || fTranslated.fIrisBorrow.peer || !isolatedIris(e,executor,serial)
+		|| !fTranslated.fFrames.fRcs.releasable()
+		|| !fTranslated.fFrames.fIris.cleanForOpen(&fTranslated,e,fTranslated.fPending)
+		|| !active(e)) return false;
+	fIrisExecutor=nullptr;
+	return true;
+}
+#endif
 NativeRcsIrisBacking* CandidateEngineOwner::borrowIris(uint64_t e,void* executor,
 	bool (*retired)(void*,uint64_t,const rcs_file::Ticket&))
 {
+#ifdef N150_DESKTOP_LIVE_PORTS
+	if (fIrisExecutor && fIrisExecutor!=executor) return nullptr;
+#endif
 	auto& b=fTranslated.fIrisBorrow;
 	auto& pages=fTranslated.fFrames.fIris;
 	if (!executor || !retired || b.peer || !peerHeld(e,1) || !pages.reserved()

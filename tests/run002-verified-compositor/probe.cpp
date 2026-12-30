@@ -3,6 +3,7 @@
 // The Linux model cannot qualify real hardware. It exercises the decisions.
 #include "probe-kit.h"
 #include "fault.h"
+#include "tree/src/servers/app/N150DesktopRun.h"
 Failure fault;
 
 namespace {
@@ -191,6 +192,7 @@ void scene(unsigned angle,bool remap)
 }
 #ifdef HAVE_LATE_ROTATION
 #include "late.inc"
+#include "window-route.inc"
 #endif
 }
 int main()
@@ -199,6 +201,9 @@ int main()
 	late();
 #endif
 	for (unsigned angle:{90u,270u}) {
+#ifdef HAVE_LATE_ROTATION
+		windowRoute(angle);
+#endif
 		policies(angle);
 		noProof(angle);
 		scene(angle,false);

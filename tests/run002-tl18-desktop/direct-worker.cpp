@@ -121,6 +121,28 @@ static int child(int argc,char** argv)
 }
 int main(int argc,char** argv)
 {
+	if (argc==2 && (!strcmp(argv[1],"--copy-avc") || !strcmp(argv[1],"--copy-hevc"))) {
+		assert(!getenv("RENKU_N150_PRIVATE_VA"));
+		const bool avc=!strcmp(argv[1],"--copy-avc");
+		FILE* input=fopen("setting","r");
+		int profile,ten,count;
+		assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
+		assert(count==8);
+		TransportDriver driver(VAProfile(profile),ten,avc,!avc);
+		driver.codedWidth=256;
+		driver.codedHeight=144;
+		if (!access("copy-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
+		if (!access("copy-short",F_OK)) driver.fault=TransportDriver::ShortRead;
+		const auto rc=n150_stream::copyStream(avc ? n150_stream::Connection::TrustedHighIp
+			:n150_stream::Connection::TrustedHcpIp);
+		if (driver.fault!=TransportDriver::None) {
+			assert(rc && driver.issued==1 && driver.reads==unsigned(driver.fault==TransportDriver::ShortRead));
+			return 1;
+		}
+		assert(!rc && driver.reads==8 && driver.issued==8 && driver.waits==8
+			&& !driver.context && driver.freed==driver.allocated);
+		return 0;
+	}
 	if (argc==2 && !strcmp(argv[1],"--decode")) {
 		TransportDriver driver(VAProfileH264High,false);
 		assert(!n150_va_decode_stream_v1() && driver.reads==16);

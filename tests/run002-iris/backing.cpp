@@ -99,6 +99,17 @@ int main()
 			continue;
 		}
 		assert(rc==B_OK && plan.count==38 && owner.releasable());
+		assert(owner.cleanForOpen(&old,epoch,plan));
+		assert(!owner.cleanForOpen(&old,epoch+1,plan) && !owner.cleanForOpen(&plan,epoch,plan));
+		plan.maps[1].access=VtdAccess::ReadWrite;
+		assert(!owner.cleanForOpen(&old,epoch,plan));
+		plan.maps[1].access=VtdAccess::Read;
+		for (unsigned j=0;j<3;++j) {
+			auto& last=pinned[j][counts[j]-1][511];
+			last=1;
+			assert(!owner.cleanForOpen(&old,epoch,plan));
+			last=0;
+		}
 		unsigned read=0,write=0;
 		for (size_t j=1;j+1<plan.count;++j) {
 			const auto& m=plan.maps[j];
@@ -118,11 +129,26 @@ int main()
 		failure=Drift;
 		assert(!owner.bind(epoch,generated));
 		assert(owner.cancel(epoch));
+		assert(!owner.cleanForOpen(&old,epoch,plan));
+		assert(!owner.scrubRejected(epoch+1));
+		const auto fault=fork();
+		assert(fault>=0);
+		if (!fault) {
+			assert(!owner.scrubRejected(epoch) && !owner.releasable());
+			failure=None;
+			assert(!owner.scrubRejected(epoch) && !owner.snapshot(epoch,job));
+			assert(owner.discard()==B_BUSY);
+			_exit(0);
+		}
+		int result=0;
+		assert(waitpid(fault,&result,0)==fault && WIFEXITED(result) && !WEXITSTATUS(result));
 		failure=None;
+		assert(owner.scrubRejected(epoch) && owner.cleanForOpen(&old,epoch,plan));
 		in[0][0]=42;
 		const auto* snapshot=owner.snapshot(epoch,job);
 		assert(snapshot && snapshot->root()==base+4096 && snapshot->tables()==8);
-		assert(owner.bind(epoch,generated));
+		assert(!owner.scrubRejected(epoch) && owner.bind(epoch,generated));
+		assert(!owner.scrubRejected(epoch));
 		assert(!owner.releasable() && !owner.cancel(epoch) && owner.discard()==B_BUSY);
 		assert(!owner.restore(epoch,{7,9,71}));
 		pinned[2][65][511]=7;
@@ -130,6 +156,8 @@ int main()
 		retired=true;
 		assert(owner.restore(epoch,generated) && out[65][511]==7);
 		assert(owner.releasable() && owner.discard()==B_BUSY);
+		assert(!owner.cleanForOpen(&old,epoch,plan));
+		assert(!owner.scrubRejected(epoch) && pinned[2][65][511]==7);
 		assert(!owner.releaseGeneration(epoch+1,generated));
 		assert(!owner.releaseGeneration(epoch,{7,9,71}));
 		retired=false;
@@ -142,6 +170,7 @@ int main()
 		next.sequence=10;
 		assert(!owner.snapshot(epoch,next));
 		assert(owner.releaseGeneration(epoch,generated) && !owner.releaseGeneration(epoch,generated));
+		assert(owner.cleanForOpen(&old,epoch,plan));
 		for (unsigned i=0;i<3;++i)
 			for (unsigned j=0;j<counts[i];++j)
 				for (const auto word:pinned[i][j]) assert(!word);
@@ -189,5 +218,6 @@ int main()
 		failure=None;
 		assert(owner.discard()==B_OK && !areas[0] && !areas[1] && !areas[2]);
 	}
+	puts("PASS Iris first pre-LOAD cancellation, full scrub, stale epoch, prior ticket, DMA drift, GPU=NOT_RUN");
 	puts("PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN");
 }

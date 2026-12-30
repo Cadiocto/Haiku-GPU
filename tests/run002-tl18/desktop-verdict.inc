@@ -20,6 +20,26 @@
 	mediaPreflight();
 #endif
 #ifdef N150_TEST_NO_POLICY
+	const auto measuredChild=fork();
+	assert(measuredChild>=0);
+	if (!measuredChild) {
+		extern void prepareDormantBoard();
+		extern void exerciseDormantBoard();
+		frameMock::extraCount=frameMock::capacity;
+		prepareDormantBoard();
+		connectDesktop(&service);
+		assert(panelOpen(&actual,runService,step,scenario)==B_OK);
+		handoffDesktop();
+		exerciseDormantBoard();
+		assert(loads==4 && !references && !peerWindow);
+		assert(stopDisplay()==B_OK && service.info.ops(B_MODULE_UNINIT)==B_OK);
+		assert(!f.active && f.released && frameMock::nExtra==frameMock::extraCount);
+		_exit(0);
+	}
+	int measuredStatus=0;
+	assert(waitpid(measuredChild,&measuredStatus,0)==measuredChild
+		&& WIFEXITED(measuredStatus) && !WEXITSTATUS(measuredStatus));
+	puts("PASS dormant board: full pools, two manual cold refusals, three BCS frames, no permit, VT-d returned");
 	// A separate boot exercises the canonical registry and real issuer.
 	// Keep the normal run cold and without any delegated service.
 	const auto boardChild=fork();

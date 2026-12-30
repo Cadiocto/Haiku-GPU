@@ -103,7 +103,7 @@ public:
 	status_t start(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp=nullptr)
 	{
 		if (lease.epoch) return B_BUSY;
-		if (!l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
+		if ((l.continuation && hcp) || !l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
 			|| (l.prediction && !b.hasPredictionPool())
 			|| (hcp && (!l.prediction || !b.hasHcpPool()))
 			|| !l.enter || !l.leave || !l.clockUs || !l.pauseUs || !b.domain(l.domain,l.epoch)
@@ -112,9 +112,23 @@ public:
 		lease=l;
 		backing=&b;
 		const auto rc=binding.start(b,{this,l.domain,l.epoch,l.vd0,held,enter,leave,
-			evict,clockUs,pauseUs,l.prediction},hcp);
+			evict,clockUs,pauseUs,l.prediction,l.continuation},hcp);
+		if (rc==B_OK && l.continuation) {
+			auto& c=*l.continuation;
+			retired=c.eviction;
+			retiredBase=c.proof.start;
+			lastTurn=c.proof.serial;
+			c.backing=&b;
+			c.state=VcsContinuation::Active;
+		}
 		active=rc==B_OK;
 		return rc;
+	}
+	bool initialStop()
+	{
+		return active && !closed && !suspended && !pinned && !lost && lease.prediction
+			&& ((!retired.loaded && !lastTurn) || (lease.continuation && retired.loaded
+				&& lastTurn && lastTurn==retired.serial)) && stopped();
 	}
 	// A detached codec may validate the last VCS-owned STOP in place.
 	// Does not publish a return certificate or permit peer handover.
@@ -126,7 +140,8 @@ public:
 	bool receipt(VcsParkReturn& out) const
 	{
 		out={};
-		if (!closed || !retired.loaded || lost || pinned) return false;
+		if (!closed || !retired.loaded || lost || pinned
+			|| (lease.continuation && retired.serial<=lastTurn)) return false;
 		const auto proof=witness();
 		if (!proof.valid(lease.epoch)) return false;
 		out=proof;
@@ -140,7 +155,7 @@ public:
 	{
 		out={};
 		const auto proof=witness();
-		if (!active || closed || pinned || lost || suspended || !lease.prediction
+		if (lease.continuation || !active || closed || pinned || lost || suspended || !lease.prediction
 			|| !retired.loaded || !proof.valid(lease.epoch) || !proof.serial
 			|| proof.serial<=lastTurn || !backing->releasable()) return B_NOT_ALLOWED;
 		if (!stopped() || !binding.suspend(proof)) { lost=true; return B_BUSY; }
@@ -195,6 +210,10 @@ public:
 		const bool stable=checked() && checked();
 		const bool left=leave(this,lease.epoch);
 		if (!stable || !left) { lost=true; return B_BUSY; }
+		// If there was no new fully evicted picture, leave this chain
+		// consumed. In particular never republish an inherited receipt.
+		if (lease.continuation && retired.loaded && retired.serial>lastTurn)
+			binding.checkpoint(witness(),retired);
 		closed=true;
 		return B_OK;
 	}

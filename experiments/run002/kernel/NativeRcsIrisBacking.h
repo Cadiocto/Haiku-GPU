@@ -172,22 +172,29 @@ public:
 		fBound=false;
 		return true;
 	}
+	// The first snapshot may have been copied in full before the cold
+	// command validator rejected it. There is no completion ticket to
+	// release on this path. Clear only under the original peer loan,
+	// after cancellation, before resuming BCS. A prior completed job
+	// always keeps its ordinary retirement and release requirements.
+	bool scrubRejected(uint64_t e) {
+		if (!live(e) || !releasable() || fVm.fTicket.cookie || fVm.fDone.cookie)
+			return false;
+#ifdef N150_DESKTOP_IRIS
+		if (fCheckFine || fContradiction || fHaveSetup || fProgram.bytes
+			|| fPendingStep.cookie || fRetired.cookie) return false;
+#endif
+		if (fVm.fJob.generation && !clearBanks(e,nullptr)) return false;
+		fVm.forget();
+		fScrubbing=false;
+		return true;
+	}
 	// Called under the same owner lock as snapshot/restore. Do not
 	// advance the generation on a partial scrub or loss of the lease.
 	bool releaseGeneration(uint64_t e,const rcs_file::Ticket& last) {
 		if (fBound || !fVm.lastCompleted(last) || !live(e)
 			|| !fDomain.retired(fDomain.cookie,e,last)) return false;
-		fScrubbing=true;
-		for (unsigned i=0;i<3;++i) {
-			auto& b=span(i);
-			const auto pages=b.device.bytes/kGpuPage;
-			if (!sync(e,i,pages) || !fDomain.retired(fDomain.cookie,e,last) || !live(e))
-				return false;
-			__builtin_memset(b.cpu,0,b.device.bytes);
-			if (!sync(e,i,pages)) return false;
-		}
-		if (!fDomain.retired(fDomain.cookie,e,last) || !live(e)
-			|| !fVm.releaseGeneration(last)) return false;
+		if (!clearBanks(e,&last) || !fVm.releaseGeneration(last)) return false;
 #ifdef N150_DESKTOP_IRIS
 		fRetired={};
 		fHaveSetup=false;
@@ -195,6 +202,32 @@ public:
 		__builtin_memset(fDescriptor,0,sizeof(fDescriptor));
 #endif
 		fScrubbing=false;
+		return true;
+	}
+	// A completed same-file batch is releasable but still dirty.
+	// At an open boundary check the entire original VT-d plan including
+	// permissions and guard holes and inspect all three private banks.
+	bool cleanForOpen(void* owner,uint64_t epoch,const VtdMapPlan& plan) const {
+		if (!fMapped || !releasable() || !owner || fDomain.cookie!=owner
+			|| !epoch || fDomain.epoch!=epoch || plan.count!=fDraft.count
+			|| !plan.count || plan.count>VtdMapPlan::kCapacity) return false;
+#ifdef N150_DESKTOP_IRIS
+		if (fCheckFine || fContradiction || fHaveSetup || fProgram.bytes
+			|| fPendingStep.cookie || fRetired.cookie) return false;
+#endif
+		for (size_t j=0;j<plan.count;++j) {
+			const auto& a=plan.maps[j];
+			const auto& b=fDraft.maps[j];
+			if (a.iova!=b.iova || a.physical!=b.physical || a.access!=b.access
+				|| a.pageCount!=b.pageCount) return false;
+		}
+		const FrameSpan spans[]={fPool.tables,fPool.inputs,fPool.outputs};
+		for (const auto& bank:spans) {
+			const volatile uint64_t* cpu=bank.cpu;
+			if (!cpu || !bank.device.bytes) return false;
+			for (uint64_t i=0;i<bank.device.bytes/sizeof(*cpu);++i)
+				if (cpu[i]) return false;
+		}
 		return true;
 	}
 	bool reserved() const { return fMapped; }
@@ -211,6 +244,20 @@ public:
 	}
 private:
 	friend class NativeRcsIrisQueue;
+	bool clearBanks(uint64_t e,const rcs_file::Ticket* last) {
+		const auto held=[&] {
+			return (!last || fDomain.retired(fDomain.cookie,e,*last)) && live(e);
+		};
+		fScrubbing=true;
+		for (unsigned i=0;i<3;++i) {
+			auto& b=span(i);
+			const auto pages=b.device.bytes/kGpuPage;
+			if (!sync(e,i,pages) || !held()) return false;
+			__builtin_memset(b.cpu,0,b.device.bytes);
+			if (!sync(e,i,pages)) return false;
+		}
+		return held();
+	}
 	bool live(uint64_t e) const {
 		return fMapped && e==fDomain.epoch && fDomain.active(fDomain.cookie,e);
 	}

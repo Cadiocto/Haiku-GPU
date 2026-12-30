@@ -99,6 +99,18 @@ public:
 		return true;
 	}
 
+	// This is the one-shot readback for the publisher's own draw. Never
+	// consume the image of a restricted file or a retained transaction.
+	bool takeDesktop(uint64_t epoch,uint32_t (&out)[1024]) {
+		Transaction lock(fBusy);
+		if (!lock.acquired || fScene.epoch || epoch!=fEpoch || !fVerified || fConsumed
+			|| fRetained || !fPlatform.returned().valid(epoch) || !matchesPicture(fPixels))
+			return false;
+		__builtin_memcpy(out,fPixels,sizeof(out));
+		fConsumed=true;
+		return true;
+	}
+
 	status_t verify(NativeRcsBacking& b,const n150_rcs_grant& gate,
 		RcsRetainedOwner owner,const Topology46d4& topo,GgttSpan screen,
 		const GgttSpan* denied,size_t count,const RcsContextProfile& profile,

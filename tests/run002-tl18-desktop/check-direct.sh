@@ -151,7 +151,7 @@ else
     if [[ ${N150_GL_ASAN:-0} == 1 ]]; then flags+=(-fsanitize=address -fno-omit-frame-pointer); fi
 fi
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared -Wno-unused-parameter -I"$tests" -I"$src" \
-    -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -o plugin.so
+    -DN150_TEST_STREAM_PROGRAM="\"$work/worker\"" "$tests/direct-plugin.cpp" "${libs[@]}" -Wl,--wrap=fopen -o plugin.so
 for executable in player unexported; do
     export_arg=()
     if [[ $executable == player ]]; then export_arg=(-Wl,--export-dynamic-symbol=n150_player_claim_v2); fi
@@ -175,6 +175,27 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
     -threads 1 -f rawvideo cpu-ref.yuv
 ./unexported --cpu cpu-high10.mkv cpu-ref.yuv 2>cpu.log
 [[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 3 ]]
+if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_TEST_COPY:-0} != 0 ]]; then
+    python3 -B "$here/../research/tl18-coordination/video-139/prepare.py" corpus
+    for name in h264-ip hevc-main hevc-main10; do
+        codec=hevc
+        bits=8
+        if [[ $name == h264-ip ]]; then codec=h264; fi
+        if [[ $name == hevc-main10 ]]; then bits=10; fi
+        N150_TEST_COPY=1 N150_WINDOW=1 ./unexported "corpus/$name.mkv" "$codec" "$bits"
+    done
+    cp corpus/h264-ip.mkv appended.mkv
+    printf x >>appended.mkv
+    N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 ./unexported appended.mkv h264 8
+    N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 N150_TEST_STREAMING=1 \
+        ./unexported corpus/h264-ip.mkv h264 8
+    for fault in copy-lost copy-short; do
+        touch "$fault"
+        N150_TEST_COPY=1 N150_WINDOW=1 N150_TEST_LOST=1 ./unexported corpus/h264-ip.mkv h264 8
+        rm "$fault"
+    done
+    if [[ ${N150_TEST_COPY:-0} == only ]]; then exit 0; fi
+fi
 if [[ ${N150_TEST_RENKU_IP:-0} != 0 ]]; then
     source "$tests/check-renku-ip.inc"
     if [[ $N150_TEST_RENKU_IP == only ]]; then exit 0; fi

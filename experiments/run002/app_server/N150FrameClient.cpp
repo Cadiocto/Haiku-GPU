@@ -422,6 +422,7 @@ bool FrameClient::qualify(uint32_t op)
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination
+		|| fAwaitPeerFrame || !t.completed || t.completed==UINT64_MAX
 		|| t.completed!=t.submitted) return false;
 	n150_frame_command cmd{};
 	cmd.version=N150_FRAME_VERSION;
@@ -434,6 +435,7 @@ bool FrameClient::qualify(uint32_t op)
 	auto expected=cmd;
 	expected.verified=1;
 	fQualified|=bit;
+	fAwaitPeerFrame=true;
 	++t.controls;
 	if (::ioctl(fFd,N150_FRAME_CONTROL,&cmd,sizeof(cmd))!=0) return fail();
 	if (cmd.operation==N150_FRAME_NOT_STARTED) {
@@ -505,6 +507,10 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	const auto start=sampleTime();
 	auto& t=fTraffic;
 	const bool previousLayers=fLayerCount==count && fDesktop==generation;
+	// A successful WindowBuffer write cannot touch the logical desktop.
+	// Retain only the layer geometry across that write, never its borrowed
+	// pointers or data. trimBand/sameLayers must still compare live pixels.
+	const unsigned savedLayers=window && fDesktop==generation ? fLayerCount:0;
 	fLayerCount=0;
 	fKept=false;
 	++t.attempted;
@@ -539,7 +545,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		const auto& box=cmd.rect[i];
 		if (window && (box.w>window->width || box.h>window->height
 			|| box.x>window->width-box.w || box.y>window->height-box.h
-			|| (box.op==N150_FRAME_COPY && (count!=1 || box.fromX>window->width-box.w
+			|| box.op!=cmd.rect[0].op
+			|| (box.op==N150_FRAME_COPY && (box.fromX>window->width-box.w
 				|| box.fromY>window->height-box.h)))) {
 			++t.invalid;
 			return false;
@@ -558,7 +565,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 #ifdef N150_DESKTOP_QUALIFY
 	// Only the selected experimental image polls the owner's explicit
 	// request. No new fd or independent role, never wait on an IPC port.
-	if (nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
+	if (!fAwaitPeerFrame && t.completed && nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
 		fNextCheck=nowUs+100000;
 		n150_qualification::service(*this);
 		if (fStopped) return false;
@@ -586,7 +593,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	LayerSource sources[N150_FRAME_MAX];
 	if (move) for (unsigned i=0;i<count;++i) {
 		auto& r=cmd.rect[i];
-		sources[i]={logical.pixels+size_t(r.fromY)*logical.pitch+4*r.fromX,logical.pitch};
+		const Surface& src=window ? *window:logical;
+		sources[i]={src.pixels+size_t(r.fromY)*src.pitch+4*r.fromX,src.pitch};
 		r.fromX=r.x;
 		r.fromY=r.y;
 	}
@@ -594,7 +602,8 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	const bool band=layers && clips && std::all_of(cmd.rect,cmd.rect+count,[&](const n150_frame_rect& r) {
 		return r.y==cmd.rect[0].y && r.h==cmd.rect[0].h;
 	});
-	const bool matching=previousLayers && layers
+	// Even an unchanged opaque layer must submit after the peer turn.
+	const bool matching=!fAwaitPeerFrame && previousLayers && layers
 		&& !memcmp(fLayerRects,cmd.rect,count*sizeof(*rects));
 	unsigned first=0;
 	if (matching && (band ? trimBand(logical,cmd.rect,layers,count,first,download)
@@ -618,7 +627,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	fRotation=rotation;
 	fPitch=logical.pitch;
 	// Never retain a window pointer. Window batches are either disjoint
-	// constant fills or one overlap-safe copy. Gather once and commit
+	// constant fills or overlap-safe copies. Gather once and commit
 	// only after the same kernel echo, completion and pixel checks.
 	if (window) logical=*window;
 	auto* const in=fScratch;
@@ -767,14 +776,21 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	}
 	if (count>1) {
 		++t.batches;
-		if (!layers && copies) {
+		if (!window && !layers && copies) {
 			++t.moveBatches;
 			t.moveRects+=count;
 			t.movePixels+=download/4;
 		}
 	} else if (cmd.rect[0].op==N150_FRAME_FILL) ++t.fills;
 	else ++t.copies;
-	if (window) {
+	if (window) fLayerCount=savedLayers;
+	if (window && count>1 && copies) {
+		// Isolate fragmented moves from the single-copy and multi-fill
+		// counters used by the fixed BView workload.
+		++t.windowMoves;
+		t.windowMoveRects+=count;
+		t.windowMovePixels+=download/4;
+	} else if (window) {
 		if (count>1) ++t.windowBatches;
 		else if (fills) ++t.windowFills;
 		else ++t.windowCopies;
@@ -782,6 +798,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 	}
 	t.completed=cmd.completed;
 	++t.verified;
+	fAwaitPeerFrame=false;
 	--t.rejected;
 	const auto end=sampleTime();
 	if (start>=0 && end>=start) fLatency.add(end-start);
