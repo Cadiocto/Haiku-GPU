@@ -137,7 +137,7 @@ int main(int argc,char** argv)
 #ifdef N150_TEST_VLD_MINUTE
 		assert(count==3780 && avc && !ten);
 #else
-		assert(count==8 || count==16);
+		assert(count==8 || count==16 || count==128 || count==2070);
 #endif
 		const bool hd=count>8;
 		const bool wrong=!access("copy-depth",F_OK);
@@ -244,6 +244,12 @@ int main(int argc,char** argv)
 			&& driver.issued==unsigned(count) && driver.waits==unsigned(count)
 			&& created==1 && destroyed==1 && maps==driver.reads && unmaps==maps
 			&& !driver.context && driver.freed==driver.allocated);
+		if (count>=128) {
+			assert(driver.allocated && driver.issued>driver.allocated
+				&& driver.reuse>=driver.issued-driver.allocated);
+			fprintf(stderr,"COPY_POOL frames=%u allocated=%u reused=%u waits=%u freed=%u synthetic=1 VCS=NOT_RUN\n",
+				driver.issued,driver.allocated,driver.reuse,driver.waits,driver.freed);
+		}
 		fprintf(stderr,"COPY_V3 frames=%u images=%u maps=%u closed=1\n",driver.reads,created,maps);
 		return 0;
 	}

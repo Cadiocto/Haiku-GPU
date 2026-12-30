@@ -187,7 +187,9 @@ int main(int argc,char** argv)
 		return runTimeline(argv[1]);
 	}
 	if (getenv("N150_TEST_COPY_CLIP")) {
-		setup(profile,ten,getenv("N150_COPY_MODE") ? 16:8);
+		const int hd=getenv("N150_COPY_COUNT") ? atoi(getenv("N150_COPY_COUNT")):16;
+		assert(hd==16 || hd==128 || hd==2070);
+		setup(profile,ten,getenv("N150_COPY_MODE") ? hd:8);
 		if (getenv("N150_TEST_COPY_NEGATIVE") || getenv("N150_TEST_COPY_DEPTH")) {
 			assert(!open_stream(argv[1],argv[2]));
 			return 0;

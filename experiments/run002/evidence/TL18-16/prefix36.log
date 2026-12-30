@@ -1,0 +1,9 @@
+SHA=6b456765472e8b8b11a5ad6be8807323c7e46971
+TREE=29c8ed33aab83baf2d9bdd009b7edfade036c30f
+RUN=52795519738
+ATTEMPT=1
+PREFIX scene=draw first=1 requests=5 records=85 sha256=05cdd919fb3cfd0fc00196b0b6779f407f6523fc74ee7775bb79f8a6233f5e5e
+PREFIX scene=draw first=17 requests=5 records=85 sha256=05cdd919fb3cfd0fc00196b0b6779f407f6523fc74ee7775bb79f8a6233f5e5e
+PREFIX scene=texture first=1 requests=5 records=84 sha256=626defbe9231720277c6eedf79afedde3ba38dd0520136ed0c0d5dc5806887a3
+PREFIX scene=texture first=17 requests=5 records=84 sha256=626defbe9231720277c6eedf79afedde3ba38dd0520136ed0c0d5dc5806887a3
+PASS matching_request_metadata=12 client_timeouts=4 completed_pixels=UNAVAILABLE GPU=NOT_RUN

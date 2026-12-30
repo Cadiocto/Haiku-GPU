@@ -2,6 +2,10 @@
 # Supplement the deterministic 256x144 corpus with five larger, real
 # elementary streams. No B-frames, no hidden pictures, one worker per
 # open, one reusable image per worker. The VLD ioctl is a host fixture.
+# 128 crosses the GOP boundary. 2070 exceeds 2046 serials and 4 GiB
+# per worker in both layouts. The count is local to this host fixture.
+hd_count=${N150_COPY_HD_FRAMES:-16}
+case "$hd_count" in 16|128|2070) ;; *) echo 'Expected 16, 128 or 2070 frames' >&2; exit 2 ;; esac
 for codec in h264 hevc vp9; do
     for bits in 8 10; do
         fmt=yuv420p
@@ -24,10 +28,10 @@ for codec in h264 hevc vp9; do
                 ;;
         esac
         ffmpeg -v error -xerror -nostdin -y -filter_threads 1 -f lavfi \
-            -i "testsrc2=size=1920x1080:rate=30,format=$fmt" -frames:v 16 \
+            -i "testsrc2=size=1920x1080:rate=30,format=$fmt" -frames:v "$hd_count" \
             -c:v "${encoder[@]}" -threads 1 -pix_fmt "$fmt" -fflags +bitexact \
             -color_range tv -colorspace bt709 -color_trc bt709 -color_primaries bt709 copy.mkv
-        N150_TEST_COPY_CLIP=1 N150_COPY_MODE="$mode" N150_WINDOW=1 \
+        N150_COPY_COUNT="$hd_count" N150_TEST_COPY_CLIP=1 N150_COPY_MODE="$mode" N150_WINDOW=1 \
             ./unexported copy.mkv "$codec" "$bits"
         if [[ $codec == vp9 ]]; then
             other=8

@@ -1,0 +1,198 @@
+534bd7e8aa50f3caaed13e92fe46e82f52cedf943a1dc6d2b7e2fe62cb5d78fe src/add-ons/media/plugins/ffmpeg/AVFormatReader.cpp
+6067a755228ba8b046df25841cf789ecc3fd56ad389e14ffa1c159539d13ff0d src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp
+5e5146def2893328ff42b23b9e61a718256447adef435abb7081a4cc2f4fa4f5 src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp
+5a4360dcbe8ed1de384fb46c08c4f3100613d53c7d000e5406e0759fa623b442 src/apps/mediaplayer/Jamfile
+da2b45cbbd73321981f6e0008b3893798062bb5a8e500765072e02ce411ef995 src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+71340828138857a34e87f9251fbef8c531436a95c34df4fce8f8b44d0a00e303 src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0 src/add-ons/media/plugins/ffmpeg/Run002TimeWindow.h
+a891b04e1c1657c20fa9cb154d5a3b6b84f390b3e5d0ecc79799dde3da80aa41 src/add-ons/media/plugins/ffmpeg/Run002StreamWire.h
+039f5d101f4a085cf3f4dc4a4393fe06a96c9b4b7e921f224316d38848b933f5 src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+8fb82194ee93e4efc55ac20bd61f58ab90c707b9d0067cb8d6ee76cf1bc3f007 src/add-ons/media/plugins/ffmpeg/N150DirectProtocol.h
+ab5bf884053271dd012c93bfb18548bf833e34971dd7aa84d4688cc3986f1d37 src/add-ons/media/plugins/ffmpeg/N150DirectSlot.h
+ab5bf884053271dd012c93bfb18548bf833e34971dd7aa84d4688cc3986f1d37 src/apps/mediaplayer/media_node_framework/video/N150DirectSlot.h
+0606d9356fb2c730e0c5be6c28ecd765f240a3b3015c1935f18e05b3b0bc988d src/apps/n150-va-direct/integration/NativeDirectWorker.cpp
+e68d7d1944e4fcc408f296b1ef77f4d03a9b061d97151b152d975938a339c9c6 src/apps/n150-va-direct/app_server/N150DirectWorker.h
+0561c73f1f079a0e32bd61c095c19f28aa3df1768c6fb8c3ff4114db1e709f1a src/apps/n150-va-direct/app_server/N150DirectDisplay.h
+ab5bf884053271dd012c93bfb18548bf833e34971dd7aa84d4688cc3986f1d37 src/apps/n150-va-direct/app_server/N150DirectSlot.h
+8fb82194ee93e4efc55ac20bd61f58ab90c707b9d0067cb8d6ee76cf1bc3f007 src/apps/n150-va-direct/app_server/N150DirectProtocol.h
+29715f4096915ce950051054d506aa93f89a4009cf1f3e4758c77ae44d36cf56 src/apps/n150-va-direct/app_server/N150VideoImport.h
+9cbdf68c8d4c1384c53403386228ee6d795401f2fe2a0e686bdadc77feeb0dc0 src/apps/n150-va-direct/app_server/N150VideoSession.h
+ce87ef81fd992f45d6df7229ca61ef34eab76bc5922232db5086bb8382efde86 src/apps/n150-va-direct/app_server/N150VaTransfer.h
+603b7691d1e8313e078a1340766140c34691768a8cc8e389a26f87c44876dfa0 src/apps/n150-va-direct/app_server/N150WindowWorker.h
+9c60a33bd1f49c946d8c679ebd7cc50ed0c3b7a46fe7175d7c4960d049e916da src/apps/n150-va-direct/research/tl17-window/present/AvPlaneUpload.h
+6237fd2b0b7ba70bce6972619a8aaf48eb3f69a93987d8b84c4677c411aef55b src/apps/n150-va-direct/research/tl17-window/present/DesktopVideo.h
+7ed97f856f71a57ca88e09fe0b1163792e1e583848207717f22bf8cc88d43a41 src/apps/n150-va-direct/rcs/IrisClientApi.h
+4070e57ea746c4758806231a3fba938173e0d0cb29e091abc496a3eb253e172c src/apps/n150-va-direct/rcs/RcsGlExchange.h
+434dafbb6c1e41fe5a33c650fc514018c9b57c0b76d43d0d8ae8787eae94c26f src/apps/n150-va-direct/media/Run002StreamWorker.h
+a891b04e1c1657c20fa9cb154d5a3b6b84f390b3e5d0ecc79799dde3da80aa41 src/apps/n150-va-direct/media/Run002StreamWire.h
+efc276f8e0bbb7c3549b3f6d72f9f6a97053ac1538298f15a042aa3695dc9a2b src/apps/n150-va-direct/media/Run002VaDecoder.h
+b1433da7d48dae38e24fd13979c0c74bda15db15448795861c950d31798d8bfe src/apps/n150-va-direct/media/Run002VaProfile.h
+57fc03db7f8b1db1d9eefbf77d0336e40c5f2273b7d2db5ea08f91e35b2b731f src/apps/n150-va-direct/media/Run002VaPlayback.h
+0079dc8b6b81f53092773b4d062e29ad1e689fcd7e7ad8f3bb2f65fe5dbd6beb src/apps/n150-va-direct/media/Run002PlaneProtocol.h
+417ff78eed4bae0662d50628b32c0e4e65cce06050736b4b9aaafdbc433fc90f src/apps/n150-va-direct/media/Run002VideoConvert.h
+642a7813a8aecb86a37981de725416722b46e5c451da8d50b2bcf8b2ea62a658 src/apps/n150-va-direct/media/Run002YuvDisplay.h
+a38ad72590c5d70187d7aa4880ca7459e729184c827d44d357a17d25e03ee7fe src/apps/n150-va-direct/media/Run002CpuFrame.h
+43769ae71afa2edcbf6173faef9db9c3c1cf7d91421cf6a33f970e76372ccd7a src/apps/n150-va-direct/media/Run002CopySurface.h
+9753d79a2bdea2b04d547425ad49aaedf5555a17bc8f739ac3476cdaf6d917c2 src/apps/n150-va-direct/media/Run002SurfaceQueue.h
+ff9f4ccc07878f633abf86bb74901b38e9b6c99bf472c7bf17337b9ce467ce03 src/apps/n150-va-direct/media/Run002PresentWindow.h
+60121206f7c432cd151d98de216cc4ca1231c774d538072bb5cce640f42abb8f src/apps/n150-va-direct/media/gmmlib/LinearSurface.h
+4e62a8355e6220fe23c9645813bafe114d7fcd143f4186fe3df8a1009c8d4add src/apps/n150-va-direct/render/RenderMediaAbi.h
+TL18_DIRECT=opt_in default=unchanged native_worker=staged_only
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=232 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=233 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=234 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=235 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=236 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=237 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+v1 UINT32_MAX REFUSED, client CPU bytes=0
+COPYBACK bits=8 bytes=3110400 read_calls=16 largest_request=2073600 GPU=NOT_RUN
+COPYBACK bits=10 bytes=6220800 read_calls=28 largest_request=4147200 GPU=NOT_RUN
+PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused
+PASS v1 payload and allocation checks, NV12/P010, row padding, truncated Y/UV, VA zero to token 2
+PASS Media Kit mode=1 H264 High10 CPU frames=16 byte-exact VCS=NOT_RUN
+PASS Media Kit mode=direct H264 High10 CPU frames=16 byte-exact VCS=NOT_RUN
+PASS Media Kit mode=auto-direct H264 High10 CPU frames=16 byte-exact VCS=NOT_RUN
+N150_VIDEO_CORPUS bytes=4849263 clips=7 source=CPU GPU=NOT_RUN
+N150_MEDIAKIT open=OK codec=AVC_IP worker=345 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+N150_MEDIAKIT open=OK codec=AVC_IP worker=346 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=349 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=350 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=353 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=884736 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=354 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=884736 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+N150_MEDIAKIT open=OK codec=VP9_8 worker=357 output=RAM submit=NOT_RUN
+COPY_V3 frames=9 images=1 maps=9 closed=1
+N150_MEDIAKIT source=private-va frames=9 ram_bytes=497664 close=OK
+N150_MEDIAKIT open=OK codec=VP9_8 worker=358 output=RAM submit=NOT_RUN
+COPY_V3 frames=9 images=1 maps=9 closed=1
+N150_MEDIAKIT source=private-va frames=9 ram_bytes=497664 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit VP9 8-bit, workers=2, per worker issued=8 read=9 repeat=1 VCS=NOT_RUN
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+N150_MEDIAKIT open=OK codec=VP9_10 worker=361 output=RAM submit=NOT_RUN
+COPY_V3 frames=9 images=1 maps=9 closed=1
+N150_MEDIAKIT source=private-va frames=9 ram_bytes=995328 close=OK
+N150_MEDIAKIT open=OK codec=VP9_10 worker=364 output=RAM submit=NOT_RUN
+COPY_V3 frames=9 images=1 maps=9 closed=1
+N150_MEDIAKIT source=private-va frames=9 ram_bytes=995328 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit VP9 10-bit, workers=2, per worker issued=8 read=9 repeat=1 VCS=NOT_RUN
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+N150_MEDIAKIT source=cpu reason=direct-unavailable codec=vp9
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+N150_MEDIAKIT source=cpu reason=direct-unavailable codec=vp9
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+N150_MEDIAKIT open=OK codec=AVC_IP worker=384 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+N150_MEDIAKIT open=OK codec=AVC_IP worker=385 output=RAM submit=NOT_RUN
+COPY_V3 frames=8 images=1 maps=8 closed=1
+N150_MEDIAKIT source=private-va frames=8 ram_bytes=442368 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN
+PASS private AVC copy callback, matched spawned PIDs, 2 clean closes
+N150_MEDIAKIT source=cpu reason=direct-unavailable codec=h264
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+N150_MEDIAKIT source=cpu reason=direct-unavailable codec=h264
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+PASS VP9 8-bit copy-lost, VA context and surfaces released, fd retains retirement, no CPU replay, VCS=NOT_RUN
+PASS VP9 10-bit copy-lost, VA context and surfaces released, fd retains retirement, no CPU replay, VCS=NOT_RUN
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+IP_SUBMIT_FAILURE CPU_REPLAY=0
+PASS VP9 8-bit copy-short, VA context and surfaces released, fd retains retirement, no CPU replay, VCS=NOT_RUN
+PASS VP9 10-bit copy-short, VA context and surfaces released, fd retains retirement, no CPU replay, VCS=NOT_RUN
+PASS copy-layout, incomplete image withheld, VCS=NOT_RUN
+PASS copy-map, incomplete image withheld, VCS=NOT_RUN
+PASS copy-unmap, incomplete image withheld, VCS=NOT_RUN
+N150_MEDIAKIT open=OK codec=AVC_IP worker=537 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=126 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+N150_MEDIAKIT open=OK codec=AVC_IP worker=538 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=126 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit renku-ip-copy 1920x1080 workers=2 pictures=256 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=398131200
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=575 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=124 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=578 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=124 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit renku-hcp-copy 1920x1080 workers=2 pictures=256 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=398131200
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=613 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=124 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=796262400 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=616 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=20 reused=124 waits=128 freed=20 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=796262400 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit renku-hcp-copy 1920x1080 workers=2 pictures=256 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=796262400
+N150_MEDIAKIT open=OK codec=VP9_8 worker=649 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=12 reused=124 waits=128 freed=12 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+N150_MEDIAKIT open=OK codec=VP9_8 worker=652 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=12 reused=124 waits=128 freed=12 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=398131200 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit renku-vp9-8-copy 1920x1080 workers=2 pictures=256 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=398131200
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+N150_MEDIAKIT open=OK codec=VP9_10 worker=689 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=12 reused=124 waits=128 freed=12 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=796262400 close=OK
+N150_MEDIAKIT open=OK codec=VP9_10 worker=692 output=RAM submit=NOT_RUN
+COPY_POOL frames=128 allocated=12 reused=124 waits=128 freed=12 synthetic=1 VCS=NOT_RUN
+COPY_V3 frames=128 images=1 maps=128 closed=1
+N150_MEDIAKIT source=private-va frames=128 ram_bytes=796262400 close=OK
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio
+PASS Media Kit renku-vp9-10-copy 1920x1080 workers=2 pictures=256 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=796262400
+PASS staged reader 50000 PTS floor/ceil, DTS preroll, origin, bad data, CPU and audio

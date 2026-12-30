@@ -405,7 +405,9 @@ extern "C" void checkCopy(bool ten)
 	auto& client=d.fRun002Stream;
 	const bool vp9=d.fCodecContext->codec_id==AV_CODEC_ID_VP9;
 	const bool hd=getenv("N150_COPY_MODE");
-	const unsigned count=hd ? 16:vp9 ? 9:8;
+	const unsigned count=hd ? (getenv("N150_COPY_COUNT") ? unsigned(atoi(getenv("N150_COPY_COUNT"))):16u)
+		:vp9 ? 9:8;
+	assert(!hd || count==16 || count==128 || count==2070);
 	const unsigned width=hd ? 1920:256,height=hd ? 1080:144;
 	unsigned prior=0;
 	if (vp9 && !hd) {
@@ -440,12 +442,12 @@ extern "C" void checkCopy(bool ten)
 				}
 		}
 		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && client.frames()==count
-			&& client.downloaded()==count*width*height*3/2*(ten?2:1));
+			&& client.downloaded()==uint64_t(count)*width*height*3/2*(ten?2:1));
 	}
 	assert(client.stop());
 	if (hd) {
-		printf("PASS Media Kit %s 1920x1080 workers=2 pictures=32 seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN\n",
-			getenv("N150_COPY_MODE"));
+		printf("PASS Media Kit %s 1920x1080 workers=2 pictures=%u seek=1 exact_visible_planes=1 synthetic=1 VCS=NOT_RUN bytes_per_worker=%llu\n",
+			getenv("N150_COPY_MODE"),2*count,(unsigned long long)client.downloaded());
 		return;
 	}
 	if (vp9) printf("PASS Media Kit VP9 %d-bit, workers=2, per worker issued=8 read=9 repeat=%u VCS=NOT_RUN\n",
