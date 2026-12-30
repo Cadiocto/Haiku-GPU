@@ -40,9 +40,26 @@ clip = work/'n150-av-30.mkv'
 clip.write_bytes(suite_live.av_clip(30))
 reference.metadata(clip, 2, 4, av30=True)
 PY
+intel=()
+if [[ -n ${N150_MFX_REFERENCE:-} ]]; then
+	root=$(realpath -e "$N150_MFX_REFERENCE/media_driver/agnostic")
+	hw=$root/gen12/hw/vdbox/mhw_vdbox_mfx_hwcmd_g12_X
+	common=$root/common/hw/vdbox/mhw_vdbox_mfx
+	[[ $(git hash-object "$hw.h") == e49945fe92b7cc449b59fc6ad68c2f35c7da12ba ]]
+	[[ $(git hash-object "$hw.cpp") == 7c39bff3e25b469e17b5be45c0983486ac8ec7ff ]]
+	[[ $(git hash-object "${common}_generic.h") == cc069c91f140f31cb22168376b64ee23d4a232b0 ]]
+	[[ $(git hash-object "${common}_interface.h") == d6ad2f03f570734e283b3affe31d1910462c495a ]]
+	# Only the memset wrapper is needed by these generated constructors.
+	# Do not link the media-driver OS layer into the FFmpeg fixture.
+	cat >"$work/mos_utilities.h" <<'HEADER'
+#include <cstring>
+#define MOS_ZeroMemory(p,n) std::memset((p),0,(n))
+HEADER
+	intel=(-DN150_AVC_MFX_REFERENCE -isystem "$(dirname "$hw")" "$hw.cpp")
+fi
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fno-exceptions -fno-rtti \
 	-fno-omit-frame-pointer -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -no-pie \
 	-isystem "$va" -isystem "$sdk" -I"$work" -I"$src/media" -I"$src/media/libva" \
-	-I"$src/app_server" -I"$src/integration" "$here/dpb.cpp" \
+	-I"$src/app_server" -I"$src/integration" "$here/dpb.cpp" "${intel[@]}" \
 	"${libs[@]}" -lm -pthread -ldl -o "$work/dpb"
 "$work/dpb" "$work/n150-av-30.mkv"

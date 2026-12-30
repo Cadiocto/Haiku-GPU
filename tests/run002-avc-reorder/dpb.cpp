@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "Run002VaDecoder.h"
 #include "Run002AvcDpb.h"
+#include "Run002AvcPrediction.h"
+#ifdef N150_AVC_MFX_REFERENCE
+#include "mhw_vdbox_mfx_hwcmd_g12_X.h"
+using Mfx=mhw_vdbox_mfx_g12_X;
+#endif
 #include "Run002TimeWindow.h"
 #include "N150DirectProtocol.h"
 #include <va/va_backend.h>
@@ -20,6 +25,81 @@ using Dpb=n150_media::AvcDpb;
 struct Capture:Driver {
 	Dpb& dpb;
 	Dpb::Plan plan;
+	using Prediction=n150_media::AvcPrediction;
+	Prediction::Owner writes[64]{};
+	unsigned mfxLists=0,stalePredictions=0;
+
+	void prediction()
+	{
+		auto source=[&](VASurfaceID id,Prediction::Owner& owner) {
+			if (!id || id>allocated || !surface(id).tag) return false;
+			owner=writes[id];
+			return surface(id).tag==owner.serial;
+		};
+		Prediction value{};
+		assert(Prediction::prepare(dpb,epoch,packet,active,source,value));
+		assert(value.listCount==(key ? 0u:s.slice_type==0 ? 1u:2u));
+		assert(value.sourceCount==(key ? 0u:dpb.references()));
+		for (unsigned i=0;i<value.sourceCount;++i) {
+			const auto& ref=p.ReferenceFrames[i];
+			assert(ref.picture_id==value.sources[i].surface
+				&& value.poc[i*2]==uint32_t(ref.TopFieldOrderCnt)
+				&& value.poc[i*2+1]==uint32_t(ref.BottomFieldOrderCnt));
+		}
+		assert(value.poc[32]==uint32_t(p.CurrPic.TopFieldOrderCnt)
+			&& value.poc[33]==uint32_t(p.CurrPic.BottomFieldOrderCnt));
+		for (unsigned i=0;i<value.listCount;++i) {
+			const auto& ref=i ? s.RefPicList1[0]:s.RefPicList0[0];
+			unsigned slot=0;
+			while (slot<value.sourceCount && p.ReferenceFrames[slot].picture_id!=ref.picture_id) ++slot;
+			assert(slot<value.sourceCount);
+			const auto* words=value.lists[i].words;
+			assert(words[0]==0x71040008 && words[1]==i && (words[2]&0xff)==2*slot);
+#ifdef N150_AVC_MFX_REFERENCE
+			Mfx::MFX_AVC_REF_IDX_STATE_CMD expected;
+			expected.DW1.RefpiclistSelect=i;
+			auto* bytes=reinterpret_cast<unsigned char*>(expected.ReferenceListEntry);
+			memset(bytes,0x80,sizeof(expected.ReferenceListEntry));
+			bytes[0]=uint8_t(2*slot);
+			static_assert(sizeof(expected)==sizeof(value.lists[0]));
+			assert(!memcmp(words,&expected,sizeof(expected)));
+#endif
+			++mfxLists;
+		}
+#ifdef N150_AVC_MFX_REFERENCE
+		if (s.slice_type==1) {
+			Mfx::MFX_AVC_SLICE_STATE_CMD slice;
+			slice.DW2.Value=slice.DW3.Value=0;
+			slice.DW2.NumberOfReferencePicturesInInterPredictionList0=1+s.num_ref_idx_l0_active_minus1;
+			slice.DW2.NumberOfReferencePicturesInInterPredictionList1=1+s.num_ref_idx_l1_active_minus1;
+			slice.DW2.Log2WeightDenomLuma=slice.DW2.Log2WeightDenomChroma=5;
+			slice.DW3.DirectPredictionType=s.direct_spatial_mv_pred_flag;
+			slice.DW3.WeightedPredictionIndicator=p.pic_fields.bits.weighted_bipred_idc;
+			assert(value.counts==slice.DW2.Value && value.prediction==slice.DW3.Value);
+		}
+#endif
+		// Invalidate each entry individually, including unselected DPB
+		// slots that the current picture will discard via MMCO.
+		for (unsigned i=0;i<value.sourceCount;++i) for (unsigned fault=0;fault<7;++fault) {
+			Prediction rejected=value;
+			const auto id=value.sources[i].surface;
+			auto altered=[&](VASurfaceID v,Prediction::Owner& record) {
+				if (!source(v,record)) return false;
+				if (id!=v) return true;
+				if (!fault) return false;
+				if (fault==1) --record.epoch;
+				if (fault==2) --record.serial;
+				if (fault==3) record.surface=active;
+				if (fault==4) record.poc^=1;
+				if (fault==5) record.visible=false;
+				if (fault==6) record.vectors=false;
+				return true;
+			};
+			assert(!Prediction::prepare(dpb,epoch,packet,active,altered,rejected));
+			assert(!rejected.sourceCount && !rejected.listCount && !rejected.lists[0].words[0]);
+			++stalePredictions;
+		}
+	}
 	uint64_t epoch=1;
 	unsigned packet=0,parts=0;
 	int64_t pts=0,dts=0;
@@ -166,6 +246,7 @@ struct Capture:Driver {
 			if (!ref.serial) continue;
 			assert(ref.serial<packet && surface(ref.surface).tag==ref.serial);
 		}
+		prediction();
 		if (packet==3) {
 			Dpb lost=dpb;
 			assert(!lost.finish(epoch,packet,active,false) && !lost.drain(epoch));
@@ -184,6 +265,9 @@ struct Capture:Driver {
 	void commit(VASurfaceID target)
 	{
 		assert(dpb.finish(epoch,packet,target,true) && !dpb.finish(epoch,packet,target,true));
+		writes[target]={epoch,packet,target,plan.target.poc,plan.reference,plan.reference};
+		Dpb::DependencySet old{};
+		assert(!dpb.dependencies(epoch,packet,target,old) && !old.count);
 		highWater=std::max(highWater,dpb.references());
 		if (packet==1) assert(dpb.output(epoch,packet,target,pts)==Dpb::Output::Invalid);
 		idr+=key;
@@ -325,7 +409,16 @@ int main(int argc,char** argv)
 			&& !driver->configs && !driver->reads && !driver->waits);
 		freed+=driver->freed;
 		allocated+=driver->allocated;
+		printf("AVC_REFERENCES epoch=%lu L0_L1=%u stale_refused=%u MFX_FIELDS=%s GPU=NOT_RUN\n",
+			epoch,driver->mfxLists,driver->stalePredictions,
+#ifdef N150_AVC_MFX_REFERENCE
+			"INTEL_GEN12"
+#else
+			"LOCAL"
+#endif
+		);
 		if (epoch!=1) return;
+		assert(driver->mfxLists==650+2*1235 && driver->stalePredictions>1950*7);
 		assert(driver->idr==65 && driver->issued==1950 && driver->b==1235 && driver->bref==585
 			&& driver->modifications==585 && driver->removals==1105 && driver->wraps==65
 			&& driver->missing==2 && driver->highWater==4 && driver->asymmetric==585

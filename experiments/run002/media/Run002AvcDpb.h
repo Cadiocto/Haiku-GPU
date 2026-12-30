@@ -224,6 +224,27 @@ public:
 		return true;
 	}
 
+	// Freeze the reference order used for THIS picture. MMCO and IDR
+	// change next, but must not change the L0/L1 frame store numbers.
+	// Callers cannot supply their own list or replace the prepared slice.
+	struct DependencySet {
+		Plan current;
+		Picture refs[16];
+		unsigned count;
+	};
+	bool dependencies(uint64_t epoch,uint64_t serial,VASurfaceID surface,DependencySet& out) const
+	{
+		out={};
+		if (!pending || lost || draining || generation!=epoch || plan.epoch!=epoch
+			|| plan.target.serial!=serial || plan.target.surface!=surface) return false;
+		out.current=plan;
+		if (plan.kind!=2) {
+			out.count=state.count;
+			for (unsigned i=0;i<state.count;++i) out.refs[i]=state.refs[i];
+		}
+		return true;
+	}
+
 	bool finish(uint64_t epoch,uint64_t serial,VASurfaceID surface,bool success)
 	{
 		if (!pending || epoch!=generation || plan.target.serial!=serial
