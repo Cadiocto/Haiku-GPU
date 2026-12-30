@@ -665,6 +665,108 @@ void blend(unsigned seq)
 }
 
 
+// Two intersecting quads per view. A single draw has sixteen 32x32
+// viewports in one PBO. This is one completion, not sixteen frame times.
+static bool depthMatches(const uint8_t* rgba,unsigned first)
+{
+	for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+		const unsigned i=(y/32)*4+x/32;
+		const unsigned serial=first+i;
+		const auto* p=rgba+4*(y*128+x);
+		const bool near=x%32<2+(7*serial)%29;
+		if (p[0]!=(near?255:0) || p[1]!=serial || p[2]!=(near?0:255) || p[3]!=255)
+			return false;
+	}
+	return true;
+}
+
+void depthScene(unsigned first)
+{
+	const auto enable=reinterpret_cast<decltype(&::glEnable)>(eglGetProcAddress("glEnable"));
+	check(enable,"glEnable");
+	GLuint target=0,images[2]{},vao=0,pack=0;
+	glGenFramebuffers(1,&target);
+	glBindFramebuffer(GL_FRAMEBUFFER,target);
+	glGenTextures(2,images);
+	for (int i=0;i<2;++i) {
+		glBindTexture(GL_TEXTURE_2D,images[i]);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		glTexImage2D(GL_TEXTURE_2D,0,i?GL_DEPTH_COMPONENT24:GL_RGBA8,128,128,0,
+			i?GL_DEPTH_COMPONENT:GL_RGBA,i?GL_UNSIGNED_INT:GL_UNSIGNED_BYTE,nullptr);
+		glFramebufferTexture2D(GL_FRAMEBUFFER,i?GL_DEPTH_ATTACHMENT:GL_COLOR_ATTACHMENT0,
+			GL_TEXTURE_2D,images[i],0);
+	}
+	check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"depth FBO");
+	const auto pipeline=glCreateProgram();
+	auto attach=[&](GLenum type,const char* source) {
+		const auto shader=glCreateShader(type);
+		glShaderSource(shader,1,&source,nullptr);
+		glCompileShader(shader);
+		GLint ok=0;
+		glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+		check(ok,"depth shader");
+		glAttachShader(pipeline,shader);
+		glDeleteShader(shader);
+	};
+	attach(GL_VERTEX_SHADER,R"(#version 330 core
+		uniform int firstView;
+		flat out vec3 tint;
+		const vec2 corners[6]=vec2[6](vec2(0,0),vec2(1,0),vec2(0,1),
+			vec2(0,1),vec2(1,0),vec2(1,1));
+		void main(){
+			int n=gl_VertexID/12, serial=firstView+n;
+			bool slope=gl_VertexID%12>=6;
+			vec2 q=corners[gl_VertexID%6];
+			vec2 xy=(vec2(n%4,n/4)+q)*0.5-1.0;
+			float z=slope?(32.0*q.x-float(2+(7*serial)%29))/64.0:0.0;
+			gl_Position=vec4(xy,z,1.0);
+			tint=vec3(slope?1.0:0.0,float(serial)/255.0,slope?0.0:1.0);
+		}
+	)");
+	attach(GL_FRAGMENT_SHADER,R"(#version 330 core
+		flat in vec3 tint;
+		out vec4 color;
+		void main(){color=vec4(tint,1.0);}
+	)");
+	glLinkProgram(pipeline);
+	GLint ok=0;
+	glGetProgramiv(pipeline,GL_LINK_STATUS,&ok);
+	check(ok,"depth link");
+	glUseProgram(pipeline);
+	const auto key=glGetUniformLocation(pipeline,"firstView");
+	check(key>=0,"depth uniform");
+	glUniform1i(key,first);
+	glGenVertexArrays(1,&vao);
+	glBindVertexArray(vao);
+	glGenBuffers(1,&pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+	glBufferData(GL_PIXEL_PACK_BUFFER,65536,nullptr,GL_STREAM_READ);
+	glViewport(0,0,128,128);
+	glDisable(GL_DITHER);
+	enable(GL_DEPTH_TEST);
+	glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+	glDrawArrays(GL_TRIANGLES,0,192);
+	glReadPixels(0,0,128,128,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	check(ready && glGetError()==GL_NO_ERROR,"depth fence");
+	glFlush();
+	const auto wait=glClientWaitSync(ready,0,1000000000ULL);
+	check(wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED,"depth completion");
+	const auto* rgba=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,65536,GL_MAP_READ_BIT));
+	check(rgba && depthMatches(rgba,first) && !depthMatches(rgba,first==1?17:1),"depth pixels");
+	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"depth pack");
+	glDeleteSync(ready);
+	glDeleteBuffers(1,&pack);
+	glDeleteVertexArrays(1,&vao);
+	glDeleteFramebuffers(1,&target);
+	glDeleteTextures(2,images);
+	glUseProgram(0);
+	glDeleteProgram(pipeline);
+	check(glGetError()==GL_NO_ERROR,"depth cleanup");
+}
+
+
 using ReadReceipt=uint32_t (*)(void*,uint32_t);
 
 template<class Use>
@@ -930,7 +1032,7 @@ void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned fir
 }
 
 bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,
-	bool images,TextureStats* texture,bool single,bool layers)
+	bool images,TextureStats* texture,bool single,bool layers,bool depth)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -999,14 +1101,16 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& std::fflush(stdout)==0,"Iris file receipt");
 	}
 	if (single) {
-		if (layers) blend(first);
+		if (depth) depthScene(first);
+		else if (layers) blend(first);
 		else triangle(first);
-		checked+=layers?16384:1024;
+		checked+=(layers || depth)?16384:1024;
 		if (!software) {
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
 				&& receipt.submitted==receipt.completed && hardware.accept(receipt)
 				&& hardware.end(),"triangle RCS retirement");
-			std::printf(layers?"IRIS_RCS_BLEND=%u completed=%llu submitted=%llu pixels=16384\n"
+			std::printf(depth?"IRIS_RCS_DEPTH=%u completed=%llu submitted=%llu pixels=16384\n"
+				:layers?"IRIS_RCS_BLEND=%u completed=%llu submitted=%llu pixels=16384\n"
 				:"IRIS_RCS_TRIANGLE=%u completed=%llu submitted=%llu pixels=1024\n",
 				first,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
 		}
@@ -1123,8 +1227,9 @@ int main(int argc,char** argv)
 	if (argc!=2) return 2;
 	const bool images=!std::strcmp(argv[1],"--check-texture-images");
 	const bool layers=!std::strcmp(argv[1],"--blend-software") || !std::strcmp(argv[1],"--blend-iris");
-	const bool single=layers || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--triangle-iris");
-	const bool sw=images || !std::strcmp(argv[1],"--blend-software") || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
+	const bool depth=!std::strcmp(argv[1],"--depth-software") || !std::strcmp(argv[1],"--depth-iris");
+	const bool single=depth || layers || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--triangle-iris");
+	const bool sw=images || !std::strcmp(argv[1],"--depth-software") || !std::strcmp(argv[1],"--blend-software") || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
 		|| !std::strcmp(argv[1],"--texture-software");
 	const bool texture=!std::strcmp(argv[1],"--texture-iris") || !std::strcmp(argv[1],"--texture-software");
 	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
@@ -1136,20 +1241,24 @@ int main(int argc,char** argv)
 #endif
 	// The cold single-context test has no pre-existing compressed
 	// surfaces. Do not request a CCS allocation or implicit fast clear.
-	if (single && !sw && (setenv("INTEL_DEBUG","noccs,nofc",1)
+	if (single && !sw && (setenv("INTEL_DEBUG",depth?"noccs,nofc,nohiz":"noccs,nofc",1)
 		|| setenv("mesa_glthread","false",1) || setenv("MESA_SHADER_CACHE_DISABLE","true",1))) return 2;
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
 	static TextureStats stats;
 	unsigned checked=0;
-	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr,single,layers)) {
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr,single,layers,depth)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single,layers),"reopen");
+	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single,layers,depth),"reopen");
 	check(hardware.frames()==(sw?0u:(dispatch || single)?2u:texture?36u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
-	if (layers) {
+	if (depth) {
+		check(checked==32768,"depth pixel count");
+		std::printf("PASS adapter=%s cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 "
+			"depth=24 stale_refused=2 rcs_receipts=%s scanout=NOT_RUN\n",renderer,sw?"NOT_RUN":"2");
+	} else if (layers) {
 		check(checked==32768,"layer pixel count");
 		std::printf("PASS adapter=%s cycles=2 contexts=2 blends=2 exact_pixels=32768 "
 			"turns=1,3 stale_refused=2 rcs_receipts=%s scanout=NOT_RUN\n",renderer,sw?"NOT_RUN":"2");

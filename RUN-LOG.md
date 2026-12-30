@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Пересечение поверхностей и проверка глубины OpenGL
+
+Локальный g++ -std=c++17 -O2 -Wall -Wextra -Werror с заголовками pinned Mesa. GALLIUM_DRIVER=llvmpipe и softpipe, --depth-software PASS 2×16384 пикселей и отказ при повторе другой ориентации сцены. Также пройдены --blend-software, --triangle-software, --software и --texture-software на обоих, --compute-software на llvmpipe.
+
+[Входной SHA 5f6e1449](https://github.com/Cadiocto/Haiku-GPU/commit/5f6e1449f2de9f28ac4fafa3cc024f693b09d5a0)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Две текстуры Mesa Iris и независимая проверка ритма кадров
 
 Iris CPU №30 f53f5975, артефакт daf4539a114717ea3f9ac9e954a6d0f341b151032c73e1c31aea5cfc84452a82. triangle-reference.py с параметром blend воспроизводит RcsBlendData.h. 33 косвенные ссылки разрешены, 2192+360 байт, 14+4 объекта. check-file.sh и check.sh PASS на RAM и CPU. suite-system.py PASS 111 вариантов. test-review-suite.py PASS 8 архивов и 148 искажений. Проверка ритма обнаружила совпадение старта CPU и окон в модели, второй старт исправлен. check-review-cadence.py PASS 169 отрицательных. check-av-fixtures.py PASS на FFmpeg 6.1.5 и 7.1.6 для 6450 PTS и 7392000 стереофреймов. test_suite_live.py PASS. Нативный №144 продолжает собираться со старым срезом.
