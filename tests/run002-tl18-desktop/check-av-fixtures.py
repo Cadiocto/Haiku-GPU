@@ -31,9 +31,18 @@ if private:
     assert (sdk/"RELEASE").read_text().strip()=="6.1.5"
     flags += ["-isystem", str(sdk)]
     libs = [sdk/f"libav{unit}/libav{unit}.a" for unit in ("format", "codec", "util")]
-    dav1d = sp.check_output(["pkg-config", "--libs", "dav1d"], text=True,
-                          env={**os.environ, "PKG_CONFIG_PATH": str(runtime)+":"+os.environ.get("PKG_CONFIG_PATH", "")})
-    libs += [runtime/"libva.so.2", "-Wl,-rpath,"+str(runtime), *shlex.split(dav1d), "-ldl", "-lm", "-pthread"]
+    libs += [runtime/"libva.so.2", "-Wl,-rpath,"+str(runtime)]
+    # Match the actual static SDK. AVC-only host builds do not need
+    # dav1d, while the full private Media Kit build still must link it.
+    components = (sdk/"config_components.h").read_text().splitlines()
+    enabled = "#define CONFIG_LIBDAV1D_DECODER 1" in components
+    disabled = "#define CONFIG_LIBDAV1D_DECODER 0" in components
+    assert enabled != disabled, "missing or contradictory libdav1d configuration"
+    if enabled:
+        dav1d = sp.check_output(["pkg-config", "--libs", "dav1d"], text=True,
+                               env={**os.environ, "PKG_CONFIG_PATH": str(runtime)+":"+os.environ.get("PKG_CONFIG_PATH", "")})
+        libs += shlex.split(dav1d)
+    libs += ["-ldl", "-lm", "-pthread"]
 elif os.environ.get("N150_HOST_FFMPEG7"):
     flags += ["-isystem", os.environ["N150_HOST_FFMPEG7"]]
     libs = ["-l:libavformat.so.61", "-l:libavcodec.so.61", "-l:libavutil.so.59"]

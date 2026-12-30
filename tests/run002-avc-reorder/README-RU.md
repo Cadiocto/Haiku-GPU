@@ -247,3 +247,42 @@ VA=MODEL, GPU=NOT_RUN. Рабочий RenderAvcBatch и аппаратный д�
 проверенный многоссылочный дескриптор. Следующий аппаратный этап требует
 независимой проверки физического владельца и аппаратного завершения,
 не простого пропуска текущих ограничений.
+
+## Воспроизведение на закреплённом FFmpeg 6.1.5
+
+Dot независимо собрал host-версию FFmpeg `a44ab44236a99ae26594fb3e14fe0c956210673d`
+с обоими штатными патчами проекта, переносимым ядром libva 2.22.0
+(`217da1c28336d6a7e9c0c4cb8f1c303968a675f1`) и штатным `native-loader.py`.
+Включены изолированные декодеры H.264 и PCM S16LE, H264 VAAPI для модели,
+Matroska/MOV и file. `CONFIG_VAAPI=1`, `HAVE_VAAPI_RENKU=1`,
+`CONFIG_LIBDAV1D_DECODER=0`. Без системной установки или доступа к GPU.
+Полный configure:
+
+```sh
+PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$FF6" ./configure \
+  --disable-everything --disable-x86asm --disable-programs \
+  --disable-autodetect --disable-debug --disable-doc --disable-network \
+  --enable-vaapi --enable-decoder=h264,pcm_s16le \
+  --enable-hwaccel=h264_vaapi --enable-demuxer=matroska,mov \
+  --enable-protocol=file --enable-parser=h264
+make -j6 libavutil/libavutil.a libavcodec/libavcodec.a libavformat/libavformat.a
+```
+
+С ASan/UBSan результаты `check-dpb.sh` полностью совпали с FFmpeg 7.1.6:
+1950 descriptor verify, 409500 отказов изменённых записей, 1950 отказов
+после retire; 2029 последовательных программных меток, 80/80 освобождённых
+поверхностей, Intel GEN12 и WaDummyReference подтверждены исходным
+конструктором. `check.sh`: оба ролика, по 139 полных сравнений Y/UV и
+проверки seek/drain — PASS. Штатный ограниченный IP-профиль отказал в B.
+
+Дополнительно четыре 1080p эталона `check-av-fixtures.py` проверены
+с RawDecoder из RenkuOS `1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d`
+(файл SHA256 `8df8483234d437f054e7db18ba38c11d32d01772e63472796f245b6dec96935c`).
+Минимальный FF6 первоначально прекращал тест при ненужном запросе
+`pkg-config --libs dav1d`. Исправлен условный выбор зависимости по реальному
+`config_components.h`: если `CONFIG_LIBDAV1D_DECODER=1`, требование
+dav1d остаётся; если 0, библиотека не нужна. Противоречащая или отсутствующая
+конфигурация отклоняется. После исправления FF6 и используемый системный
+FFmpeg7: 600, 1560, 1950, 3900 кадров 25/24/30/60, 1235 B при 30 fps,
+весь PCM и частичная перемотка PASS. Видеодвижок и динамики не запускались.
+Проверка FF6 с включённым libdav1d не проведена этой минимальной сборкой.

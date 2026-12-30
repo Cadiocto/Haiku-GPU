@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
+
+Сохранены воспроизводимые Direct codec matrix и FF6 fixture fix. Локальные FF6/7 и Intel replay PASS, 7-profile synthetic host Direct IPC PASS, старый crop FAIL воспроизведён. Iris #40 и window #33 завершены, SHA проверены и replay совпадает. №147 f7772b6 ещё собирает native; не включает 3d94e76 и текущую проверку. После фактического завершения согласовать один новый Live из текущих исходников; продолжить production задачи, не включать неподтверждённые аппаратные маршруты. Повторять проверку на физическом GPU только после независимой приёмки.
+
+[Вход 3d94e76](https://github.com/Cadiocto/Haiku-GPU/commit/3d94e762c9f6d70abea5b6e47d9ddc7cee201d18) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [№40](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280969) · [№33](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280843)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · разреженные полосы FrameClient и AVC pre-publication
 
 Новая ветка содержит разреженные полосы и typed AVC descriptor verifier. check-rows.sh, check-window.sh и check-dpb FF7/Intel (ASan/UBSan) PASS; staging private MediaPlayer/MediaKit PASS. №147 f7772b6 уже собирается и не содержит текущий блок. Сохранить код без второй конкурирующей сборки; после №147 сверить ошибки или следующий согласованный Live с этой ревизией. Следующие аппаратные блокеры: реальная cold-context подготовка RCS и draw/texture; AVC B native потребитель, HCP/AVP и реальный VCS, физический вывод и звук. RC2/память/откат сохранены, HOLD.

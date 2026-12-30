@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
+
+Пользовательская Direct цепочка проверена на синтетических VA-поверхностях всех 7 профилей (112 кадров) с правильной геометрией и PCM CPU 24/25/30/60. Это не аппаратное декодирование. Новые эталоны №40 Iris и №33 window CPU PASS; №147 нативно строится. Установленный RC2 не изменён, аппаратный результат по-прежнему не принят.
+
+[Вход 3d94e76](https://github.com/Cadiocto/Haiku-GPU/commit/3d94e762c9f6d70abea5b6e47d9ddc7cee201d18) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [№40](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280969) · [№33](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280843)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · разреженные полосы FrameClient и AVC pre-publication
 
 Уменьшена фактическая разреженная передача FrameClient в существующем BCS0 пути по проверенным неизменным строкам; в модельных редких правках объём передачи гораздо меньше. Добавлена проверка полного AVC preparation перед mock публикацией. Нативно/физически новый блок не испытан. №147 проверяет предыдущий интеграционный SHA. RUN002 OPEN; не заявлять полноценную GPU-композицию или аппаратное B/HEVC/VP9/AV1.

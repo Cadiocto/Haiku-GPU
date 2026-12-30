@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · FFmpeg 6/7 и Direct matrix, Iris №40 PASS
+
+FF6/FF7 check-av-fixtures 4 profiles and PCM seek PASS; FF6/Intel DPB 1950 descriptors/409500 corrupted refusals, VA=MODEL. DIRECT_CODEC_MATRIX=PASS profiles=7 frames=112 explicit_crop_frames=16 SYNTHETIC=1 VCS=NOT_RUN SCANOUT=NOT_RUN, baseline crop observed 1088 expected 1080 refused. VCS owner long host PASS. #40 SHA 6518c932… verified 159 and storage comparison same #39; #33 SHA a3e84f2… 7 sums, CPU overlays 112. #147 native in progress. No physical or native result for subsequent code.
+
+[Вход 3d94e76](https://github.com/Cadiocto/Haiku-GPU/commit/3d94e762c9f6d70abea5b6e47d9ddc7cee201d18) · [№147](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280901) · [№40](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280969) · [№33](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52812280843)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · разреженные полосы FrameClient и AVC pre-publication
 
 Pinned RenkuOS 1bc93cc8 и ASan/UBSan: row replay 696 requests/48 split, 45 projected cases + 480 window ops на угол; 106 отрицательных pacing сценариев. Pinned Intel d3c30f6 + FFmpeg7: AVC_PREPUBLICATION 1950/409500/1950 first epoch, 83 доп. после seek; AVC_DPB PASS labels_CPU=2029 VA=MODEL surfaces=80/80. DIRECT_NATIVE_STAGING=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN, 24/30/60 metadata/route model. Полное системное испытание первой интеграции 146 PASS. №33 CPU PASS, №147/#40 in progress, GPU/VCS/PANEL NOT_RUN.
