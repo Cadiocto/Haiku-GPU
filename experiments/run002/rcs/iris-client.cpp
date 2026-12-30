@@ -1044,6 +1044,10 @@ int main(int argc,char** argv)
 	// Opt in only in this isolated test process, before any GL workers.
 	if (!sw && setenv("N150_IRIS_STOP_ON_ERROR","1",1)) return 2;
 #endif
+	// The cold single-context test has no pre-existing compressed
+	// surfaces. Do not request a CCS allocation or implicit fast clear.
+	if (single && !sw && (setenv("INTEL_DEBUG","noccs,nofc",1)
+		|| setenv("mesa_glthread","false",1) || setenv("MESA_SHADER_CACHE_DISABLE","true",1))) return 2;
 	if (sw && setenv("LIBGL_ALWAYS_SOFTWARE","1",1)) return 1;
 	RcsFrames hardware;
 	static TextureStats stats;

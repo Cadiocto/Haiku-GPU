@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Compile pinned Intel/Mesa code in the disposable test directory only."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -111,11 +112,14 @@ assert 'm_bufferSize = bufferSize * MHW_CACHELINE_SIZE;' in i['g12cmd']
 first = int(buf.find("field[@name='CDF Tables Initialization Buffer Address']").get('dword'))
 last = int(buf.find("field[@name='CDF Tables Backward Adaptation Buffer Address - Attributes']").get('dword'))
 constants = dict(vd0=value(i['g12mm'], 'M_MMIO_MEDIA_LOW_OFFSET'),
-                 mmio=value(i['para'], 'AVP_DEC_ERROR_STATUS_ADDR_REG_OFFSET_INIT'),
+                 # PRM 703046 pp.108-111, 703062 p.30. Absolute VD0 addresses.
+                 status=0x1C2B04, unitDone=0x1C2B00, active=sum(1 << bit for bit in range(9, 18)),
+                 common=value(i['para'], 'AVP_DEC_ERROR_STATUS_ADDR_REG_OFFSET_INIT'),
                  cabac=value(i['g12mm'], 'HCP_CABAC_STATUS_REG_OFFSET_INIT_G12'),
                  decode=value(i['g12mm'], 'HCP_DEC_STATUS_REG_OFFSET_INIT_G12'),
                  tableSize=value(i['g12bh'], 'm_cdfMaxNumBytes'),
                  store=header, first=first, last=last, report=report, stream=stream)
+assert constants['common'] == 0x1C2B08 and constants['vd0'] == 0x1C0000
 Path('avp-values.inc').write_text(''.join(f'constexpr unsigned {k}={v};\n' for k,v in constants.items()))
 
 # Independently recover the number of ordered words per probability
@@ -155,4 +159,101 @@ Path('avp-mesa.inc').write_text(m['table'] + '\n' + lines(m['anv'],1121,1172)
 Path('avp-mode.inc').write_text(lines(i['g12cmd'],545,553))
 Path('avp-address.inc').write_text(lines(i['g12cmd'],727,758))
 Path('avp-report.inc').write_text(lines(i['g12cmd'],1404,1436))
-print('PASS AVP pins Intel=9 Mesa=6 Gen12_ReadAvpStatus=stub common=register_store mask=unconfirmed')
+print('PASS AVP pins Intel=9 Mesa=6 Gen12_ReadAvpStatus=stub common=1c2b08_unused PRM=703046 fuse=unconfirmed')
+
+# Optional source-chain proof, with git objects pinned independently from
+# the 15-file standalone fixture. The device has to use the TGL Gen12
+# implementation, including its non-simulation workarounds. The generic
+# AVP_DEC_ERROR_STATUS register or a Xe2 error mask proves neither.
+def check_adln(tree, revision):
+    def read(path):
+        return subprocess.check_output(['git', '-C', tree, 'show', revision+':'+path], text=True)
+
+    def scoped(text, function):
+        return text.split(function + '(', 1)[1].split('\n}', 1)[0]
+
+    base = 'media_driver/'
+    ddi = base+'linux/gen12/ddi/'
+    info = read(ddi+'media_sysinfo_g12.cpp')
+    assert 'RegisterDevice(0x46D4, &adlnGt1Info)' in info
+    assert 'IGFX_ALDERLAKE_N' in info.split('adlnGt1Info = {', 1)[1].split('};', 1)[0]
+    hw = base+'media_interface/media_interfaces_m12_'
+    adln = read(hw+'adln/media_interfaces_g12_adln.cpp')
+    for api in ('MhwInterfacesG12Tgllp', 'CodechalInterfacesG12Tgllp'):
+        assert f'Register<{api}>((uint32_t)IGFX_ALDERLAKE_N)' in adln
+    tgl = hw+'tgllp/media_interfaces_g12_tgllp'
+    header = read(tgl+'.h')
+    assert 'using Avp = MhwVdboxAvpInterfaceG12;' in header
+    assert 'using Av1 = DecodeAv1PipelineAdapterG12;' in header
+    assert 'MOS_New(Decode::Av1,' in read(tgl+'.cpp')
+    av1 = base+'media_softlet/agnostic/gen12/codec/hal/dec/av1/'
+    pipe = av1+'pipeline/decode_av1_pipeline'
+    assert 'make_shared<decode::Av1PipelineG12>' in read(pipe+'_adapter_g12.cpp')
+    assert 'MOS_New(Av1DecodePktG12,' in read(pipe+'_g12.cpp')
+    packet = av1+'packet/decode_av1_packet_g12.'
+    assert 'Av1DecodePktG12 : public Av1DecodePkt_G12_Base' in read(packet+'h')
+    api = read(packet+'cpp')
+    assert '::ReadAvpStatus(' not in api
+    debug = read(intel['g12'][1])
+    legacy = method(debug, 'ReadAvpStatus')
+    assert 'DECODE_CHK_NULL(statusReport)' in legacy and 'cmdBuffer' not in legacy
+    assert 'm_mmioErrorStatusReg' not in method(debug, 'Completed')
+    generic = method(read(intel['general'][1]), 'ReadAvpStatus')
+    assert 'DecErrorStatusOffset' in generic and 'ADDCMD_MI_STORE_REGISTER_MEM' in generic
+    assert value(read(intel['para'][1]), 'AVP_DEC_ERROR_STATUS_ADDR_REG_OFFSET_INIT') == 0x1C2B08
+    caps = read(ddi+'media_sku_wa_g12.cpp')
+    assert 'RegisterDevice(IGFX_ALDERLAKE_N, &adlnDeviceInit)' in caps
+    assert 'InitTglMediaSku(' in scoped(caps, 'InitAdlnMediaSku')
+    assert 'InitTglMediaWa(' in scoped(caps, 'InitAdlnMediaWa')
+    assert 'Wa_1508208842, 1' in scoped(caps, 'InitTglMediaWa')
+    assert 'Wa_1508208842' not in scoped(caps, 'InitAdlnMediaWa')
+    sku = scoped(caps, 'InitTglMediaSku')
+    assert 'if (drvInfo->hasBsd)' in sku
+    assert 'FtrIntelAV1VLDDecoding8bit420, codecInfo->adv0Decoding' in sku
+    assert 'FtrIntelAV1VLDDecoding10bit420, codecInfo->adv1Decoding' in sku
+    assert re.search(r'devInfo->productFamily == IGFX_TIGERLAKE_LP &&\s*drvInfo->devRev == 0', sku)
+    i915 = read('media_softlet/linux/common/os/i915/mos_bufmgr.c')
+    assert re.search(r'I915_PARAM_HAS_BSD, &retValue\)\)\s*\{\s*drvInfo->hasBsd = !!retValue;', i915)
+    init = method(read(intel['g12basic'][1]), 'Init')
+    assert 'Wa_1508208842' in init and '!m_osInterface->bSimIsActive' in init
+    assert 'm_destSurfaceForDummyWL' in init
+    pack = method(api, 'PackPictureLevelCmds')
+    assert 'm_usingDummyWl' in pack and pack.index('InitDummyWL(') < pack.index('m_picturePkt->Execute(')
+    preroll = method(api, 'InitDummyWL')
+    assert 'UpdatePipeBufAddrForDummyWL' in preroll and 'UpdateIndObjAddrForDummyWL' in preroll
+    print(f'PASS ADL-N 46d4 Intel={revision} G12Tgllp AV1=hasBsd+SKU Wa_1508208842=1 '
+          'Gen12_ReadAvpStatus=stub AVP_FUSE=unproven VCS=NOT_RUN')
+
+
+def check_linux(tree):
+    # Linux v6.16 038d61fd642278bab63ee8ef722c50d10ab01e8f. Confirm
+    # precisely what I915_PARAM_HAS_BSD means. It is an engine check.
+    root = 'drivers/gpu/drm/i915/'
+    src = pinned(Path(tree), {
+        'pci': ('a7ce9523c50d375608026e63aac9c991e18a3cec', 'include/drm/intel/pciids.h'),
+        'platform': ('21006c7f615c208ca13e6d9e9c8768a97aad71a0', root+'i915_pci.c'),
+        'feature': ('be8149e4628179bc683a854d02ccc16113e367bb', root+'i915_getparam.c'),
+        'reg': ('7421ed18d8d1daf389bdb3545551e67acb635ef5', root+'gt/intel_gt_regs.h'),
+        'engine': ('b721bbd2335674791f237be30eddd0393d092049', root+'gt/intel_engine_cs.c'),
+    })
+    assert '0x46D4' in src['pci'].split('#define INTEL_ADLN_IDS(', 1)[1].split('\n\n', 1)[0]
+    assert 'INTEL_ADLN_IDS(INTEL_VGA_DEVICE, &adl_p_info)' in src['platform']
+    platform = src['platform'].split('adl_p_info = {', 1)[1].split('};', 1)[0]
+    assert 'GEN12_FEATURES' in platform and 'BIT(VCS0) | BIT(VCS2)' in platform
+    assert re.search(r'GEN11_GT_VEBOX_VDBOX_DISABLE\s+_MMIO\(0x9140\)', src['reg'])
+    assert re.search(r'GEN11_GT_VDBOX_DISABLE_MASK\s+REG_GENMASK\(7, 0\)', src['reg'])
+    engines = src['engine'].split('static void engine_mask_apply_media_fuses(', 1)[1].split('\n}', 1)[0]
+    assert 'GEN11_GT_VEBOX_VDBOX_DISABLE' in engines and 'GEN11_GT_VDBOX_DISABLE_MASK' in engines
+    assert re.search(r'MEDIA_VER_FULL\(i915\) < IP_VER\(12, 55\)\)\s*media_fuse = ~media_fuse;', engines)
+    assert 'if (!(BIT(i) & vdbox_mask))' in engines and 'engine_mask &= ~BIT(_VCS(i))' in engines
+    param = src['feature'].split('case I915_PARAM_HAS_BSD:', 1)[1].split('break;', 1)[0]
+    assert re.search(r'intel_engine_lookup_user\(i915,\s*I915_ENGINE_CLASS_VIDEO, 0\)', param)
+    print('PASS i915 v6.16 46d4 ADLP VIDEO[0] VDBOX_DISABLE=0x9140[7:0] AVP_FUSE=unproven VCS=NOT_RUN')
+
+
+for key, revision in [('N150_AVP_INTEL_GIT', 'd3c30f6dddb43bd7b1b0a4d38a0d0ba47dda5726'),
+                      ('N150_AVP_INTEL_LATEST', 'e3c1faa5148e9979f53da09d1c15f69bdae193a4')]:
+    if os.environ.get(key):
+        check_adln(os.environ[key], revision)
+if os.environ.get('N150_AVP_LINUX'):
+    check_linux(os.environ['N150_AVP_LINUX'])

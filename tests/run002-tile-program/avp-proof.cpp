@@ -98,20 +98,57 @@ static void status()
 	const auto* s=g.ring()+24;
 	assert(s[0]==ref::store && s[1]+ref::vd0==ref::cabac && s[2]==g.hwsp()+C::errors);
 	assert(s[4]==ref::store && s[5]+ref::vd0==ref::decode && s[6]==g.hwsp()+C::conceal);
+	alignas(4096) static uint32_t previous[sizeof(mem)/4];
+	memcpy(previous,mem,sizeof(mem));
+	assert(!C::build(g,0x100000,0x201000,8,false,true));
+	assert(!memcmp(previous,mem,sizeof(mem)));
 	const bool ok=C::build(g,0x100000,0x201000,8,true,true);
 #ifdef N150_TILE_OWNER_TEST
 	assert(ok && C::avpModel);
+	using A=C::AvpSample;
+	static_assert(C::vd0+C::av1Status==ref::status && C::vd0+C::av1UnitDone==ref::unitDone);
+	static_assert(ref::common!=ref::status && ref::common!=ref::unitDone);
+	static_assert(C::av1BitstreamBound==1 && C::av1MotionOverflow==2);
+	static_assert(C::av1PipeActive==0x80000000 && C::av1ActiveUnits==ref::active);
+	static_assert(C::avpSample(0,0)==A::Quiet && C::avpSample(3,ref::active)==A::Error);
+	static_assert(C::avpSample(C::poison,0)==A::Invalid && C::avpSample(0,C::poison)==A::Invalid);
+	assert(C::hcpImage(g,0x100000,8,true) && !C::hcpImage(g,0x100000,8));
 	for (unsigned j:{0u,4u}) {
-		assert(s[j]==ref::store && s[j+1]+ref::vd0==ref::mmio && !s[j+3]);
-		g.ring()[25+j]^=4;
-		assert(!C::hcpImage(g,0x100000,8,true));
-		g.ring()[25+j]^=4;
+		assert(s[j]==ref::store && s[j+1]+ref::vd0==(j ? ref::unitDone:ref::status) && !s[j+3]);
+		const unsigned hwsp=j ? C::conceal:C::errors;
+		assert(s[j+2]==g.hwsp()+hwsp && g.cpu[1024+hwsp/4]==C::poison);
+		// Substitution by the other register, the generic command,
+		// another VDBOX, or either HCP offset must fail before LOAD.
+		for (auto addr:{j ? ref::status:ref::unitDone,ref::common,ref::status+0x4000,
+			ref::cabac,ref::decode}) {
+			const auto orig=s[j+1];
+			g.ring()[25+j]=addr-ref::vd0;
+			assert(!C::hcpImage(g,0x100000,8,true));
+			g.ring()[25+j]=orig;
+		}
+		for (auto field:{0u,2u,3u}) {
+			g.ring()[24+j+field]^=field==2 ? 12:1;
+			assert(!C::hcpImage(g,0x100000,8,true));
+			g.ring()[24+j+field]^=field==2 ? 12:1;
+		}
 	}
 	assert(C::hcpImage(g,0x100000,8,true));
-	puts("PASS AVP common MMIO and GenXML MI_STORE_REGISTER_MEM host-only VCS=NOT_RUN");
+	for (unsigned bit=0;bit<32;++bit) {
+		const auto one=1u<<bit;
+		assert(C::avpSample(one,0)==(bit<2 ? A::Error:bit==31 ? A::Busy:A::Invalid));
+		assert(C::avpSample(0,one)==(bit>=9 && bit<=17 ? A::Busy:A::Invalid));
+	}
+	for (unsigned pipe=0;pipe<8;++pipe)
+		for (unsigned units=0;units<512;++units) {
+			const uint32_t state=(pipe&3)|((pipe>>2)<<31);
+			const auto expected=(pipe&3) ? A::Error:pipe || units ? A::Busy:A::Quiet;
+			assert(C::avpSample(state,units<<9)==expected);
+		}
+	puts("PASS AVP TGL STATUS=1c2b04 UNIT_DONE=1c2b00 fields=4096 bits=64 ring_rejects=16 host-only VCS=NOT_RUN");
 #else
 	assert(!ok && !C::avpModel && !C::ringImage(g,0x201000,8,true,false,true));
-	assert(C::hcpImage(g,0x100000,7));
+	static_assert(!C::av1Status && !C::av1UnitDone);
+	assert(C::hcpImage(g,0x100000,7) && !memcmp(previous,mem,sizeof(mem)));
 	puts("PASS AVP native rejected before context write, AVC/HEVC status preserved VCS=NOT_RUN");
 #endif
 }

@@ -25,7 +25,7 @@ static void completeJob()
 	memcpy(areas[L::Stamp].cpu,b+end-3,8);
 	assert(*reinterpret_cast<uint64_t*>(areas[L::Stamp].cpu)==j.number);
 	model.status()[0x104/4]=faultMode==1 ? 1:0;
-	model.status()[0x108/4]=faultMode==2 ? (d.cdf ? 1:1u<<18):0;
+	model.status()[0x108/4]=faultMode==2 ? (d.cdf ? 1u<<9:1u<<18):0;
 	for (unsigned at:{1u,2u}) {
 		const auto& s=r.spans[at];
 		assert(s.write);
@@ -33,10 +33,14 @@ static void completeJob()
 	}
 	if (referenceFile) writeOutput(d);
 	if (d.cdf) {
-		// Two identical nonzero model readings. Bit 16 would be
-		// ignored by both HCP fields. AVP grants it no interpretation.
+		// The same nonzero value in both fields must fail too. Bit 16
+		// is MBZ in STATUS and an inverted done signal in UNIT_DONE.
 		if (faultMode==10)
 			model.status()[0x104/4]=model.status()[0x108/4]=1u<<16;
+		using C=n150_media::VcsContext;
+		const auto sample=C::avpSample(model.status()[C::errors/4],model.status()[C::conceal/4]);
+		assert(sample==(faultMode==1 ? C::AvpSample::Error:
+			faultMode==2 ? C::AvpSample::Busy:faultMode==10 ? C::AvpSample::Invalid:C::AvpSample::Quiet));
 		if (faultMode==8 || faultMode==9) {
 			const auto& report=r.spans[r.count-2];
 			assert(report.id==L::Output && report.va==r.pipe[176] && report.write);
@@ -72,8 +76,8 @@ static VcsParkLease makeLease()
 			assert(regs[0x514/4]==(0x20000000|((loads+1)<<5)));
 			const auto* r=model.g.ring();
 			assert(r[4]==loads+1 && r[35]==loads+1 && r[18]==R::batchVa);
-			assert(r[25]==(j.d.cdf ? 0x2b08u:0x2804u));
-			assert(r[29]==(j.d.cdf ? 0x2b08u:0x2800u));
+			assert(r[25]==(j.d.cdf ? 0x2b04u:0x2804u));
+			assert(r[29]==(j.d.cdf ? 0x2b00u:0x2800u));
 			const auto* ctx=model.g.cpu+3*1024;
 			assert((uint64_t(ctx[0x31])<<32|ctx[0x33])==j.root);
 			regs[0x550/4]=0;

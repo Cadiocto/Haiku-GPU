@@ -2,7 +2,7 @@
 // Gen12LP XCS register list and workaround layout as in BcsContext.cpp.
 // Non-render engine fields checked against Linux v6.16 intel_lrc.c,
 // gen8_engine_cs.c, intel_gt_regs.h and intel_engine_types.h.
-// VCS status relative offsets and masks from Intel media-driver 24.4.4.
+// MFX/HCP status from Intel media-driver 24.4.4, AVP model from PRM below.
 #ifndef RENKU_RUN002_NATIVE_VCS_CONTEXT_H
 #define RENKU_RUN002_NATIVE_VCS_CONTEXT_H
 #include "RenderAvcBatch.h"
@@ -41,15 +41,31 @@ struct VcsContext {
 	// Intel media-driver 24.4.4 mhw_mmio_g12.h, mhw_vdbox_hcp_interface.h
 	// and codechal_decoder.cpp. STORE_REGISTER_MEM uses VD0-relative offsets.
 	static constexpr unsigned cabac=0x2804,decode=0x2800,cabacMask=0x0879;
-	// Intel 24.4.4 Gen12_Base::ReadAvpStatus is a stub. The newer
-	// softlet reads VD0+0x2b08 but does not establish a Gen12 mask.
-	// Keep the hypothetical register and both samples in host tests.
+	// Intel TGL PRM 703046 Vol 2c Part 1 pp.108-111, 703062 Vol 8 p.30.
+	// ADL-N uses the G12 TGL LP media interface. The newer common
+	// softlet's +0x2b08 is neither of these two read-only registers.
+	// Keep AVP host-only pending a documented fuse check, the Gen12
+	// prerequisite workload and proof of frame-specific status on 46D4.
 #if defined(N150_TILE_OWNER_TEST) && !defined(__HAIKU__)
 	static constexpr bool avpModel=true;
-	static constexpr unsigned av1Status=0x2b08;
+	static constexpr unsigned av1Status=0x2b04,av1UnitDone=0x2b00;
+	static constexpr unsigned av1BitstreamBound=1,av1MotionOverflow=2;
+	static constexpr unsigned av1PipeActive=1u<<31,av1ActiveUnits=0x3fe00u;
+	// Inverted done signals at bits 17:9. All remaining bits in
+	// either register are MBZ. A quiet pair alone proves no decode.
+	enum class AvpSample { Invalid,Error,Busy,Quiet };
+	static constexpr AvpSample avpSample(uint32_t status,uint32_t units)
+	{
+		constexpr unsigned errors=av1BitstreamBound|av1MotionOverflow;
+		if ((status&~(av1PipeActive|errors)) || (units&~av1ActiveUnits))
+			return AvpSample::Invalid;
+		if (status&errors) return AvpSample::Error;
+		return ((status&av1PipeActive) || (units&av1ActiveUnits))
+			? AvpSample::Busy:AvpSample::Quiet;
+	}
 #else
 	static constexpr bool avpModel=false;
-	static constexpr unsigned av1Status=0;
+	static constexpr unsigned av1Status=0,av1UnitDone=0;
 #endif
 	static bool ringImage(VcsGlobals g,uint32_t va,unsigned tag,bool hcp,bool verify,bool avp=false)
 	{
@@ -66,7 +82,7 @@ struct VcsContext {
 			// MI_STORE_REGISTER_MEM relative to VCS0, destinations in
 			// the engine HWSP. Both values are poisoned before LOAD.
 			0x12480002,avp ? av1Status:hcp ? cabac:0x800u,h+errors,0,
-			0x12480002,avp ? av1Status:hcp ? decode:0x868u,h+conceal,0,
+			0x12480002,avp ? av1UnitDone:hcp ? decode:0x868u,h+conceal,0,
 			0x13004002,(h+done)|4,0,tag,
 			0,0x04000001,0x02800000,0x0e40c003,0,h+0xc8,0,0,
 			0x02800000,0
