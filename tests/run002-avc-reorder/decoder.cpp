@@ -55,8 +55,11 @@ static void negatives()
 	assert(q.start(4,4,2,0,true) && q.accepted(4,1,true,1,INT64_MIN,14));
 	assert(!q.accepted(4,2,false,3,INT64_MIN,14));
 	assert(q.accepted(4,2,false,3,0,15) && !q.accepted(4,3,false,2,INT64_MIN,16));
+	assert(q.holds(4,1,14) && q.holds(4,2,15));
+	assert(!q.holds(3,1,14) && !q.holds(4,1,15) && !q.holds(4,0,14));
 	assert(q.decoded(4,1,entry)==Output::Invalid && q.decoded(4,1,entry,1,15)==Output::Invalid);
 	assert(q.decoded(4,1,entry,1,14)==Output::Ready && entry.surface==14);
+	assert(!q.holds(4,1,14) && q.holds(4,2,15));
 	assert(q.accepted(4,3,false,2,1,14));
 	assert(q.decoded(4,2,entry,1,14)==Output::Invalid && q.decoded(4,2,entry,3,14)==Output::Ready);
 	assert(q.start(5,4,2,0,true) && q.accepted(5,1,true,1,0,14));

@@ -36,6 +36,8 @@ struct Capture:Driver {
 	using Prediction=n150_media::AvcPrediction;
 	Prediction::Owner writes[64]{};
 	unsigned mfxLists=0,stalePredictions=0,dummyLists=0;
+	unsigned retainedAfterOutput=0,presentationOnly=0,ended=0,staleReuse=0,
+		checkedReferences=0,lifetimeRejected=0,idrDiscard=0;
 	// Independent ordered-decode reference. Preserve the previous
 	// picture's still-valid stores first, then assign the lowest free
 	// index to each newly appearing reference in current VA order.
@@ -98,6 +100,11 @@ struct Capture:Driver {
 			assert(ref.picture_id==value.sources[i].surface
 				&& value.poc[stores[i]*2]==uint32_t(ref.TopFieldOrderCnt)
 				&& value.poc[stores[i]*2+1]==uint32_t(ref.BottomFieldOrderCnt));
+			const auto& live=surface(ref.picture_id);
+			Dpb::Retention use{};
+			assert(dpb.retention(epoch,live.tag,ref.picture_id,use) && use.reference && !use.writer
+				&& use.presentation==(live.read!=live.tag));
+			++checkedReferences;
 		}
 		assert(value.poc[32]==uint32_t(p.CurrPic.TopFieldOrderCnt)
 			&& value.poc[33]==uint32_t(p.CurrPic.BottomFieldOrderCnt));
@@ -282,12 +289,33 @@ struct Capture:Driver {
 		assert(packet==issued+1 && active==p.CurrPic.picture_id);
 		assert(bytes.size() && bytes.size()==s.slice_data_size);
 		if (epoch==1) controls();
+		if (writes[active].serial) {
+			Dpb::Retention previous{};
+			assert(dpb.retention(epoch,writes[active].serial,active,previous)
+				&& !previous.writer && !previous.presentation && (key || !previous.reference));
+			idrDiscard+=previous.reference;
+		}
 		if (!dpb.prepare(epoch,packet,pts,dts,key,p,s,bytes.data(),bytes.size(),plan)) {
 			fprintf(stderr,"REJECTED epoch=%lu packet=%u PTS=%ld DTS=%ld kind=%u refs=%u queued=%u\n",
 				epoch,packet,pts,dts,s.slice_type,dpb.references(),dpb.queued());
 			abort();
 		}
 		assert(plan.target.surface==active && plan.epoch==epoch);
+		Dpb::Retention write{};
+		assert(dpb.retention(epoch,packet,active,write) && write.writer
+			&& !write.reference && !write.presentation);
+		auto rejectUse=[&](uint64_t gen,uint64_t serial,VASurfaceID id) {
+			Dpb::Retention empty{true,true,true};
+			assert(!dpb.retention(gen,serial,id,empty) && !empty.held());
+			++lifetimeRejected;
+		};
+		rejectUse(epoch-1,packet,active);
+		rejectUse(epoch,packet+1,active);
+		rejectUse(epoch,packet,VA_INVALID_ID);
+		if (writes[active].serial) {
+			rejectUse(epoch,writes[active].serial,active);
+			++staleReuse;
+		}
 		assert((plan.kind==2)==key && (plan.l0.serial!=0)==!key && (plan.l1.serial!=0)==(plan.kind==1));
 		if (plan.l0.serial) assert(plan.l0Index<4 && p.ReferenceFrames[plan.l0Index].picture_id==plan.l0.surface);
 		else assert(plan.l0Index==16);
@@ -305,6 +333,9 @@ struct Capture:Driver {
 		if (packet==3) {
 			Dpb lost=dpb;
 			assert(!lost.finish(epoch,packet,active,false) && !lost.drain(epoch));
+			Dpb::Retention unknown{true,true,true};
+			assert(!lost.retention(epoch,packet,active,unknown) && !unknown.held());
+			assert(!lost.retention(epoch,plan.l0.serial,plan.l0.surface,unknown));
 			Dpb::Plan ignored;
 			assert(!lost.prepare(epoch,packet,pts,dts,key,p,s,bytes.data(),bytes.size(),ignored));
 			assert(!lost.start(epoch,4,2,0) && lost.start(epoch+1,4,2,0));
@@ -320,6 +351,12 @@ struct Capture:Driver {
 	void commit(VASurfaceID target)
 	{
 		assert(dpb.finish(epoch,packet,target,true) && !dpb.finish(epoch,packet,target,true));
+		Dpb::Retention use{};
+		assert(dpb.retention(epoch,packet,target,use) && !use.writer && use.presentation
+			&& use.reference==plan.reference);
+		presentationOnly+=!use.reference;
+		if (writes[target].serial)
+			assert(!dpb.retention(epoch,writes[target].serial,target,use) && !use.held());
 		bound.commit(dpb,epoch,packet,target,plan.reference);
 		writes[target]={epoch,packet,target,plan.target.poc,plan.reference,plan.reference};
 		Dpb::DependencySet old{};
@@ -442,8 +479,14 @@ int main(int argc,char** argv)
 					&& queue.output(epoch,sn+1,id,due)==Dpb::Output::Invalid
 					&& queue.output(epoch,sn,id+1,due)==Dpb::Output::Invalid
 					&& queue.output(epoch,sn,id,due+1)==Dpb::Output::Invalid);
+				Dpb::Retention before{},after{};
+				assert(queue.retention(epoch,sn,id,before) && before.presentation && !before.writer);
 				assert(queue.output(epoch,sn,id,due)==(output<cut?Dpb::Output::Preroll:Dpb::Output::Ready));
 				assert(queue.output(epoch,sn,id,due)==Dpb::Output::Invalid);
+				assert(queue.retention(epoch,sn,id,after) && !after.presentation && !after.writer
+					&& after.reference==before.reference);
+				driver->retainedAfterOutput+=after.reference;
+				driver->ended+=!after.held();
 				slot.read=slot.tag;
 				tail+=result==AVERROR_EOF;
 				++output;
@@ -480,6 +523,15 @@ int main(int argc,char** argv)
 			"reused=%u objects=%u refused=%u addresses=NONE GPU=NOT_RUN\n",
 			epoch,driver->dummyLists,driver->moves,driver->changedLists,bound.sharedSlot,bound.spare,
 			bound.reused,bound.checked,bound.rejected);
+		assert(driver->retainedAfterOutput+driver->ended==output-begin
+			&& driver->checkedReferences==driver->stalePredictions/7
+			&& driver->presentationOnly>0 && driver->retainedAfterOutput>0
+			&& driver->lifetimeRejected==3*input+driver->staleReuse
+			&& driver->staleReuse==bound.reused);
+		printf("AVC_LIFETIME epoch=%lu presentation_only=%u retained_after_output=%u "
+			"ended_after_output=%u refs=%u stale_reuse=%u idr_discard=%u refused=%u GPU=NOT_RUN\n",
+			epoch,driver->presentationOnly,driver->retainedAfterOutput,driver->ended,
+			driver->checkedReferences,driver->staleReuse,driver->idrDiscard,driver->lifetimeRejected);
 		if (epoch!=1) return;
 		assert(driver->moves==3900 && driver->changedLists==1950 && bound.sharedSlot==520
 			&& bound.checked==17810 && bound.rejected==160290 && bound.spare==25220 && bound.reused);

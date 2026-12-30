@@ -43,7 +43,7 @@ void run(Q& q,S src,S dst,unsigned angle,R region,Timing& times,unsigned i)
 	times.wall[i]=now(CLOCK_MONOTONIC)-wall;
 	assert(state==Q::Transfer::Published && out.pixels==uint64_t(region.width)*region.height);
 }
-enum class Mode { Original, Short, Edges };
+enum class Mode { Original, Short, Edges, Narrow };
 void compare(unsigned angle,Mode mode)
 {
 	Image input,a,b;
@@ -57,7 +57,9 @@ void compare(unsigned angle,Mode mode)
 	unsigned wins=0;
 	for (unsigned i=0;i<N;++i) {
 		const int x=(29*i)%960,y=(43*i)%944;
-		const unsigned w=960,h=mode==Mode::Short ? 4+((i*73)%124) : 128+((i*73)%128);
+		const unsigned w=mode==Mode::Narrow ? (i&8 ? 12:4)+i%4:960;
+		const unsigned h=mode==Mode::Narrow ? 4+((i*73)%252)
+			: mode==Mode::Short ? 4+((i*73)%124) : 128+((i*73)%128);
 		input.data[(y*W+x)*4]^=0x75;
 		const auto baseline=[&]{run(old,src0,dst0,angle,before::Rect{x,y,w,h},first,i);};
 		if (i%2) baseline();
@@ -71,7 +73,12 @@ void compare(unsigned angle,Mode mode)
 		const unsigned edges=(lead&~3u)+(tail&~3u);
 		const unsigned saved=mode==Mode::Short ? (h&~3u)
 			: edges+(mode==Mode::Original ? h-lead-tail:0);
-		bytes+=4*w*saved;
+		// Relative to the 8-row direct implementation, only the four-row
+		// remainder formerly staged complete quads. Tall strips stream the
+		// whole-line interior and keep clipped scalar edges in scratch.
+		if (mode==Mode::Narrow)
+			bytes+=16*(h<128 ? h&~3u:h-lead-tail+edges);
+		else bytes+=4*w*saved;
 		if (i%32==31) assert(!memcmp(a.data,b.data,B));
 	}
 	printf("angle=%u n=%u projected_tile_write_bytes_avoided=%llu cpu_faster=%u GPU=NOT_RUN\n",
@@ -82,8 +89,9 @@ void compare(unsigned angle,Mode mode)
 }
 int main(int argc,char** argv)
 {
-	assert(argc==1 || (argc==2 && (!strcmp(argv[1],"--short") || !strcmp(argv[1],"--edges"))));
-	const auto mode=argc==1 ? Mode::Original : !strcmp(argv[1],"--short") ? Mode::Short : Mode::Edges;
+	assert(argc==1 || (argc==2 && (!strcmp(argv[1],"--short") || !strcmp(argv[1],"--edges") || !strcmp(argv[1],"--narrow"))));
+	const auto mode=argc==1 ? Mode::Original : !strcmp(argv[1],"--short") ? Mode::Short
+		: !strcmp(argv[1],"--edges") ? Mode::Edges:Mode::Narrow;
 	compare(90,mode);
 	compare(270,mode);
 }

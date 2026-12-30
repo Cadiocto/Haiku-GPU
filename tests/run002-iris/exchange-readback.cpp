@@ -14,7 +14,7 @@ enum Step { Idle, Published, Reading, Copied, Draining, CpuWait, Ready,
 Step step=Idle;
 EGLContext writer,reader;
 GLsync produced,consumed,pack;
-unsigned frames,deleted,targets,unpacked,already,waited,clientReclaims,serverReclaims;
+unsigned frames,deleted,targets,unpacked,already,waited,clientReclaims,serverReclaims,retiredInputs;
 int width,height;
 GLuint output,pbo;
 std::vector<unsigned char> previous;
@@ -122,7 +122,10 @@ void freeTextures(GLsizei count,const GLuint* names)
 {
 	const bool drop=count==1 && *names==output;
 	if (drop) must(output && step==Idle && glIsTexture(output));
+	const bool renew=textures && count==1 && !drop;
+	if (renew) must(step==Idle && eglGetCurrentContext()==writer && glIsTexture(*names));
 	glDeleteTextures(count,names);
+	if (renew) { must(!glIsTexture(*names)); ++retiredInputs; }
 	if (drop) {
 		must(!glIsTexture(output));
 		output=0;
@@ -219,12 +222,13 @@ int main(int argc,char** argv)
 	must(!fault && std::fclose(bytes)==0 && !output && !pbo && step==Idle);
 	must(frames==(textures ? 36u:32u) && deleted==frames*3 && already+waited==frames);
 	must(targets==(textures ? 4u:8u) && unpacked==(textures ? 4u:2u));
+	must(retiredInputs==(textures ? 60u:0u));
 #ifdef SERVER_RECLAIM
 	must(!clientReclaims && serverReclaims==frames);
 #else
 	must(!serverReclaims && clientReclaims==frames);
 #endif
 	std::printf("EXCHANGE frames=%u released_sync=%u released_targets=%u released_pbo=%u "
-		"cpu_already=%u cpu_satisfied=%u client_reclaims=%u server_reclaims=%u GPU=NOT_RUN\n",
-		frames,deleted,targets,unpacked,already,waited,clientReclaims,serverReclaims);
+		"cpu_already=%u cpu_satisfied=%u client_reclaims=%u server_reclaims=%u retired_inputs=%u GPU=NOT_RUN\n",
+		frames,deleted,targets,unpacked,already,waited,clientReclaims,serverReclaims,retiredInputs);
 }

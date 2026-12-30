@@ -33,6 +33,37 @@ public:
 	};
 	using Output=AvcPresentation::Output;
 
+	// A logical lifetime obligation, not a GPU fence or permission to
+	// unpin hardware objects. The actual owner must also retain all its
+	// renderer, decoder and client leases until their own completion.
+	struct Retention {
+		bool writer=false,reference=false,presentation=false;
+		bool held() const { return writer || reference || presentation; }
+	};
+
+	// Query only the exact current producer of a surface. A retired
+	// picture remains queryable until that surface gets a new producer.
+	// A wrong epoch, reused ID, wrong serial or lost completion never
+	// returns a successful, empty retention record.
+	bool retention(uint64_t epoch,uint64_t serial,VASurfaceID surface,Retention& out) const
+	{
+		out={};
+		if (!epoch || epoch!=generation || !serial || lost || !surface
+			|| surface==VA_INVALID_ID) return false;
+		if (pending && plan.target.surface==surface) {
+			if (plan.target.serial!=serial) return false;
+			out.writer=true;
+			return true;
+		}
+		const unsigned slot=producer(surface);
+		if (slot==producerCount || producers[slot].serial!=serial) return false;
+		for (unsigned i=0;i<state.count;++i)
+			if (state.refs[i].surface==surface && state.refs[i].serial==serial)
+				out.reference=true;
+		out.presentation=state.order.holds(epoch,serial,surface);
+		return true;
+	}
+
 	// Only after decoder flush or teardown. A seek must invalidate all old
 	// output tickets, including those sharing a PTS with the new generation.
 	bool start(uint64_t epoch,unsigned limit,unsigned reorder,int64_t cutUs,
@@ -45,6 +76,7 @@ public:
 		capacity=limit;
 		delay=reorder;
 		draining=lost=false;
+		producerCount=0;
 		state=next;
 		return true;
 	}
@@ -85,6 +117,17 @@ public:
 			|| (serial!=1 && (state.seq!=p.seq_fields.value
 				|| state.width!=p.picture_width_in_mbs_minus1
 				|| state.height!=p.picture_height_in_mbs_minus1))) return false;
+		// A fresh write may not replace an unpresented picture. Outside
+		// IDR it may not replace a retained reference either. An IDR reads
+		// no prior references and discards the old DPB upon completion;
+		// FFmpeg may already have freed such a reference for its target.
+		// Actual reservation, fence and pool checks are still mandatory.
+		const unsigned targetProducer=producer(target.picture_id);
+		if (targetProducer<producerCount) {
+			Retention old;
+			if (!retention(epoch,producers[targetProducer].serial,target.picture_id,old)
+				|| old.writer || old.presentation || (!key && old.reference)) return false;
+		} else if (producerCount>=maxProducers) return false;
 		next=state;
 		if (!next.order.accepted(epoch,serial,key,ptsUs,dtsUs,target.picture_id)) return false;
 		next.seq=p.seq_fields.value;
@@ -236,6 +279,7 @@ public:
 		if (!bits.ok || (bits.at==bytes && !bits.left)) return false;
 		if (ptsUs>next.highest) next.highest=ptsUs;
 		out=plan;
+		preparedProducer=targetProducer;
 		pending=true;
 		return true;
 	}
@@ -269,6 +313,8 @@ public:
 			|| plan.target.surface!=surface) return false;
 		pending=false;
 		if (!success) { lost=true; return false; }
+		producers[preparedProducer]={plan.target.surface,plan.target.serial};
+		if (preparedProducer==producerCount) ++producerCount;
 		state=next;
 		return true;
 	}
@@ -353,6 +399,19 @@ private:
 		ref=next.refs[index];
 		plan.modified=true;
 		return true;
+	}
+	// AvcStores bounds one fixed pool to 64 objects. Keep the latest
+	// successful stamp per surface, including those no longer retained,
+	// to distinguish an ended obligation from an unknown identity.
+	static constexpr unsigned maxProducers=64;
+	struct Producer { VASurfaceID surface; uint64_t serial; };
+	Producer producers[maxProducers]{};
+	unsigned producerCount=0,preparedProducer=0;
+	unsigned producer(VASurfaceID surface) const
+	{
+		for (unsigned i=0;i<producerCount;++i)
+			if (producers[i].surface==surface) return i;
+		return producerCount;
 	}
 	struct State {
 		Picture refs[16]{};

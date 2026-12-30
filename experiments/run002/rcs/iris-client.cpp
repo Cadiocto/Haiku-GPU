@@ -840,7 +840,23 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 				p[3]=layer?uint8_t(85*((x+y+seq)%4)):255;
 			}
 			glActiveTexture(GL_TEXTURE0+layer);
+			// The preceding frame has passed actual readback and reclaim.
+			// A new upload must not overwrite an earlier input resource.
+			if (seq!=first) {
+				GLuint replacement=0;
+				glGenTextures(1,&replacement);
+				check(replacement && replacement!=layers[0] && replacement!=layers[1]
+					&& glGetError()==GL_NO_ERROR,"replacement texture");
+				glBindTexture(GL_TEXTURE_2D,replacement);
+				glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+				glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+				check(glGetError()==GL_NO_ERROR,"replacement texture setup");
+				glDeleteTextures(1,&layers[layer]);
+				layers[layer]=replacement;
+				check(glGetError()==GL_NO_ERROR,"retired texture release");
+			}
 			glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8UI,n,n,0,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,pixels);
+			check(glGetError()==GL_NO_ERROR,"texture upload");
 		};
 		upload(0,bg);
 		upload(1,fg);

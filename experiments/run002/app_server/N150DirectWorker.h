@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "N150DirectProtocol.h"
+#include "N150DirectGeometry.h"
 #include "N150DirectDisplay.h"
 #include "N150VaTransfer.h"
 #include "Run002StreamWorker.h"
@@ -102,14 +103,18 @@ public:
 	bool offer(VADisplay d,AVFrame& input,int64_t stamp)
 	{
 		if (held || !input.hw_frames_ctx || !input.hw_frames_ctx->data
-			|| !n150_stream::sizeOk(input.width,input.height) || !source.offer(d,input,stamp))
-			return false;
+			|| input.hw_frames_ctx->size<sizeof(AVHWFramesContext)) return false;
 		const auto& pool=*reinterpret_cast<const AVHWFramesContext*>(input.hw_frames_ctx->data);
+		const unsigned depth=pool.sw_format==AV_PIX_FMT_P010LE ? 10:
+			pool.sw_format==AV_PIX_FMT_NV12 ? 8:0;
+		if (!geometry.offer(input.width,input.height,input.crop_left,input.crop_top,
+			input.crop_right,input.crop_bottom,depth,[&] { return source.offer(d,input,stamp); }))
+			return false;
 		info={};
 		info.stamp=stamp;
-		info.width=input.width;
-		info.height=input.height;
-		info.depth=pool.sw_format==AV_PIX_FMT_P010LE ? 10:8;
+		info.width=geometry.width();
+		info.height=geometry.height();
+		info.depth=depth;
 		info.matrix=input.colorspace;
 		info.range=input.color_range;
 		info.primaries=input.color_primaries;
@@ -150,6 +155,7 @@ private:
 			: n150_stream::Connection::General;
 		const int rc=pipe.receive(c.extradata,q.bytes) ? decoder.openSurfaces(c,mode):AVERROR(EIO);
 		av_free(c.extradata);
+		if (!rc && !geometry.begin(q.width,q.height)) return AVERROR(EINVAL);
 		return rc;
 	}
 
@@ -207,6 +213,7 @@ private:
 	Importer& source;
 	Display& display;
 	n150_stream::Decoder decoder;
+	Geometry geometry;
 	Reply info{};
 	bool used=false,held=false;
 };

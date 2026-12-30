@@ -167,6 +167,25 @@ def aux_engine(path):
    switch (aux_engine) {'''))
 
 
+# Keep 2D texture allocations independent on the supported device. This
+# changes allocation flags only; submission and completion checks stay intact.
+IMAGE_STORAGE_GUARD = '''
+#ifdef __HAIKU__
+   if (screen->devinfo->pci_device_id == 0x46d4 &&
+       templ->target == PIPE_TEXTURE_2D &&
+       !(templ->bind & PIPE_BIND_PROTECTED))
+      flags |= BO_ALLOC_NO_SUBALLOC | BO_ALLOC_ZEROED;
+#endif
+
+'''.lstrip('\n')
+
+
+def image_storage(path):
+    source = checked(path, '5ee545963479c0687370fd85179f66752bf11e8c')
+    marker = '   if ((templ->bind & PIPE_BIND_SHARED) ||\n       util_format_get_num_planes(templ->format) > 1)'
+    return once(source, marker, IMAGE_STORAGE_GUARD + marker)
+
+
 def sync_headers(root):
     # Haiku has neither Linux ioctl headers nor BSD sys/ioccom.h in
     # POSIX. The pinned Mesa drm.h defines both types and Linux encodings.
@@ -264,7 +283,7 @@ haiku_drm_screen_create(bool *drm_present, bool *iris)
 
 
 def stage(root, *, egl_fixture=False):
-    init = aux = None
+    init = aux = storage = None
     headers = []
     if not egl_fixture:
         if (root / 'meson.build').exists() or (root / 'include/drm-uapi/sync_file.h').exists():
@@ -274,6 +293,9 @@ def stage(root, *, egl_fixture=False):
         backend = manager.parent / 'i915/iris_kmd_backend.c'
         initializer = manager.parent / 'iris_screen.c'
         state = manager.parent / 'iris_state.c'
+        resource = manager.parent / 'iris_resource.c'
+        if (root / 'meson.build').exists() or resource.exists() or resource.is_symlink():
+            storage = image_storage(resource)
         if (root / 'meson.build').exists() or state.exists() or state.is_symlink():
             aux = aux_engine(state)
         # Full Meson builds require the pinned file. Older test kits contain
@@ -387,6 +409,8 @@ renku_iris_rcs_receipt_v1(void *data, uint32_t size)
             initializer.write_text(init)
         if aux is not None:
             state.write_text(aux)
+        if storage is not None:
+            resource.write_text(storage)
 
 
 if __name__ == '__main__':

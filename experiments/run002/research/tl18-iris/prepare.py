@@ -114,13 +114,11 @@ print('NOOP_COLD_EXPERIMENT=PREPARED')
 # Compare backing allocation policies in the Linux no-op fixture. An
 # image in the same slab as the vertex data would share its permission.
 resource = src / 'gallium/drivers/iris/iris_resource.c'
-code = pinned(resource, '5ee545963479c0687370fd85179f66752bf11e8c')
-marker = '   if ((templ->bind & PIPE_BIND_SHARED) ||\n       util_format_get_num_planes(templ->format) > 1)'
-code = once(code, marker, """   if (templ->target == PIPE_TEXTURE_2D &&
-       getenv("N150_SEPARATE_IMAGES") && getenv("N150_COLD_SERIES") &&
-       getenv("N150_SERVER16") && getenv("INTEL_STUB_GPU_DEVICE_ID"))
-      flags |= BO_ALLOC_NO_SUBALLOC | BO_ALLOC_ZEROED;
-
-""" + marker)
+code = stage['image_storage'](resource)
+guard = stage['IMAGE_STORAGE_GUARD']
+fixture_guard = guard.replace('#ifdef __HAIKU__\n', '#if 1 /* Linux no-op fixture only */\n')
+fixture_guard = fixture_guard.replace('   if (screen->devinfo->pci_device_id == 0x46d4 &&',
+    '   if (getenv("N150_SEPARATE_IMAGES") &&\n       getenv("N150_COLD_SERIES") &&\n       getenv("N150_SERVER16") &&\n       getenv("INTEL_STUB_GPU_DEVICE_ID") &&\n       screen->devinfo->pci_device_id == 0x46d4 &&')
+code = once(code, guard, fixture_guard)
 resource.write_text('#include <stdlib.h>\n' + code)
 print('NOOP_SEPARATE_IMAGES=PREPARED')

@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · изолированные текстуры Iris и короткие полосы 90°/270°
+
+Iris №39 CPU artifact verified 159/159; native Mesa staging exact pinned input PASS; IMAGE_STORAGE_PINNED_REPLAY=PASS 6144 flags, source drift refused. EGL ASan/UBSan llvmpipe/softpipe 272 frames, 240 source texture releases, 20 faults refused, exact SHA draw 7572640e… and texture 2dd9a6ba…; host tiled suite PASS 43520 guarded 90/270 clips. GPU/RCS/scanout NOT_RUN. Допуск аппаратного выполнения не меняли; полное аппаратное ускорение не доказано. AVC check-dpb FF7 ASan/UBSan PASS labels_CPU=2029 VA=MODEL surfaces=80/80 high_ip=REFUSED; DIRECT_VISIBLE_GEOMETRY=PASS (UBSan), host synthetic direct worker compile/link PASS. Native stack auditor 20 unit tests PASS. Строгий -Wshadow compile ScreenDamage PASS после rename. DIRECT_WINDOW_IPC=PASS 128×80 и 1920×1080 visible_frames=16 каждый, VCS=NOT_RUN. Intel pinned model 65 IDR dummy constructors PASS, actual VCS NOT_RUN.
+
+[Вход f88bcffc](https://github.com/Cadiocto/Haiku-GPU/commit/f88bcffcc8d774dbba134ec9044cee13b8747a06) · [Iris №39](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52800832729)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · передача основной разработки Dot
 
 Iris №39 проверена на уровне целостности артефакта и структуры CPU-трасс. cold-renew — вариант для проверки, GPU не испытан. Приёмка требует исполнения многокадрового draw/texture на RCS, аппаратных операций окон и композиции, реального декодирования по каждому профилю AVC/HEVC/VP9/AV1, сравнения выхода, A/V и ритма кадров. Программные плоскости VLD, BScreen и QEMU остаются раздельными доказательствами. Допуск к запуску не изменён.

@@ -42,6 +42,12 @@ removed = 'const auto start=stats.now(CLOCK_MONOTONIC),cpuStart=stats.now(CLOCK_
 if texture.count(removed) != 1:
     raise ValueError('texture timer drift')
 texture = texture.replace(removed, '(void)stats;')
+# Preserve old no-op controls; only the cold-renew reference selects the
+# production upload renewal policy. The production waits remain unchanged.
+renew = 'if (seq!=first) {'
+if texture.count(renew) != 1:
+    raise ValueError('texture renewal drift')
+texture = texture.replace(renew, 'if (seq!=first && std::getenv("N150_RENEW_UPLOADS")) {')
 if 'check(exchange.publish(t)' not in draw or 'check(fence && glGetError()' not in compute:
     raise ValueError('lost first fence')
 src = prefix + compute + r"""

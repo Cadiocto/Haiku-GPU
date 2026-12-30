@@ -11,6 +11,7 @@ import sys
 WORKER = (
     "integration/NativeDirectWorker.cpp",
     "app_server/N150DirectWorker.h", "app_server/N150DirectDisplay.h",
+    "app_server/N150DirectGeometry.h",
     "app_server/N150DirectSlot.h", "app_server/N150DirectProtocol.h",
     "app_server/N150VideoImport.h", "app_server/N150VideoSession.h",
     "app_server/N150VaTransfer.h", "app_server/N150WindowWorker.h",

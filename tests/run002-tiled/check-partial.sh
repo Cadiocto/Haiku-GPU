@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: MIT
 # Paired Linux RAM benchmark. Argument is the parent N150ScreenDamage.cpp.
 set -euo pipefail
-old=$(realpath -e "${1:?pass N150ScreenDamage.cpp from 4f6f2b16, or e36a0f1b with --short or --edges}")
+old=$(realpath -e "${1:?pass N150ScreenDamage.cpp from 4f6f2b16, or e36a0f1b with --short or --edges, or f88bcffc with --narrow}")
 shift
 if [[ $# == 0 ]]; then
     expected=3216e8c2253f1a81e61516c64655743963256c9215b1d0d3389d09a9839cfe1f
 elif [[ $# == 1 && ( $1 == --short || $1 == --edges ) ]]; then
     expected=2788f72ba93196c481eb250c1769938b8d5e97773eae7b32a6f41c4e6e365c70
+elif [[ $# == 1 && $1 == --narrow ]]; then
+    expected=b4cb5af6d833d82c01045f1efc4595bd926e70f053d97a4599a82cda83aba3cb
 else
     exit 2
 fi

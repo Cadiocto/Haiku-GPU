@@ -13,7 +13,7 @@ cd "$tmp"
 bash "$check/build-direct.sh" --stage-only "$os" "$tmp/ok"
 grep -Fxq 'DIRECT_STAGING=PASS NATIVE_COMPILE=NOT_RUN' ok/stage-only.txt
 test ! -e ok/DIRECT.sha256
-for unit in N150VaTransfer.h N150DirectWorker.h N150WindowWorker.h NativeDirectWorker.cpp; do
+for unit in N150VaTransfer.h N150DirectWorker.h N150DirectGeometry.h N150WindowWorker.h NativeDirectWorker.cpp; do
     grep -Eq " src/apps/n150-va-direct/.+/$unit$" ok/DIRECT-SOURCES.sha256
 done
 (cd "$os" && sha256sum --quiet -c "$tmp/ok/original-sources.sha256")
@@ -28,6 +28,11 @@ python3 -B "$tests/check-player-routes.py" "$os" copy
 python3 -B "$tests/check-playback-trace.py" copy
 python3 -B "$tests/check-av-session.py" copy
 (cd copy && sha256sum --quiet -c "$tmp/ok/DIRECT-SOURCES.sha256")
+# Exercise the exact staged geometry contract without needing a GPU.
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
+    -fno-sanitize-recover=all -Icopy/src/apps/n150-va-direct/app_server \
+    "$tests/direct-geometry.cpp" -o direct-geometry
+./direct-geometry
 reject() {
 	if bash "$check/build-direct.sh" --stage-only "$1" "$2" >reject.log 2>&1; then
 		echo "unexpected staging success: $1 $2" >&2

@@ -77,12 +77,18 @@ public:
 			if (!ref || !fetch(ref->image,id,Role::VisibleImage,imageBytes,image)
 				|| !fetch(ref->motion,id,Role::VisibleMotion,motionBytes,motion)
 				|| image.serial!=motion.serial || image.poc!=motion.poc) return false;
+			AvcDpb::Retention use{};
+			if (!queue.retention(epoch,image.serial,id,use) || !use.reference || use.writer)
+				return false;
 			owner={epoch,image.serial,id,image.poc,true,true};
 			return true;
 		};
 		Picture out{};
 		auto& pred=out.prediction;
-		if (!AvcPrediction::prepare(queue,epoch,serial,target,source,pred)
+		AvcDpb::Retention write{};
+		if (!queue.retention(epoch,serial,target,write) || !write.writer
+			|| write.reference || write.presentation
+			|| !AvcPrediction::prepare(queue,epoch,serial,target,source,pred)
 			|| pred.width!=width || pred.height!=height) return false;
 		Lease image{},motion{},zero{};
 		if (!fetch(output->image,target,Role::ReservedImage,imageBytes,image)

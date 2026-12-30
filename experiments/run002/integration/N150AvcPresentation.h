@@ -83,6 +83,15 @@ public:
 		draining=true;
 		return true;
 	}
+	// This is an application presentation obligation, independent of
+	// whether the same picture still has decoder-reference users.
+	bool holds(uint64_t epoch,uint64_t serial,uint32_t surface) const
+	{
+		if (!epoch || epoch!=generation || !serial || !surface) return false;
+		for (unsigned i=0;i<count;++i)
+			if (pending[i].packet==serial && pending[i].surface==surface) return true;
+		return false;
+	}
 	bool complete(uint64_t epoch) const { return epoch==generation && draining && !count; }
 	unsigned queued() const { return count; }
 	unsigned highWater() const { return peak; }
