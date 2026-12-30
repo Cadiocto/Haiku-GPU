@@ -283,11 +283,7 @@ public:
 			if (actual.bo[i].bytes>m.bytes) return B_BAD_VALUE;
 			m.bytes=actual.bo[i].bytes;
 			// Compare every active page against its original pre-seal pin.
-			for (unsigned off=0;off<m.bytes;off+=4096) {
-				physical_entry p{};
-				if (get_memory_map(m.cpu+off,4096,&p,1)!=B_OK || p.size!=4096
-					|| !matches(m.iova+off,p.address,m.writable)) return B_BAD_DATA;
-			}
+			if (!pinned(m,0,m.bytes)) return B_BAD_DATA;
 		}
 		if (!image.valid(actual) || !live(e)) return B_NOT_ALLOWED;
 		fCurrent=image;
@@ -423,14 +419,36 @@ private:
 	}
 	bool pinned(const AvcMemory::Lease& a,unsigned offset,unsigned bytes) const
 	{
-		if (!bytes || (offset|bytes)%4096 || offset>a.bytes || bytes>a.bytes-offset) return false;
-		for (unsigned i=0;i<bytes;i+=4096) {
-			const auto off=offset+i;
-			physical_entry page{};
-			if (get_memory_map(a.cpu+off,4096,&page,1)!=B_OK || page.size!=4096
-				|| !matches(a.iova+off,page.address,a.writable)) return false;
+		if (!a.cpu || !bytes || (offset|bytes)%4096 || offset>a.bytes || bytes>a.bytes-offset
+			|| a.iova>=n150_copy::kVaLimit || a.bytes>n150_copy::kVaLimit-a.iova
+			|| fUnion.count>Maps::kCapacity) return false;
+		// vtdSlTableCount certified strict IOVA ordering and physical run
+		// lengths before sealing. Query the VM again on every call. Haiku
+		// vm.cpp __get_memory_map_haiku with one entry walks every page,
+		// rejects a discontinuity and returns the full extent on success.
+		// Stop at the next run or permission boundary. Limit the duration
+		// of each VM lock and never retry a short or failed translation.
+		constexpr unsigned limit=128*4096;
+		for (size_t i=0;bytes && i<fUnion.count;++i) {
+			const auto& m=fUnion.maps[i];
+			const auto va=a.iova+offset;
+			if (va<m.iova) return false;
+			const auto delta=va-m.iova;
+			const uint64_t span=uint64_t(m.pageCount)*4096;
+			if (delta>=span) continue;
+			if (m.access!=(a.writable ? Access::ReadWrite:Access::Read)) return false;
+			unsigned left=span-delta<bytes ? unsigned(span-delta):bytes;
+			while (left) {
+				const unsigned n=left>limit ? limit:left;
+				physical_entry actual{};
+				if (get_memory_map(a.cpu+offset,n,&actual,1)!=B_OK || actual.size!=n
+					|| actual.address!=m.physical+(a.iova+offset-m.iova)) return false;
+				offset+=n;
+				bytes-=n;
+				left-=n;
+			}
 		}
-		return true;
+		return !bytes;
 	}
 	bool live(uint64_t e) const
 	{

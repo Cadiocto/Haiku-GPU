@@ -210,6 +210,13 @@ if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_
         else
             grep -q '^N150_VLD_FAILURE stage=READ reason=reply ' "$fault.log"
         fi
+        for bits in 8 10; do
+            N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_LOST=1 \
+                ./unexported "corpus/vp9-$bits.mkv" vp9 "$bits" >vp9-fault.log 2>&1
+            grep -Fxq 'IP_SUBMIT_FAILURE CPU_REPLAY=0' vp9-fault.log
+            grep -Fxq 'VP9_LOSS VA=discarded FD=retained submit=1' vp9-fault.log
+            echo "PASS VP9 $bits-bit $fault, VA context and surfaces released, fd retains retirement, no CPU replay, VCS=NOT_RUN"
+        done
         rm "$fault"
     done
     if [[ ${N150_TEST_COPY:-0} == only ]]; then exit 0; fi

@@ -159,6 +159,22 @@ int main(int argc,char** argv)
 		driver.codedHeight=144;
 		if (!access("copy-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
 		if (!access("copy-short",F_OK)) driver.fault=TransportDriver::ShortRead;
+		static auto destroy=driver.va.vaDestroyContext;
+		static auto release=driver.va.vaDestroySurfaces;
+		static unsigned contexts=0,released=0;
+		if (vp9 && driver.fault!=TransportDriver::None) {
+			driver.va.vaDestroyContext=[](VADriverContextP driver,VAContextID id) {
+				const auto rc=destroy(driver,id);
+				assert(rc==VA_STATUS_SUCCESS && !contexts++);
+				return rc;
+			};
+			driver.va.vaDestroySurfaces=[](VADriverContextP driver,VASurfaceID* ids,int count) {
+				const auto rc=release(driver,ids,count);
+				assert(rc==VA_STATUS_SUCCESS && contexts==1 && count>0);
+				released+=unsigned(count);
+				return rc;
+			};
+		}
 		const auto rc=n150_stream::copyStream(mode);
 		if (wrong) {
 			assert(vp9 && rc && !driver.issued && !driver.allocated && !driver.context);
@@ -167,6 +183,10 @@ int main(int argc,char** argv)
 		}
 		if (driver.fault!=TransportDriver::None) {
 			assert(rc && driver.issued==1 && driver.reads==unsigned(driver.fault==TransportDriver::ShortRead));
+			if (vp9) {
+				assert(driver.context && !driver.freed && contexts==1 && released==driver.allocated);
+				fprintf(stderr,"VP9_LOSS VA=discarded FD=retained submit=1\n");
+			}
 			return 1;
 		}
 		assert(!rc && driver.reads==(vp9 ? 9u:8u) && driver.issued==8 && driver.waits==8

@@ -5,6 +5,8 @@ namespace pool {
 constexpr unsigned count=20;
 bool enabled=false;
 const void* changed=nullptr;
+bool split=false,shortRun=false;
+unsigned queries=0,leaves=0,breaks=0;
 uint64_t nextRoot=0;
 unsigned published=0;
 
@@ -141,6 +143,7 @@ void exercise(uint64_t tableIova,uint64_t outputIova)
 void test(VtdAw aw,bool cold=false)
 {
 	enabled=true;
+	split=aw==VtdAw::Four;
 	AddressRestrictions a{reserved,2,kVaLimit};
 	NativeVcsBacking::Domain d{&storage,epoch,0x400000,aw,{a,a},&prior,boot,preparing,online,ready};
 	assert(preserveIdentity(maps,{0x100000,4096}));
@@ -172,7 +175,21 @@ void test(VtdAw aw,bool cold=false)
 		assert(storage.borrowPool(epoch,full,count,image)==B_BAD_DATA && storage.releasable());
 	}
 	changed=nullptr;
+	shortRun=true;
+	assert(storage.borrowPool(epoch,full,count,image)==B_BAD_DATA && storage.releasable());
+	shortRun=false;
+	changed=areas[L::Output].cpu+63*4096;
+	const auto priorBreaks=breaks;
+	assert(storage.borrowPool(epoch,full,count,image)==B_BAD_DATA && storage.releasable());
+	assert(breaks==priorBreaks+1);
+	changed=nullptr;
+	queries=leaves=0;
 	assert(storage.borrowPool(epoch,full,count,image)==B_OK);
+	unsigned pages=0;
+	for (const auto& a:image.object) pages+=a.bytes/4096;
+	assert(pages==leaves && queries && queries*64<leaves);
+	printf("PASS VCS VM recheck split=%u leaves=%u queries=%u interior-change=refused short=refused VCS=NOT_RUN\n",
+		unsigned(split),leaves,queries);
 	checkVtd(image,aw);
 	const auto first=image.object[L::Tables].iova;
 	const auto stride=full.bo[L::Tables].bytes;

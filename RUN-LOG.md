@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Штатный raw_decoder, проверка страниц и закрытие VA
+
+Iris CPU #28 52737576274 PASS на 766f9a2f. ZIP a91b6c167ff0f5d12746dfc37c98b25d9a06c7f61708bc7863e69b0160fa148d проверен, SHA256SUMS OK. triangle-reference.py и cmp PASS, check-reference.py #27/#28 PASS 38 объектов, 16 подмен. Окно #30 ZIP c68e4ef3a4851a4e288519c513bc24f70ada092d812d3c4ecfdd1d5871a46954 проверено, llvmpipe 22 кадра, 386 отказов. После правок test_suite_live.py и vm-runs.sh на pinned OS rc=0. В модели 16033 страницы, 133 запроса, при разделении 135. Разрывы и неполные ответы отклонены. ASan+UBSan check-direct.sh с N150_TEST_COPY=only подтвердил для 8/10 бит один вызов и отсутствие повтора после двух видов отказа.
+
+[Входной SHA c431fd28](https://github.com/Cadiocto/Haiku-GPU/commit/c431fd287ae5cc454e5ef305973897df7cbb3483)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · №144 запущен, проверка общего объекта OpenGL
 
 reader-state.py на client-reader-draw.txt и client-reader-texture.txt из Iris CPU #27, rc=0. В обеих трассах контексты 2,2,1,1,2. Пятый запрос использует три входных ожидания и возвращается к сигналу первого контекста со значением 2. Общий объект 24 переходит от записи к чтению, размеры 8192 и 262144. На 766f9a2f пройдены structure, desktop, scroll, suite, review, stage комплекта host.sh. N150 software window reference run 52737576327 PASS.

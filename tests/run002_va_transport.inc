@@ -192,7 +192,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...)
 // sequences start with a key picture, followed by P and optionally B.
 // Empty slots, current output and a target from a prior bind must fail
 // before SUBMIT. Decode references can precede the consumer's first WAIT.
-static void referenceControls(VAProfile profile)
+static void referenceControls(VAProfile profile,TransportDriver::Fault loss=TransportDriver::None)
 {
 	TransportDriver d(profile,false);
 	// The separate AVC controls always describe complete macroblocks.
@@ -298,6 +298,34 @@ static void referenceControls(VAProfile profile)
 		return send(p,s,output);
 	};
 	assert(attempt(false,ids[0])!=VA_STATUS_SUCCESS && !d.issued);
+	if (loss!=TransportDriver::None) {
+		assert(profile==VAProfileVP9Profile0 || profile==VAProfileAV1Profile0);
+		d.fault=loss;
+		const auto rc=attempt(true,0);
+		assert(d.issued==1 && (rc==VA_STATUS_SUCCESS)==(loss!=TransportDriver::LostSubmit));
+		if (loss==TransportDriver::ShortRead) {
+			assert(!v.vaSyncSurface(c,ids[0]));
+			VAImageFormat fmt{};
+			fmt.fourcc=VA_FOURCC_NV12;
+			VAImage image{};
+			assert(!v.vaCreateImage(c,&fmt,w,h,&image));
+			assert(v.vaGetImage(c,ids[0],0,0,w,h,image.image_id)!=VA_STATUS_SUCCESS);
+			void* data=nullptr;
+			assert(v.vaMapBuffer(c,image.buf,&data)!=VA_STATUS_SUCCESS && !data);
+			assert(!v.vaDestroyImage(c,image.image_id) && d.reads==1);
+		} else if (loss!=TransportDriver::LostSubmit)
+			assert(v.vaSyncSurface(c,ids[0])!=VA_STATUS_SUCCESS);
+		// After a transport loss only fd close may retire device work.
+		// Local cleanup must permit releasing VA handles and must not
+		// send UNBIND, BIND, WAIT or a replacement SUBMIT.
+		d.route=[](TransportDriver&,renku_vld_control&) -> int { std::abort(); };
+		assert(v.vaBeginPicture(c,ctx,ids[1])!=VA_STATUS_SUCCESS);
+		assert(!v.vaDestroyContext(c,ctx));
+		assert(v.vaCreateContext(c,config,w,h,VA_PROGRESSIVE,ids,3,&ctx)!=VA_STATUS_SUCCESS);
+		assert(!v.vaDestroySurfaces(c,ids,64) && !v.vaDestroyConfig(c,config));
+		assert(d.issued==1 && d.context && d.allocated==3 && !d.freed);
+		return; // destructor verifies that vaTerminate still reports loss
+	}
 	assert(attempt(true,0)==VA_STATUS_SUCCESS && d.issued==1);
 	for (auto id:{ids[1],ids[2],ids[3],VASurfaceID(VA_INVALID_SURFACE)})
 		assert(attempt(false,id)!=VA_STATUS_SUCCESS && d.issued==1);
@@ -407,6 +435,10 @@ static void transportControls()
 		referenceControls(p);
 	puts("PASS renku_iHD DPB controls: 4 codecs, 22 submissions, 30 bad refs + 4 stale binds rejected, 8 blocked writes, P/B retired, VCS=NOT_RUN");
 	using D=TransportDriver;
+	for (auto profile:{VAProfileVP9Profile0,VAProfileAV1Profile0})
+		for (auto fault:{D::LostSubmit,D::ShortRead,D::Late,D::Failure})
+			referenceControls(profile,fault);
+	puts("PASS VP9/AV1 VA cleanup after 8 transport losses, no replay, fd owns retirement VCS=NOT_RUN");
 	for (auto fault:{D::None,D::Late,D::LostSubmit,D::ShortRead,D::Failure}) {
 		D d(VAProfileH264High,false);
 		d.codedHeight=(d.codedHeight+15)&~15u;

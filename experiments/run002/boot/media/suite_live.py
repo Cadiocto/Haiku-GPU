@@ -20,6 +20,7 @@ AV_SHA = 'fe8a4cd486bfa8175441d67442ad3c3573123d3b7fe7addc23494e1653748983'
 AV_DRIVER = 'add-ons/kernel/drivers/bin/hda'
 AV_ALIAS = 'add-ons/kernel/drivers/dev/audio/hmulti/hda'
 AV_ADDON = 'add-ons/media/hmulti_audio.media_addon'
+AV_PCM = 'add-ons/media/plugins/raw_decoder'
 # Follow the same /bin and /system aliases as the actual boot hook and
 # launcher. A working /bin/sh alone cannot run Bash arrays or [[ =~ ]].
 COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sleep',
@@ -56,9 +57,11 @@ def verify_av(clip, tree, owners, va):
                and tree.files.get(AV_PATH) == 0o644, 'private A/V fixture')
     va.require(tree.resolve('/boot/system/'+AV_ALIAS) == AV_DRIVER
                and owners.get(AV_DRIVER) == owners.get(AV_ALIAS) == 'haiku'
-               and AV_DRIVER in tree.files and owners.get(AV_ADDON) == 'haiku'
-               and AV_ADDON in tree.images, 'private A/V audio dependency')
-    print('N150_AV_ASSET=PASS SHA256='+AV_SHA+' HDA=STOCK HMULTI=STOCK OUTPUT=UNMEASURED')
+               and AV_DRIVER in tree.files, 'private A/V audio driver')
+    for plugin in (AV_ADDON, AV_PCM):
+        va.require(owners.get(plugin) == 'haiku' and plugin in tree.images,
+                   'private A/V audio dependency '+plugin)
+    print('N150_AV_ASSET=PASS SHA256='+AV_SHA+' HDA=STOCK HMULTI=STOCK PCM=STOCK OUTPUT=UNMEASURED')
 
 
 def files(candidate, va):
@@ -91,10 +94,13 @@ def install(root, candidate, check, va):
     with (check/'Jamfile').open('a') as f:
         f.write('Application '+HELPER+' : N150SuiteReport.cpp : libroot.so [ TargetLibstdc++ ] ;\n')
     print('N150_SUITE_STAGED=1 FILES='+str(len(payload))+' AUTOSTART=0')
-    # The stock minimum includes the mixer but no physical HDA output.
-    # Select the stock driver only for this unified desktop package.
+    # The desktop minimum selects the mixer and FFmpeg. AVFormatReader
+    # advertises S16LE as B_MEDIA_RAW_AUDIO. BMediaTrack still asks the
+    # Media Kit plugin manager for a decoder, which requires raw_decoder.
+    # Keep these stock additions local to the unified desktop package.
     return ('AddDriversToPackage audio hmulti : hda ;\n'
             'AddFilesToPackage add-ons media : hmulti_audio.media_addon ;\n'
+            'AddFilesToPackage add-ons media plugins : raw_decoder ;\n'
             'local n150AV = <tl18-av-file>'+AV_NAME+' ;\n'
             'SEARCH on $(n150AV) = [ FDirName $(HAIKU_TOP) data system data n150-test-files ] ;\n'
             'AddFilesToPackage data : $(n150AV) ;\n'

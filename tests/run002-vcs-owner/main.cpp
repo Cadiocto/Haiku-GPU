@@ -363,14 +363,35 @@ status_t delete_area(area_id id)
 }
 int32_t get_memory_map(const void* ptr,size_t bytes,physical_entry* out,int32_t count)
 {
-	assert(bytes==4096 && count==1);
+	assert(bytes && !(bytes%4096) && bytes<=128*4096 && count==1);
 	for (unsigned i=0;i<n;++i) {
 		const auto& a=areas[i];
 		const auto offset=uintptr_t(ptr)-uintptr_t(a.cpu);
 		if (!a.cpu || offset>=a.bytes) continue;
-		uint64_t pa=0x20000000+i*(pool::enabled ? 0x10000000ull:0x2000000ull)+offset;
-		if (pool::changed==ptr) pa+=4096;
-		*out={pa,4096};
+		assert(bytes<=a.bytes-offset);
+		const auto translate=[&](size_t off) {
+			uint64_t pa=0x20000000+i*(pool::enabled ? 0x10000000ull:0x2000000ull)+off;
+			if (pool::changed==a.cpu+off) pa+=4096;
+			if (pool::split && i==L::Output) {
+				if (off>=5*4096) pa+=8192;
+				if (off>=161*4096) pa+=4096;
+			}
+			return pa;
+		};
+		const auto pa=translate(offset);
+		++pool::queries;
+		pool::leaves+=bytes/4096;
+		// Match RenkuOS get_memory_map_etc + __get_memory_map_haiku
+		// for one entry. A break inside a run fails even if the first
+		// and last page are exactly where the owner expected them.
+		for (size_t x=4096;x<bytes;x+=4096)
+			if (translate(offset+x)!=pa+x) {
+				*out={pa,x};
+				++pool::breaks;
+				return B_BAD_DATA;
+			}
+		*out={pa,bytes};
+		if (bytes>4096 && pool::shortRun) out->size-=4096;
 		if (i!=L::Output) return B_OK;
 		switch (fault) {
 			case Prior: out->address=prior.pages[0].physical; break;

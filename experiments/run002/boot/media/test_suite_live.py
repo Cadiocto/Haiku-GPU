@@ -31,11 +31,22 @@ with tempfile.TemporaryDirectory() as work:
     av = staged.pop(s.AV_NAME)
     assert pkg.read_text().count('AddDriversToPackage audio hmulti : hda ;') == 1
     assert pkg.read_text().count('AddFilesToPackage add-ons media : hmulti_audio.media_addon ;') == 1
+    assert pkg.read_text().count('AddFilesToPackage add-ons media plugins : raw_decoder ;') == 1
     assert 'AddFilesToPackage data : $(n150AV) ;' in pkg.read_text()
-    avtree = SimpleNamespace(images={s.AV_ADDON: object()}, files={s.AV_DRIVER: 0o755, s.AV_PATH: 0o644},
+    avtree = SimpleNamespace(images={s.AV_ADDON: object(), s.AV_PCM: object()},
+                             files={s.AV_DRIVER: 0o755, s.AV_PATH: 0o644},
                              resolve=lambda path: s.AV_DRIVER if path == '/boot/system/'+s.AV_ALIAS else None)
-    owners = dict.fromkeys((s.AV_PATH, s.AV_ALIAS, s.AV_DRIVER, s.AV_ADDON), 'haiku')
+    owners = dict.fromkeys((s.AV_PATH, s.AV_ALIAS, s.AV_DRIVER, s.AV_ADDON, s.AV_PCM), 'haiku')
     s.verify_av(av, avtree, owners, v)
+    for plugin in (s.AV_ADDON, s.AV_PCM):
+        image = avtree.images.pop(plugin)
+        try:
+            s.verify_av(av, avtree, owners, v)
+        except ValueError as exc:
+            assert plugin in str(exc)
+        else:
+            raise AssertionError('accepted non-ELF plugin '+plugin)
+        avtree.images[plugin] = image
     for broken in (None, *owners):
         try:
             s.verify_av(av if broken else av[:-1], avtree, {**owners, broken: 'other'}, v)

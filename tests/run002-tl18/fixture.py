@@ -263,17 +263,24 @@ s=splice(s,'status_t delete_area(area_id id)\n{','''status_t delete_area(area_id
 		p=nullptr;
 		return B_OK;
 	}''')
-s=splice(s,'assert(n==4096 && count==1);','''assert(n==4096 && count==1);
+s=splice(s,'assert(n==4096 && count==1);','''assert(n && !(n%4096) && n<=128*4096 && count==1);
 	uint64_t pa=0;
 #ifdef N150_DESKTOP_RCS
 	if (frameMock::mapped(ptr,pa)) {
 		// Pre-seal pin or recheck of an existing pin while the same
 		// second-level image is attached. Allocations stay pre-seal only.
 		assert(f.dataLive && bool(f.active)==bool(f.slLive));
+		for (size_t off=4096;off<n;off+=4096) {
+			uint64_t page=0;
+			assert(f.active && pa>=frameMock::peerPhysical(1)
+				&& pa<frameMock::peerPhysical(frameMock::peers)
+				&& frameMock::mapped(static_cast<const uint8_t*>(ptr)+off,page) && page==pa+off);
+		}
 		*out={pa,n};
 		return B_OK;
 	}
 #endif
+	assert(n==4096);
 	if (frameMock::find(ptr,n,pa)<3) {
 		assert(!f.active && f.dataLive);
 		*out={pa,n};
