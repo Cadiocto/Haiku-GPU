@@ -4,10 +4,22 @@
 #include "../hevc/NativeHevcDesktop.h"
 
 namespace n150_media {
-// Two independent, fixed, lossless VP9 streams. The kernel selects every
+// Separate AV1 and VP9 entropy storage. The driver selects every
 // parameter, VA buffer, ordinal and pixel. The policy and predecessor
 // must come from the retained display owner. Heap allocation only.
-class NativeVp9Probe {
+template<bool Av1> struct TileProbeState;
+template<> struct TileProbeState<false> {
+	using Type=n150_tiles::Vp9Probabilities;
+	static Type* vp9(Type& p) { return &p; }
+	static n150_tiles::Av1Cdf* av1(Type&) { return nullptr; }
+};
+template<> struct TileProbeState<true> {
+	using Type=n150_tiles::Av1Cdf;
+	static Type* av1(Type& p) { return &p; }
+	static n150_tiles::Vp9Probabilities* vp9(Type&) { return nullptr; }
+};
+template<bool Av1>
+class NativeTileProbe {
 	using D=n150_tiles::NativeTileDesktop;
 	static constexpr unsigned width=128,height=80;
 	static constexpr uint8_t sample8_0[]={
@@ -110,10 +122,43 @@ class NativeVp9Probe {
 		0xb6,0x20,0xb6,0xc4,0x16,0x3f,0xc8,0x14,0x1f,0xd6,0x43,0x1f,0xe4,0x0a,0x0f,0xeb,
 		0x12,0x65,0xfe,0x26,0xd2,0x6c,0xb5,0x4c,0x00
 	};
+	static constexpr uint8_t av1_8_0[]={
+		0xb4,0x51,0xb4,0xf1,0x32,0xe5,0x84,0x64,0x07,0x9e,0x89,0xd2,0xd1,0x59,0x07,0x91,
+		0x6a,0x18,0x51,0xf0,0x64,0x2d,0x08,0x7c,0x0a,0x09,0x60,0x7c,0x15,0x72,0x4c,0x58,
+		0x46,0x94,0x4e,0x6a,0x6c,0xc3,0x14
+	};
+	static constexpr uint8_t av1_8_1[]={
+		0xd1,0x50,0x7f,0x15,0xc8,0xe5,0xa3,0x5a,0xd6,0x86,0xb7,0xd7,0x12,0x97,0xec
+	};
+	static constexpr uint8_t av1_8_2[]={
+		0x88,0xb7,0x28,0x06,0xef,0x41,0xc4,0x0a,0x30
+	};
+	static constexpr uint8_t av1_10_0[]={
+		0xb4,0x51,0xb4,0xf0,0x19,0x0e,0xc0,0x46,0x40,0x78,0xa8,0xcf,0x62,0xd1,0x59,0x05,
+		0xbf,0xdb,0xe1,0x85,0x1f,0x06,0x42,0x80,0xef,0x6c,0x0a,0x09,0x33,0x5f,0x61,0xd7,
+		0x24,0x97,0x27,0x8a,0x05,0x13,0x9a,0x9b,0x30,0xc5
+	};
+	static constexpr uint8_t av1_10_1[]={
+		0xae,0xc8,0x05,0x12,0x4d,0x64,0x42,0xd7,0x6b,0x98,0x25,0x5d,0x3e,0xfb,0xfb,0xd5,
+		0xb5,0xb8,0x41,0x07,0xbb,0x42,0x39,0xf2,0x3e,0x8d,0xcd,0x16,0xfa,0x4f,0xd8,0xbe,
+		0xc7,0x40,0x39,0xf5,0xfd,0x46,0x86,0x93,0x10
+	};
+	static constexpr uint8_t av1_10_2[]={
+		0x00,0x00,0xbb,0x7e,0xfd,0x94,0x86,0x21,0x6c,0x2d,0x22,0x3f,0x49,0xfe,0xdc,0x29,
+		0x8b,0x92,0xb0,0xf9,0x2b,0x82,0x03,0x47,0x0b,0xe8,0x07,0x0d,0xf1,0x0a,0x01,0x88,
+		0x6a,0x7f,0x79,0x4f,0x6a,0x1c,0xdd,0xcd,0x75,0xf8,0x09,0x1b,0xd1,0x35,0xf0,0xa2,
+		0x96,0x38,0xf8,0x43,0x7d,0x42,0x3e,0x44,0xfc,0x8f,0x84,0xdb,0x28,0x70,0x6f,0x44,
+		0xab,0x9a,0xb2,0x88,0x55,0x8c,0xe7,0x64,0xdd,0x26,0xdc,0xe6,0x65,0x1c,0x11,0xe9,
+		0x99,0xad,0xc7,0x8b,0xd6,0xff,0x80,0x6b,0xe8,0x31,0xdd,0x6b,0xbf,0x75,0xaf,0xcb,
+		0x3f,0xf3,0x00,0xac,0xcb,0x5c,0xcb,0xe6,0x77,0xef,0x87,0x16,0x1c,0x5a,0xca,0xf3,
+		0x15,0x38,0xf9,0x70,0x4a,0xeb,0xff,0x4c,0xd6,0x0f,0xb3,0x29,0xb0,0xda,0x99,0xd3,
+		0xe7
+	};
+	using State=TileProbeState<Av1>;
 	const D::Binding binding;
 	const NativeHevcDesktop::Policy guard;
 	n150_tiles::Gen12Defaults defaults{};
-	n150_tiles::Vp9Probabilities probabilities;
+	typename State::Type probabilities;
 	D desktop;
 	n150_tiles::NativeTileQueue queue;
 	n150_tiles::NativeTileFile file;
@@ -121,20 +166,21 @@ class NativeVp9Probe {
 	uint64_t first=0;
 	uint32_t verified=0,y=0,uv=0;
 	bool failed=false,closed=false,started=false;
-	uint8_t picture[92]{},slice[316]{},pixels[width*height*3]{};
-	bool ten() const { return binding.profile==RENKU_VP9_2; }
+	uint8_t picture[Av1 ? 1160:92]{},slice[Av1 ? 40:316]{},pixels[width*height*3]{};
+	bool ten() const { return binding.profile==(Av1 ? RENKU_AV1_MAIN10:RENKU_VP9_2); }
 	static bool approved(void* p,uint64_t epoch,unsigned profile,unsigned mocs,unsigned pat)
 	{
-		const auto& s=*static_cast<NativeVp9Probe*>(p);
+		const auto& s=*static_cast<NativeTileProbe*>(p);
 		const auto& policy=s.guard;
 		return !s.closed && epoch==s.binding.epoch && profile==s.binding.profile
-			&& (profile==RENKU_VP9_0 || profile==RENKU_VP9_2) && mocs==3 && pat==3
+			&& (Av1 ? VcsContext::avpModel && (profile==RENKU_AV1_MAIN || profile==RENKU_AV1_MAIN10)
+				:profile==RENKU_VP9_0 || profile==RENKU_VP9_2) && mocs==3 && pat==3
 			&& policy.cookie && policy.approved && !policy.disablePrefetch
 			&& policy.approved(policy.cookie,epoch,profile,false);
 	}
 	static bool held(void* p,uint64_t owner,uint64_t context,uint64_t epoch)
 	{
-		const auto& s=*static_cast<NativeVp9Probe*>(p);
+		const auto& s=*static_cast<NativeTileProbe*>(p);
 		return owner==s.binding.owner && context==s.binding.context
 			&& approved(p,epoch,s.binding.profile,3,3);
 	}
@@ -152,36 +198,72 @@ class NativeVp9Probe {
 	}
 	status_t submit(unsigned i)
 	{
-		const uint8_t* const nals[]={sample8_0,sample8_1,sample8_2,sample10_0,sample10_1,sample10_2};
-		constexpr unsigned sizes[]={sizeof(sample8_0),sizeof(sample8_1),sizeof(sample8_2),
-			sizeof(sample10_0),sizeof(sample10_1),sizeof(sample10_2)};
 		const unsigned index=(ten() ? 3:0)+i;
-		const auto bytes=sizes[index];
-		// Exact VA 1.22 VADecPictureParameterBufferVP9 and
-		// VASliceParameterBufferVP9 for the three source frames.
+		const uint8_t* payload;
+		unsigned bytes;
 		memset(picture,0,sizeof(picture));
 		memset(slice,0,sizeof(slice));
-		picture[0]=width;
-		picture[2]=height;
-		if (!i) memset(picture+4,255,32);
-		else for (unsigned j=0;j<8;++j) picture[4+j*4]=binding.targets[j ? 0:i-1];
-		picture[36]=i ? 79:139;
-		picture[37]=36;
-		picture[38]=i ? 128:0;
-		picture[39]=i ? 144:128;
-		picture[44]=i ? 10:18;
-		picture[46]=i ? (i==1 && ten() ? 25:2):13;
-		picture[55]=picture[56]=picture[57]=255;
-		picture[58]=ten() ? 2:0;
-		picture[59]=ten() ? 10:8;
-		memcpy(slice,&bytes,sizeof(bytes));
-		slice[14]=slice[15]=1;
-		slice[22]=slice[24]=slice[26]=slice[28]=4;
+		if constexpr (Av1) {
+			const uint8_t* const tiles[]={av1_8_0,av1_8_1,av1_8_2,av1_10_0,av1_10_1,av1_10_2};
+			constexpr unsigned sizes[]={sizeof(av1_8_0),sizeof(av1_8_1),sizeof(av1_8_2),
+				sizeof(av1_10_0),sizeof(av1_10_1),sizeof(av1_10_2)};
+			payload=tiles[index];
+			bytes=sizes[index];
+			// VA 1.22 VADecPictureParameterBufferAV1 and
+			// VASliceParameterBufferAV1 for lossless 128x80, one tile.
+			picture[1]=6;
+			picture[2]=ten();
+			picture[3]=2;
+			picture[4]=172;
+			picture[5]=50;
+			picture[8]=picture[12]=binding.targets[i];
+			picture[32]=width-1;
+			picture[34]=height-1;
+			if (!i) memset(picture+40,255,32);
+			else for (unsigned j=0;j<8;++j)
+				picture[40+j*4]=binding.targets[i==2 && j==1 ? 1:0];
+			picture[75]=i==2;
+			picture[79]=i ? (i==1 ? 6:3):7;
+			picture[80]=i;
+			picture[416]=picture[417]=picture[418]=picture[544]=1;
+			picture[676]=i ? 13:20;
+			picture[677]=i ? 220:64;
+			picture[680]=8;
+			picture[681]=i==2 ? 4:0;
+			picture[687]=1;
+			picture[691]=picture[693]=picture[694]=255;
+			for (unsigned j=0;j<7;++j) picture[746+j*56]=picture[758+j*56]=1;
+			memcpy(slice,&bytes,sizeof(bytes));
+		} else {
+			const uint8_t* const nals[]={sample8_0,sample8_1,sample8_2,sample10_0,sample10_1,sample10_2};
+			constexpr unsigned sizes[]={sizeof(sample8_0),sizeof(sample8_1),sizeof(sample8_2),
+				sizeof(sample10_0),sizeof(sample10_1),sizeof(sample10_2)};
+			payload=nals[index];
+			bytes=sizes[index];
+			// Exact VA 1.22 VADecPictureParameterBufferVP9 and
+			// VASliceParameterBufferVP9 for the three source frames.
+			picture[0]=width;
+			picture[2]=height;
+			if (!i) memset(picture+4,255,32);
+			else for (unsigned j=0;j<8;++j) picture[4+j*4]=binding.targets[j ? 0:i-1];
+			picture[36]=i ? 79:139;
+			picture[37]=36;
+			picture[38]=i ? 128:0;
+			picture[39]=i ? 144:128;
+			picture[44]=i ? 10:18;
+			picture[46]=i ? (i==1 && ten() ? 25:2):13;
+			picture[55]=picture[56]=picture[57]=255;
+			picture[58]=ten() ? 2:0;
+			picture[59]=ten() ? 10:8;
+			memcpy(slice,&bytes,sizeof(bytes));
+			slice[14]=slice[15]=1;
+			slice[22]=slice[24]=slice[26]=slice[28]=4;
+		}
 		// Private tokens. The parser cannot use these as addresses.
 		const renku_vld_part parts[]={{100,0,sizeof(picture)},{101,4,sizeof(slice)},{102,5,bytes}};
 		auto copy=[&](void* dst,uint64_t at,unsigned length) {
 			if (at>=100 && at<=102 && length==parts[at-100].bytes) {
-				memcpy(dst,at==100 ? picture:at==101 ? slice:nals[index],length);
+				memcpy(dst,at==100 ? picture:at==101 ? slice:payload,length);
 				return true;
 			}
 			if (!at || at>sizeof(parts) || (at-1)%sizeof(parts[0]) || length!=sizeof(parts[0]))
@@ -215,12 +297,13 @@ class NativeVp9Probe {
 		return !y && !uv;
 	}
 public:
-	NativeVp9Probe(uint64_t epoch,uint32_t client,uint32_t profile,
+	NativeTileProbe(uint64_t epoch,uint32_t client,uint32_t profile,
 			const NativeHevcDesktop::Policy& policy)
 		: binding{uint64_t(client)<<32,(uint64_t(client)<<32)|1,epoch,
-			profile,width,height,3,{14,13,12}}, guard(policy),
+			profile,width,height,3,{Av1 ? 22u:14u,Av1 ? 21u:13u,Av1 ? 20u:12u}}, guard(policy),
 		probabilities(binding.owner,binding.context,epoch,ten(),defaults),
-		desktop(binding,{this,approved,3},nullptr,&probabilities), queue(desktop), file(queue,{this,held})
+		desktop(binding,{this,approved,3},State::av1(probabilities),State::vp9(probabilities)),
+		queue(desktop), file(queue,{this,held})
 	{
 		queue.access={this,held};
 	}
@@ -247,7 +330,15 @@ public:
 		q.in.timeout_ns=250000000;
 		rc=file.wait(q);
 		if (rc!=B_OK) return rc;
-		if (!reply(q,RENKU_VLD_VISIBLE) || !compare(verified)) return B_BAD_DATA;
+		if (!reply(q,RENKU_VLD_VISIBLE)) return B_BAD_DATA;
+		if constexpr (Av1) {
+			// No HCP acknowledgment, repeat WAIT or retained prior ticket
+			// may consume the pending AVP acknowledgment.
+			const auto serial=first+verified;
+			if (!chain->expects(serial) || chain->visibleHcp(&desktop,binding.epoch,serial)
+				|| (verified && !compare(0)) || !chain->expects(serial)) return B_BAD_DATA;
+		}
+		if (!compare(verified) || chain->expects(first+verified)) return B_BAD_DATA;
 		// Re-present the first resident frame after later writes. No LOAD,
 		// serial allocation or alteration to the current completion.
 		if (verified && !compare(0)) return B_BAD_DATA;
@@ -277,4 +368,6 @@ public:
 	uint32_t yErrors() const { return y; }
 	uint32_t uvErrors() const { return uv; }
 };
+using NativeVp9Probe=NativeTileProbe<false>;
+using NativeAv1Probe=NativeTileProbe<true>;
 }

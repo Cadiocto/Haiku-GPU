@@ -188,7 +188,7 @@ int main(int argc,char** argv)
 	}
 	if (getenv("N150_TEST_COPY_CLIP")) {
 		setup(profile,ten,8);
-		if (getenv("N150_TEST_COPY_NEGATIVE")) {
+		if (getenv("N150_TEST_COPY_NEGATIVE") || getenv("N150_TEST_COPY_DEPTH")) {
 			assert(!open_stream(argv[1],argv[2]));
 			return 0;
 		}

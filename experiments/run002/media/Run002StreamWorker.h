@@ -13,7 +13,15 @@ extern "C" {
 }
 
 namespace n150_stream {
-enum class Connection { General, TrustedHighIp, TrustedHcpIp };
+enum class Connection { General, TrustedHighIp, TrustedHcpIp, CopyVp9_8, CopyVp9_10 };
+inline Connection copyMode(const char* arg)
+{
+	if (arg && !strcmp(arg,"--copy-avc")) return Connection::TrustedHighIp;
+	if (arg && !strcmp(arg,"--copy-hevc")) return Connection::TrustedHcpIp;
+	if (arg && !strcmp(arg,"--copy-vp9-8")) return Connection::CopyVp9_8;
+	if (arg && !strcmp(arg,"--copy-vp9-10")) return Connection::CopyVp9_10;
+	return Connection::General;
+}
 class Decoder {
 public:
 	Decoder()=default;
@@ -164,7 +172,15 @@ private:
 	{
 		hcp=mode==Connection::TrustedHcpIp;
 		restricted=mode==Connection::TrustedHighIp || hcp;
-		if ((!restricted && mode!=Connection::General) || !sizeOk(q.width,q.height)
+		// The VP9 copy worker is bound to the exact depth on its command
+		// line. No depth or profile can be selected by a v1 socket packet.
+		const unsigned vp9=mode==Connection::CopyVp9_8 ? 8:mode==Connection::CopyVp9_10 ? 10:0;
+		if (vp9) {
+			if (source || q.codec!=4 || q.width!=256 || q.height!=144 || requiredDepth)
+				return AVERROR(EINVAL);
+			requiredDepth=vp9;
+		}
+		if ((!restricted && !vp9 && mode!=Connection::General) || !sizeOk(q.width,q.height)
 			|| (hcp && (q.codec!=2 || q.width>3840 || q.height>2160))
 			|| (mode==Connection::TrustedHighIp && (q.codec!=1 || q.width>1920
 				|| q.height>1088))) return AVERROR(EINVAL);
@@ -219,6 +235,7 @@ private:
 		VAProfile profiles[8]{};
 		int n=0;
 		if (vaQueryConfigProfiles(display,profiles,&n) || n<=0 || n>8) return AVERROR(ENODEV);
+		if (vp9 && n!=1) return AVERROR(ENODEV);
 		// The fixed verification corpus knows its exact profile before
 		// opening the codec. A device offering only the other bit depth
 		// must be declined before FFmpeg consumes even one packet.

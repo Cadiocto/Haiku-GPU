@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Проверка AVP, два профиля VP9 в MediaPlayer, контроль звука
+
+ASan + UBSan VCS-owner 1–58 PASS в модели с 8 отрицательными случаями AVP. FFmpeg 6.1.5 8/10 бит 1080p AV1/VP9 PASS. check-direct, selection и hcp-track PASS, включая отказ при подмене глубины и обрыве чтения. check-direct-native PASS на хосте, модель 400 кадров и 12 отказов, 8 подмен метрик отклонены. Iris CPU #27 run 52734956223 PASS, SHA-256 ZIP 476a40ce1019778020bf4077551b3cd10be0f5310833a542c031b74dea90a782. Оба цвета и повторный запуск дали 3032 байта, 14 объектов, затем 360 байт и 4 объекта. Аппаратной отправки в этой трассе нет.
+
+[Входной SHA 42fb40e8](https://github.com/Cadiocto/Haiku-GPU/commit/42fb40e84ccf176e501bb1856e3fe58bc77bcb15)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Подготовка AV1, ожидание возврата Iris и звуковой тестовый файл
 
 ASan/UBSan avp-proof.sh и check.sh --private-ffmpeg6 rc=0, avp-workload.py на Intel d3c30f6d проверил 16+99 слов и 140 байт. Пройдены 43 единицы с заголовками RenkuOS, check-run.sh, тесты VD0 без внешнего tile, RCS owner, test_suite_live.py и 110 сценариев, включая задержку возврата Iris и отсутствие STOP. 8 архивов и 132 отрицательных проверки. SHA256 эталона №26 7711e2e97098ab777f010ebdd5bc6c045e84696a40b761d850360fa1994eeb8a проверен. Артефакт ошибки №143 скачан и проверен.

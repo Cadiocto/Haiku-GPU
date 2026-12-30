@@ -23,6 +23,10 @@ int main()
 		assert(ask(grant,"--verify-stream hevc-main10")==(grant&F::hevc));
 		assert(ask(grant,"--verify-stream vp9-8")==(grant&RENKU_VP9_0));
 		assert(ask(grant,"--verify-stream vp9-10")==(grant&RENKU_VP9_2));
+		assert(ask(grant,"--copy-vp9-8")==(grant&RENKU_VP9_0));
+		assert(ask(grant,"--copy-vp9-10")==(grant&RENKU_VP9_2));
+		assert(!ask(grant,"--copy-vp9") && !ask(grant,"--copy-vp9-12")
+			&& !ask(grant,"--copy-vp9-8 extra"));
 		assert(!ask(grant,"--verify-stream av1-8") && !ask(grant,"--verify-stream av1-10"));
 		assert(!ask(grant,"--verify-window-loader") && !ask(grant,"--copy"));
 	}

@@ -5,7 +5,7 @@
 #include "Gen12Av1Wa.h"
 #include "../kernel/NativeVcsPark.h"
 
-namespace n150_media { class NativeVp9Probe; }
+namespace n150_media { template<bool> class NativeTileProbe; }
 namespace n150_tiles {
 class NativeTileDesktop {
 	using L=n150_media::AvcLayout;
@@ -46,9 +46,9 @@ public:
 		}
 		backing=&b;
 		control=lease;
-		// AVP lacks an independently validated Gen12 status source.
-		if (lease.continuation && cdf) return B_NOT_ALLOWED;
-		const auto rc=park.startApproved(b,lease,&link);
+		// The normal build refuses AVP before any command or context.
+		if (cdf && !n150_media::VcsContext::avpModel) return B_NOT_SUPPORTED;
+		const auto rc=park.startApproved(b,lease,&link,bool(cdf));
 		if (rc!=B_OK) return rc;
 		const auto borrow=b.borrowHcp(x.epoch,x.width,x.height,B::hcpSlots,
 			job ? job:this,job ? verifyJob:denyBatch,pool,bool(cdf));
@@ -83,7 +83,7 @@ private:
 	friend class NativeTileQueue;
 	friend class NativeTileFile;
 	friend class NativeTileSession;
-	friend class n150_media::NativeVp9Probe;
+	template<bool> friend class n150_media::NativeTileProbe;
 	bool immutable(const DecodeTicket& t)
 	{
 		if (!enabled || !pending.sequence || !pending.same(t) || !held(this,binding.epoch,&pool)

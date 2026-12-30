@@ -27,9 +27,13 @@ constexpr uint32_t trustedHcpIp=0x18495002;
 // A copyback worker acquires VD0 only, without an EGL/GL peer. Media Kit
 // receives actual NV12/P010 planes through the existing v1 protocol.
 constexpr uint32_t copyHighIp=0x18495003,copyHcpIp=0x18495004;
+// These two selections are private to the included corpus. There is no
+// string override for ordinary VP9 tracks. The worker asks only for the
+// measured depth, and a mismatch refuses Open before the first packet.
+constexpr uint32_t copyVp9_8=0x18495005,copyVp9_10=0x18495006;
 inline bool copyConnection(uint32_t mode)
 {
-	return mode==copyHighIp || mode==copyHcpIp;
+	return mode==copyHighIp || mode==copyHcpIp || mode==copyVp9_8 || mode==copyVp9_10;
 }
 inline uint32_t requestedConnection(const char* mode)
 {
@@ -42,7 +46,8 @@ inline uint32_t requestedConnection(const char* mode)
 inline bool matchesCodec(uint32_t connection,unsigned codec)
 {
 	return !connection || ((connection==trustedHighIp || connection==copyHighIp) && codec==1)
-		|| ((connection==trustedHcpIp || connection==copyHcpIp) && codec==2);
+		|| ((connection==trustedHcpIp || connection==copyHcpIp) && codec==2)
+		|| ((connection==copyVp9_8 || connection==copyVp9_10) && codec==4);
 }
 inline bool hcpMetadata(const AVCodecParameters& p)
 {
@@ -52,7 +57,17 @@ inline bool hcpMetadata(const AVCodecParameters& p)
 		&& ((p.profile==AV_PROFILE_HEVC_MAIN && p.format==AV_PIX_FMT_YUV420P)
 			|| (p.profile==AV_PROFILE_HEVC_MAIN_10 && p.format==AV_PIX_FMT_YUV420P10LE));
 }
-// No arbitrary AVC or HEVC track is promoted based on its metadata.
+inline uint32_t vp9Copy(const AVCodecParameters& p)
+{
+	// The shipped Matroska files have no field-order element. Interlaced
+	// metadata must still be rejected. Match every file byte below.
+	if (p.codec_id!=AV_CODEC_ID_VP9 || p.video_delay || p.width!=256 || p.height!=144
+		|| (p.field_order!=AV_FIELD_PROGRESSIVE && p.field_order!=AV_FIELD_UNKNOWN)) return 0;
+	if (p.profile==AV_PROFILE_VP9_0 && p.format==AV_PIX_FMT_YUV420P) return copyVp9_8;
+	if (p.profile==AV_PROFILE_VP9_2 && p.format==AV_PIX_FMT_YUV420P10LE) return copyVp9_10;
+	return 0;
+}
+// No arbitrary track is promoted based on its metadata.
 // For automatic playback compare the whole seekable stream against the
 // installed, build-verified corpus. ReadAt preserves the demuxer's cursor.
 // This selects a decoder only. All fd, SPS and per-picture checks remain.
@@ -60,9 +75,12 @@ template<class ReadAt>
 inline uint32_t includedMovie(const AVCodecParameters& p,int64_t bytes,ReadAt readAt)
 {
 	if (p.width!=256 || p.height!=144 || bytes<=0 || bytes>262144) return 0;
+	const auto vp9=vp9Copy(p);
 	const bool avc=ipMetadata(p);
-	if (!avc && !hcpMetadata(p)) return 0;
-	const char* name=avc ? "/boot/system/data/n150-test/h264-ip.mkv"
+	if (!vp9 && !avc && !hcpMetadata(p)) return 0;
+	const char* name=vp9==copyVp9_8 ? "/boot/system/data/n150-test/vp9-8.mkv"
+		:vp9==copyVp9_10 ? "/boot/system/data/n150-test/vp9-10.mkv"
+		:avc ? "/boot/system/data/n150-test/h264-ip.mkv"
 		:p.profile==AV_PROFILE_HEVC_MAIN ? "/boot/system/data/n150-test/hevc-main.mkv"
 		:"/boot/system/data/n150-test/hevc-main10.mkv";
 	FILE* fp=fopen(name,"rb");
@@ -77,7 +95,7 @@ inline uint32_t includedMovie(const AVCodecParameters& p,int64_t bytes,ReadAt re
 	}
 	ok=ok && fgetc(fp)==EOF && !ferror(fp);
 	if (fclose(fp) || !ok) return 0;
-	return avc ? copyHighIp:copyHcpIp;
+	return vp9 ? vp9:avc ? copyHighIp:copyHcpIp;
 }
 
 constexpr uint32_t present=6,discard=7;
@@ -111,7 +129,8 @@ inline void remember(unsigned char (&data)[N],const AVCodecParameters& p,uint32_
 	const Track t{uint32_t(p.color_space),uint32_t(p.color_range),uint32_t(p.color_primaries),
 		uint32_t(p.color_trc),uint32_t(p.chroma_location),
 		(requested==trustedHighIp || requested==copyHighIp) && ipMetadata(p) ? requested:
-		(requested==trustedHcpIp || requested==copyHcpIp) && hcpMetadata(p) ? requested:version};
+		(requested==trustedHcpIp || requested==copyHcpIp) && hcpMetadata(p) ? requested:
+		requested && requested==vp9Copy(p) ? requested:version};
 	memcpy(data+8,&t,sizeof(t));
 }
 template<size_t N>

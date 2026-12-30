@@ -10,7 +10,7 @@ flags=(-std=c++17 -Wall -Wextra -Werror -O2 -Itests/run002-vcs-owner -Itests/run
  -Itests/run002-buffer-lab -Itests/run002-tiled -DB_MODULE_INIT=1 -DB_MODULE_UNINIT=2 -DB_KEEP_LOADED=1)
 tile_sources=()
 if [[ -n ${N150_TILE_VA:-} && -n ${N150_MESA_TABLES:-} ]]; then
-    flags+=(-DN150_DESKTOP_TILE_FILE -isystem "$N150_TILE_VA" -isystem "$N150_MESA_TABLES")
+    flags+=(-DN150_TILE_OWNER_TEST -DN150_DESKTOP_TILE_FILE -isystem "$N150_TILE_VA" -isystem "$N150_MESA_TABLES")
     tile_sources+=("$d/media/NativeTileDefaults.cpp")
 fi
 "${CXX:-g++}" "${flags[@]}" tests/run002-vcs-owner/selection.cpp -o "$tmp/selection"
@@ -24,6 +24,10 @@ fi
 #include "hevc/NativeHevcProbe.h"
 #ifdef N150_DESKTOP_TILE_FILE
 #include "NativeVp9Probe.h"
+extern "C" status_t test_avp(n150_media::NativeAv1Probe& probe)
+{
+	return probe.step();
+}
 extern "C" status_t test_vp9(n150_media::NativeVp9Probe& probe)
 {
 	return probe.step();
@@ -65,7 +69,7 @@ echo 'PASS kernel AVC IDR/P/P 18 scenarios, roots 0/1/0, exact GGTT return, prio
 "$tmp/test" sequence 20
 "$tmp/test" sequence 21
 if ((${#tile_sources[@]})); then
-    for scenario in {42..49}; do "$tmp/test" sequence "$scenario"; done
+    for scenario in {42..58}; do "$tmp/test" sequence "$scenario"; done
 fi
 for scenario in {22..41}; do "$tmp/test" sequence "$scenario"; done
 echo 'PASS repeated IP turns and changed STOP rejection, VCS=NOT_RUN'
@@ -75,5 +79,6 @@ for scenario in {9..23}; do "$tmp/test" "$scenario"; done
 echo 'PASS kernel IDR scenarios=15 Work=retained WAIT=bounded CPU_TileY=fixture Y=6912 UV=3456 unbind=checked VCS=NOT_RUN'
 python3 -B tests/run002-vcs-owner/hevc-sequence.py
 python3 -B tests/run002-vcs-owner/vp9-sequence.py
+python3 -B tests/run002-vcs-owner/av1-sequence.py
 python3 -B tests/run002-vcs-owner/receipt.py
 python3 -B tests/run002-vcs-owner/legacy.py

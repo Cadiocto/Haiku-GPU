@@ -271,6 +271,8 @@ extern "C" bool open_stream(const char* path,const char* name)
 		fSource=nullptr;
 		const auto mode=n150_direct::playbackConnection("auto-direct",true,format->user_data);
 		assert(mode==(getenv("N150_TEST_COPY_NEGATIVE") ? 0:
+			codecParams->codec_id==AV_CODEC_ID_VP9 ? (codecParams->profile==AV_PROFILE_VP9_2
+				? n150_direct::copyVp9_10:n150_direct::copyVp9_8):
 			codecParams->codec_id==AV_CODEC_ID_H264 ? n150_direct::copyHighIp:n150_direct::copyHcpIp));
 	}
 	d.fCodecContext->colorspace=AVCOL_SPC_UNSPECIFIED;
@@ -353,13 +355,25 @@ extern "C" void checkCopy(bool ten)
 {
 	auto& d=decoder;
 	auto& client=d.fRun002Stream;
+	const bool vp9=d.fCodecContext->codec_id==AV_CODEC_ID_VP9;
+	const unsigned count=vp9 ? 9:8;
+	unsigned prior=0;
+	if (vp9) {
+		FILE* input=fopen(ten ? "corpus/vp9-10.nvp":"corpus/vp9-8.nvp","rb");
+		uint32_t h[8];
+		assert(input && fread(h,sizeof(h),1,input)==1 && !fclose(input)
+			&& !memcmp(h,"NVP1",4) && h[1]==3 && h[2]==(ten ? 10u:8u)
+			&& h[3]==256 && h[4]==144 && h[5]==9 && h[6] && h[6]<8);
+		prior=h[6];
+	}
 	for (unsigned pass=0;pass<2;++pass) {
 		if (pass) {
 			assert(!av_seek_frame(d.input,0,0,AVSEEK_FLAG_BACKWARD));
 			assert(client.seek(*d.fCodecContext));
 		}
 		assert(d._ResetTempPacket());
-		for (unsigned i=1;i<=8;++i) {
+		for (unsigned i=1;i<=count;++i) {
+			const auto tag=i==9 ? prior:i;
 			assert(d._DecodeNextVideoFrame()==B_OK && !client.pending());
 			const auto& frame=*d.fRawDecodedPicture;
 			assert(!frame.hw_frames_ctx && frame.format==(ten?AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)
@@ -369,15 +383,17 @@ extern "C" void checkCopy(bool ten)
 				for (unsigned y=0;y<(144u>>p);++y) {
 					const auto* row=frame.data[p]+frame.linesize[p]*y;
 					for (unsigned x=0;x<256;++x) {
-						const unsigned v=p ? 128:((x+3*y+i)%17<8 ? 235:16);
+						const unsigned v=p ? 128:((x+3*y+tag)%17<8 ? 235:16);
 						if (ten) assert(!row[2*x] && row[2*x+1]==v);
 						else assert(row[x]==v);
 					}
 				}
 		}
-		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && client.frames()==8
-			&& client.downloaded()==8*256*144*3/2*(ten?2:1));
+		assert(d._DecodeNextVideoFrame()==B_LAST_BUFFER_ERROR && client.frames()==count
+			&& client.downloaded()==count*256*144*3/2*(ten?2:1));
 	}
 	assert(client.stop());
+	if (vp9) printf("PASS Media Kit VP9 %d-bit, workers=2, per worker issued=8 read=9 repeat=%u VCS=NOT_RUN\n",
+		ten ? 10:8,prior);
 	puts("PASS Media Kit RAM, auto selected exact corpus, 2 workers, seek, all planes, synthetic VLD, VCS=NOT_RUN");
 }

@@ -112,9 +112,10 @@ private:
 	// stepping policy and pre-sealed storage. A receipt grants none of them.
 	friend class NativeHevcDesktop;
 	friend class n150_tiles::NativeTileDesktop;
-	status_t startApproved(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp)
+	status_t startApproved(NativeVcsBacking& b,const VcsParkLease& l,VcsHcpLease* hcp,bool avp=false)
 	{
 		if (lease.epoch) return B_BUSY;
+		if (avp && (!hcp || !VcsContext::avpModel)) return B_NOT_SUPPORTED;
 		if ((l.continuation && hcp && !l.continuation->ready(l.epoch)) || !l.epoch || !l.cookie || !l.domain || !l.vd0 || uintptr_t(l.vd0)%4096 || !l.held
 			|| (l.prediction && !b.hasPredictionPool())
 			|| (hcp && (!l.prediction || !b.hasHcpPool()))
@@ -132,6 +133,7 @@ private:
 			lastTurn=c.proof.serial;
 			c.backing=&b;
 			c.hcp=hcp!=nullptr;
+			c.avp=avp;
 			c.state=VcsContinuation::Active;
 		}
 		active=rc==B_OK;

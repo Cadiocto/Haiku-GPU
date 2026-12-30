@@ -120,7 +120,7 @@ public:
 private:
 	friend class NativeTileFile;
 	friend class NativeTileSession;
-	friend class n150_media::NativeVp9Probe;
+	template<bool> friend class n150_media::NativeTileProbe;
 	NativeTileAccess access{};
 	// Acquire the decoded image and temporal MV before either becomes a
 	// resident reference. The batch stamp alone is not a cache operation.
@@ -211,8 +211,9 @@ private:
 	bool matches(const Status& r) const
 	{
 		if (!r.tag.equals(tag()) || r.serial!=number || !r.complete || !r.idle || !r.statusRead
-			|| r.mfxErrors || r.hcpErrors || r.hcpConcealed || r.avpErrors) return false;
-		return d.cdf ? r.avpRoot==root && !r.hcpRoot:r.hcpRoot==root && !r.avpRoot;
+			|| r.mfxErrors || r.hcpErrors || r.hcpConcealed) return false;
+		return d.cdf ? r.avpQuiet() && r.avpRoot==root && !r.hcpRoot
+			:r.hcpRoot==root && !r.hasAvp();
 	}
 	bool park()
 	{

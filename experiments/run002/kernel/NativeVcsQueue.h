@@ -6,6 +6,8 @@
 #include "NativeVcsGrant.h"
 #include "NativeCache.h"
 
+namespace n150_tiles { class NativeTileFile; }
+
 namespace n150_media {
 
 // Exact completion sampled by the queue on both sides of STOP. An empty
@@ -46,7 +48,11 @@ public:
 	// synchronized result. AVC and HCP never interpret one another's status.
 	const VcsEviction* visibleHcp(void* cookie,uint64_t epoch,uint64_t serial);
 private:
+	friend class n150_tiles::NativeTileFile;
+	const VcsEviction* visibleAvp(void* cookie,uint64_t epoch,uint64_t serial);
+	const VcsEviction* visibleCodec(void* cookie,uint64_t epoch,uint64_t serial,bool isAvp);
 	bool clean(const VcsEviction& e) const {
+		if (avp) return VcsContext::avpModel && hcp && !e.error && !e.conceal;
 		return hcp ? !(e.error&VcsContext::cabacMask) && !(e.conceal>>18)
 			: !(e.error&VcsContext::errorMask) && !(e.conceal&VcsContext::concealMask);
 	}
@@ -55,7 +61,7 @@ private:
 			&& observed.id==serial && clean(observed);
 	}
 	friend class NativeHevcProbe;
-	friend class NativeVp9Probe;
+	template<bool> friend class NativeTileProbe;
 	friend class NativeVcsPlatform;
 	friend class NativeVcsPark;
 	friend class NativeVcsQueue;
@@ -63,7 +69,7 @@ private:
 	NativeVcsBacking* backing=nullptr;
 	VcsParkReturn proof{};
 	VcsEviction eviction{},observed{};
-	bool hcp=false;
+	bool hcp=false,avp=false;
 	uint64_t visibleSerial=0;
 	n150_vcs_grant gate{};
 	uint64_t iova=0,ticket=0;
@@ -165,7 +171,9 @@ private:
 		auto& q=self(p);
 		VcsParkReturn prior{};
 		if ((q.f.continuation && (!q.f.continuation->expects(serial)
-				|| q.f.continuation->hcp!=q.f.hcp || q.fBacking->avp()))
+				|| q.f.continuation->hcp!=q.f.hcp
+				|| q.f.continuation->avp!=q.fBacking->avp()
+				|| (q.fBacking->avp() && !VcsContext::avpModel)))
 			|| !q.f.renew || !held(p,e) || !absent(p,e) || q.fPending || q.fId>=2046
 			|| serial<=q.fSerial || !q.fBacking->acceptsRoot(e,root)
 			|| !q.f.renew(q.f.cookie,e,root,serial,prior)
@@ -397,10 +405,12 @@ private:
 					if (ns && fLast>deadline) return B_OK;
 				}
 				if (f.hcp && fBacking->avp()) {
-					// Any reported bit or disagreement rejects the frame.
-					// Both values must survive STOP and the second sample.
+					// Keep the sampled words distinct across STOP and eviction.
+					// The first reports pipe activity and errors, the second
+					// inverted unit-done bits. MBZ violations reject either.
 					out.avpRoot=fJobRoot;
-					out.avpErrors=fError|fMbs;
+					out.avpStatus=fError;
+					out.avpUnitDone=fMbs;
 				} else if (f.hcp) {
 					out.hcpRoot=fJobRoot;
 					out.hcpErrors=fError&C::cabacMask;

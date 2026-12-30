@@ -25,6 +25,7 @@ python3 -B "$root/boot/media/stage-direct-video.py" copy >/dev/null
 python3 -B "$root/boot/media/stage-direct-app.py" copy >/dev/null
 python3 -B "$tests/check-playback.py" "$os" copy
 python3 -B "$tests/check-playback-trace.py" copy
+python3 -B "$tests/check-av-session.py" copy
 (cd copy && sha256sum --quiet -c "$tmp/ok/DIRECT-SOURCES.sha256")
 reject() {
 	if bash "$check/build-direct.sh" --stage-only "$1" "$2" >reject.log 2>&1; then

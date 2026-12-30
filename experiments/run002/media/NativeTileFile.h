@@ -26,7 +26,7 @@ public:
 	{
 		const auto& x=q.in;
 		if (!accepts(q,RENKU_VLD_SUBMIT)) return B_NOT_ALLOWED;
-		if (inFlight) return B_BUSY;
+		if (inFlight || (d.cdf && d.link.queue.continuation && number!=readNumber)) return B_BUSY;
 		if (!serial || serial<=number || !x.sequence || x.sequence!=ticket.sequence+1
 			|| (d.cdf && disablePrefetch)) return B_BAD_VALUE;
 		const DecodeTicket next{x.owner,x.context,d.binding.epoch,x.sequence,x.target};
@@ -62,7 +62,14 @@ public:
 			inFlight=false;
 			visible=true;
 			if (auto* chain=d.link.queue.continuation) {
-				if (d.cdf || !current()) return fail(B_BAD_DATA);
+				if (!current()) return fail(B_BAD_DATA);
+				if (d.cdf) {
+					// AVP WAIT validates the complete retirement, but cannot
+					// authorize a successor before the matching READ.
+					if (!chain->expects(number) || readNumber>=number) return fail(B_BAD_DATA);
+					reply(q,RENKU_VLD_VISIBLE);
+					return B_OK;
+				}
 				const auto* sample=chain->visibleHcp(&d,ticket.epoch,number);
 				if (!sample) return fail(B_BAD_DATA);
 #ifdef __HAIKU__
@@ -95,7 +102,7 @@ public:
 		return jobs.close();
 	}
 private:
-	friend class n150_media::NativeVp9Probe;
+	template<bool> friend class n150_media::NativeTileProbe;
 	status_t readOwned(renku_vld_control& q,uint8_t* dst,size_t length,uintptr_t control,bool kernel)
 	{
 		const auto& x=q.in;
@@ -134,6 +141,27 @@ private:
 			|| !d.backing->hcpPinned(ticket.epoch,out.id,offset,out.bytes)) {
 			memset(dst,0,length);
 			return fail(B_BAD_DATA);
+		}
+		if (d.cdf && d.link.queue.continuation && x.sequence==ticket.sequence
+			&& readNumber!=number) {
+			auto* chain=d.link.queue.continuation;
+			const auto* sample=slot==d.plan.slot && x.target==ticket.target && readNumber<number
+				? chain->visibleAvp(&d,ticket.epoch,number):nullptr;
+			if (!sample) {
+				memset(dst,0,length);
+				return fail(B_BAD_DATA);
+			}
+			readNumber=number;
+#ifdef __HAIKU__
+			if (ticket.sequence<=16 || !(ticket.sequence%120))
+				dprintf("N150_AVP_SAMPLE gen=%llu profile=%lu file=%lu seq=%llu target=%lu "
+					"serial=%llu id=%lu csb=%lu el=%08lx status=%08lx units=%08lx\n",
+					(unsigned long long)ticket.epoch,(unsigned long)d.binding.profile,
+					(unsigned long)(ticket.owner>>32),(unsigned long long)ticket.sequence,
+					(unsigned long)ticket.target,(unsigned long long)sample->serial,
+					(unsigned long)sample->id,(unsigned long)sample->cursor,(unsigned long)sample->status,
+					(unsigned long)sample->error,(unsigned long)sample->conceal);
+#endif
 		}
 		reply(q,RENKU_VLD_OK);
 		q.out.bytes=x.bytes;
@@ -191,7 +219,7 @@ private:
 	D& d;
 	const Access access;
 	DecodeTicket ticket{};
-	uint64_t number=0;
+	uint64_t number=0,readNumber=0;
 	bool inFlight=false,visible=false,lost=false;
 };
 }

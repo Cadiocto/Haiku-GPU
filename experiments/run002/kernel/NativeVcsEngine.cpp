@@ -233,7 +233,7 @@ status_t wait(uint64_t g,const VideoTag& tag,uint64_t ns,VideoCompletion& out)
 	if (!r.tag.equals(tag) || r.serial!=sSerial) return lose(B_BAD_DATA);
 	out={tag,RENKU_VLD_PENDING};
 	if (!r.complete) return B_OK;
-	if (!r.idle || !r.statusRead || r.hcpRoot || r.avpRoot || r.avpErrors) return lose(B_BAD_DATA);
+	if (!r.idle || !r.statusRead || r.hcpRoot || r.hasAvp()) return lose(B_BAD_DATA);
 	if (r.mfxErrors) {
 		out.result=RENKU_VLD_RETIRED_ERROR;
 		lose(B_BAD_DATA);
@@ -332,8 +332,16 @@ status_t attachVcsOwner(const VcsOwner& owner,VcsContinuation* chain)
 #ifdef N150_DESKTOP_SESSION
 const VcsEviction* VcsContinuation::visibleHcp(void* cookie,uint64_t e,uint64_t serial)
 {
+	return visibleCodec(cookie,e,serial,false);
+}
+const VcsEviction* VcsContinuation::visibleAvp(void* cookie,uint64_t e,uint64_t serial)
+{
+	return visibleCodec(cookie,e,serial,true);
+}
+const VcsEviction* VcsContinuation::visibleCodec(void* cookie,uint64_t e,uint64_t serial,bool isAvp)
+{
 	Guard lock;
-	if (!hcp || this!=sChain || sSuspended || !e || e!=sOwner.epoch
+	if (!hcp || avp!=isAvp || !backing || avp!=backing->avp() || this!=sChain || sSuspended || !e || e!=sOwner.epoch
 		|| !sOwner.hcp || !cookie || cookie!=sOwner.cookie || s.state!=State::Empty
 		|| serial!=sSerial+1 || !accepts(serial)) return nullptr;
 	visibleSerial=sSerial=serial;

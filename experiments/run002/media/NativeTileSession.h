@@ -51,8 +51,8 @@ public:
 			if (!b.targets[i] || b.targets[i]==VA_INVALID_ID) return B_BAD_VALUE;
 			for (unsigned j=0;j<i;++j) if (b.targets[i]==b.targets[j]) return B_BAD_VALUE;
 		}
-		// NativeVcsContext still lacks a qualified AVP status source for
-		// this stepping. Refuse before the owner can pause a display peer.
+		// The AVP fuse policy is independent of the VD0 topology. Refuse
+		// before the owner can pause a peer on the unqualified platform.
 		if (av1 && !n150_media::VcsContext::avpModel) return B_NOT_SUPPORTED;
 		prepared=true;
 		if (!loadNativeTileDefaults(defaults)) return B_BAD_DATA;

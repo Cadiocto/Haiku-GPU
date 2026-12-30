@@ -47,6 +47,9 @@ START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
 	if (argc >= 2 && argv != NULL && argv[1] != NULL
 		&& strcmp(argv[1], "--suite-window") == 0)
 		return argc == 3 ? n150_player::run(argv[2]) : 2;
+	if (argc >= 2 && argv != NULL && argv[1] != NULL
+		&& strcmp(argv[1], "--suite-av") == 0)
+		return argc == 2 ? n150_av::run() : 1;
 	if (getenv("RENKU_N150_PRIVATE_VA") == NULL
 		&& setenv("RENKU_N150_PRIVATE_VA", "auto-direct", 1) != 0)
 		return 1;
@@ -68,8 +71,10 @@ def stage(root):
     check = root / APP / "N150PlayerCheck.h"
     window = root / APP / "N150PlayerWindow.h"
     scene = root / APP / "N150DesktopRun.h"
+    action = root / APP / "N150AVPlayback.h"
+    stats = root / APP / "N150AVStats.h"
     trace = root / APP / "media_node_framework/N150PlaybackTrace.h"
-    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene, trace)):
+    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene, trace, action, stats)):
         raise ValueError("overlay exists")
     def patch(name, before, after):
         if src[name].count(before) != 1:
@@ -78,7 +83,7 @@ def stage(root):
     for name in (APP+"MainApp.cpp", APP+"MediaPlayer.rdef"):
         patch(name, "application/x-vnd.Haiku-MediaPlayer", "application/x-vnd.RenkuOS-N150Player")
     app = APP+"MainApp.cpp"
-    patch(app, '#include "EventQueue.h"', '#include "EventQueue.h"\n#include "N150PlayerCheck.h"\n#include "N150PlayerWindow.h"')
+    patch(app, '#include "EventQueue.h"', '#include "EventQueue.h"\n#include "N150PlayerCheck.h"\n#include "N150PlayerWindow.h"\n#include "N150AVPlayback.h"')
     patch(app, "int\nmain()", "int\nmain(int argc, char** argv)")
     patch(app, "MediaPlayer Current Playlist", "N150Player Current Playlist")
     patch(app, "\t_InstallPlaylistMimeType();", "")
@@ -101,7 +106,7 @@ def stage(root):
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
-    for item in (header, check, window, trace):
+    for item in (header, check, window, trace, action, stats):
         item.write_bytes((HERE/item.name).read_bytes())
     scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
     subprocess.run(apply, check=True)

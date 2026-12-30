@@ -35,7 +35,7 @@ static inline int64_t system_time() {
     return __atomic_add_fetch(&value,10,__ATOMIC_RELAXED);
 }
 """)
-    (tmp/"Referenceable.h").write_text("struct BReferenceable { virtual ~BReferenceable() {} };")
+    (tmp/"Referenceable.h").write_text("struct BReferenceable { virtual ~BReferenceable() {} int CountReferences() const { return 1; } };")
     cpp = (here/"playback-trace.cpp.in").read_text().replace("// @audio@", send).replace("// @wait@", wait)
     cpp = cpp.replace("// @prefetch@", prefetch).replace("// @read@", read)
     (tmp/"trace.cpp").write_text(cpp)

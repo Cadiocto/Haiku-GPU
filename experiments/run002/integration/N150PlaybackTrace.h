@@ -24,6 +24,28 @@ public:
 		return new (std::nothrow) N150PlaybackTrace;
 	}
 
+	// Set once before creating any media nodes in the isolated --suite-av process.
+	static bool& Suite() { static bool active = false; return active; }
+	static int64_t& AudioFrame() { static thread_local int64_t frame = -1; return frame; }
+	static int64_t& VideoPTS() { static thread_local int64_t pts = -1; return pts; }
+
+	template<typename Visitor>
+	bool ReadFinal(Visitor& visitor) const
+	{
+		// The caller joined the controller and no other reader or node
+		// may still be using this object.
+		if (CountReferences() != 1)
+			return false;
+		const uint64_t count = __atomic_load_n(&fCount, __ATOMIC_ACQUIRE);
+		if (count > kLimit)
+			return false;
+		for (uint64_t i = 0; i < count; ++i) {
+			const auto& row = fRows[i];
+			visitor(row.type, row.source, row.pts, row.duration, row.observed, row.detail);
+		}
+		return true;
+	}
+
 	// The private resampler/adapter chain reads the track synchronously
 	// on the audio producer thread. A cache miss can pad only part of
 	// one output buffer, so exclude the complete span from correlation.

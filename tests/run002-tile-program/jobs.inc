@@ -226,8 +226,16 @@ static void run(Queue& j,const DecodeTicket& t)
 		j.entropy(true)[100]^=1;
 	}
 	VcsRetirement receipt{j.tag(),serial,0,true,true,true};
-	if (av1) receipt.avpRoot=j.root;
-	else receipt.hcpRoot=j.root;
+	if (av1) {
+		receipt.avpRoot=j.root;
+		assert(!j.matches(receipt));
+		receipt.avpStatus=0;
+		assert(!j.matches(receipt));
+		receipt.avpStatus=UINT32_MAX;
+		receipt.avpUnitDone=0;
+		assert(!j.matches(receipt));
+		receipt.avpStatus=0;
+	} else receipt.hcpRoot=j.root;
 	assert(j.matches(receipt));
 	receipt.idle=false;
 	assert(!j.matches(receipt));
@@ -246,8 +254,12 @@ static void run(Queue& j,const DecodeTicket& t)
 	assert(!j.matches(receipt));
 	resultRoot-=4096;
 	for (unsigned bit=0;bit<32;++bit) {
-		receipt.avpErrors=1u<<bit;
-		assert(!j.matches(receipt));
+		auto corrupt=receipt;
+		corrupt.avpStatus=1u<<bit;
+		assert(!j.matches(corrupt));
+		corrupt=receipt;
+		corrupt.avpUnitDone=1u<<bit;
+		assert(!j.matches(corrupt));
 	}
 	if (t.sequence>1) {
 		assert(completedSerial==serial-1);

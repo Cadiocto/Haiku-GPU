@@ -90,13 +90,25 @@ static void hevcFile(n150_copy::CandidateEngineOwner& owner,VcsContinuation& cha
 	owner.expected=submitted;
 	assert(owner.resumePeer(epoch,2,&proof) && chain.returned(proof) && chain.ready(epoch));
 }
+#ifdef N150_TILE_OWNER_TEST
+static bool avpModel=false;
+#endif
 static void vp9Output()
 {
 	using R=n150_tiles::Gen12TileResources;
 	assert(model.signaled && model.issued && !model.pinned && frame<3);
-	assert(model.g.ring()[25]==0x2804 && model.g.ring()[29]==0x2800);
-	model.status()[0x104/4]=scenario==Vp9Cabac ? 1:2;
-	model.status()[0x108/4]=scenario==Vp9Dec ? (1u<<18):1;
+#ifdef N150_TILE_OWNER_TEST
+	if (avpModel) {
+		assert(model.g.ring()[25]==0x2b04 && model.g.ring()[29]==0x2b00);
+		model.status()[0x104/4]=scenario==AvpStatusMbz ? 4:scenario==AvpError ? 2:0;
+		model.status()[0x108/4]=scenario==AvpUnitMbz ? 1:scenario==AvpBusy ? 1u<<9:0;
+	} else
+#endif
+	{
+		assert(model.g.ring()[25]==0x2804 && model.g.ring()[29]==0x2800);
+		model.status()[0x104/4]=scenario==Vp9Cabac ? 1:2;
+		model.status()[0x108/4]=scenario==Vp9Dec ? (1u<<18):1;
+	}
 	auto* batch=reinterpret_cast<uint32_t*>(areas[L::DummyMv].cpu
 		+budget.picture+budget.mv-R::batchBytes);
 	unsigned at=0;
@@ -120,6 +132,19 @@ static void vp9Output()
 			}
 		}
 	}
+#ifdef N150_TILE_OWNER_TEST
+	if (avpModel) {
+		assert(batch[8]==0x718a0001 && batch[24]==0x718200ba && batch[316]==0x00100030);
+		static n150_tiles::Gen12Defaults defaults{};
+		assert(n150_tiles::loadNativeTileDefaults(defaults));
+		const auto offset=R::slots*R::round(s.surfaceBytes)+7*4096;
+		if (scenario!=AvpNoCdf)
+			memcpy(areas[L::Output].cpu+offset,&defaults.cdf[0],sizeof(defaults.cdf[0]));
+		if (scenario==AvpY) out[15]^=1;
+		if (scenario==AvpUv && high) out[s.pitch*s.uvRows+14]^=1;
+		if (scenario==AvpRetained && frame==1) areas[L::Output].cpu[9]^=1;
+	}
+#endif
 	if (scenario==Vp9Y) out[15]^=1;
 	if (scenario==Vp9Uv && high) out[s.pitch*s.uvRows+14]^=1;
 	if (scenario==Vp9Retained && frame==1) areas[L::Output].cpu[9]^=1;
@@ -132,6 +157,9 @@ static bool vp9Observe(void* p,uint64_t e)
 		// Pin counts include the preceding public read plus the retained
 		// reference read starting with the second inter frame.
 		expectedEnters=frame ? (frame==1 ? 28:30):(high ? 34:19);
+#ifdef N150_TILE_OWNER_TEST
+		if (avpModel) expectedEnters=frame ? (frame==1 ? 27:31):(high ? 35:34);
+#endif
 	}
 	const bool result=originalLeave(p,e);
 	if (!model.attached && model.stopped && model.issued) {
@@ -143,6 +171,53 @@ static bool vp9Observe(void* p,uint64_t e)
 	}
 	return result;
 }
+#ifdef N150_TILE_OWNER_TEST
+static void testAvp(n150_copy::CandidateEngineOwner& owner,VcsContinuation& chain,uint32_t file)
+{
+	assert(chain.ready(epoch) && chain.last()==47 && submitted==47);
+	avpModel=true;
+	for (unsigned depth=0;depth<2;++depth) {
+		high=depth;
+		frame=0;
+		const auto mode=high ? RENKU_AV1_MAIN10:RENKU_AV1_MAIN;
+		const auto base=submitted;
+		auto l=peerModel;
+		l.vd0=owner.pausePeer(epoch,2);
+		l.prediction=true;
+		l.continuation=&chain;
+		NativeAv1Probe denied(epoch,file,mode,{});
+		VcsParkReturn proof{};
+		assert(denied.start(storage,l)==B_NOT_ALLOWED && denied.close(proof)==B_OK && !proof.epoch);
+		NativeHevcDesktop::Policy modelPolicy{&owner,[](void* p,uint64_t e,uint32_t profile,bool wa){
+			return !wa && e==epoch && profile==(high ? RENKU_AV1_MAIN10:RENKU_AV1_MAIN)
+				&& static_cast<n150_copy::CandidateEngineOwner*>(p)->peerHeld(e,2);
+		},false};
+		auto* job=new NativeAv1Probe(epoch,file,mode,modelPolicy);
+		assert(job->start(storage,l)==B_OK && !chain.ready(epoch));
+		for (unsigned i=0;i<3;++i) {
+			const auto rc=job->step();
+			assert(frame==i+1 && submitted==base+frame);
+			assert(!model.pinned && !model.attached && !gates::vcs::grant.ticket.serial);
+			if (scenario!=AvpGood && (scenario!=AvpUv || high) && (scenario!=AvpRetained || i==1)) {
+				assert(rc!=B_OK && job->frames()==i && job->step()==B_NOT_ALLOWED);
+				assert(job->close(proof)==B_OK && proof.newer(owner.previous) && !references);
+				assert(!job->acknowledge(proof) && !chain.ready(epoch) && !chain.returned(proof));
+				delete job;
+				puts("PASS AVP rejects corrupt status, unconfirmed CDF or mismatched surface, VCS=NOT_RUN");
+				return;
+			}
+			assert(rc==B_OK && job->frames()==frame && !job->yErrors() && !job->uvErrors());
+		}
+		assert(job->step()==B_NOT_ALLOWED && job->close(proof)==B_OK);
+		assert(!references && proof.newer(owner.previous) && !job->acknowledge(owner.previous));
+		owner.expected=submitted;
+		assert(owner.resumePeer(epoch,2,&proof) && job->acknowledge(proof));
+		assert(!job->acknowledge(proof) && chain.ready(epoch) && chain.last()==submitted);
+		delete job;
+	}
+	puts("PASS AVP 8/10 protected key+inter+inter, independent status and read handoff, model only");
+}
+#endif
 static void publishVp9(n150_copy::CandidateEngineOwner& owner,VcsContinuation& chain,
 	MediaReference& board,NativeHcpQualification& hevc,uint64_t pub,uint32_t file,uint32_t worker)
 {
@@ -207,6 +282,9 @@ static void publishVp9(n150_copy::CandidateEngineOwner& owner,VcsContinuation& c
 	assert(board.profiles==1656 && !issuer.delegate(pub,18,epoch,worker+3,RENKU_AV1_MAIN,1920,1088));
 	assert(issuer.delegate(pub,18,epoch,worker+3,RENKU_VP9_0,1920,1088) && issuer.revoke(worker+3));
 	assert(issuer.delegate(pub,18,epoch,worker+4,RENKU_VP9_2,1920,1088) && issuer.revoke(worker+4));
+#ifdef N150_TILE_OWNER_TEST
+	if (scenario>=AvpGood) testAvp(owner,chain,file);
+#endif
 	auto table=NativeMediaIssuer::table<issuer>();
 	assert(table.info.ops(B_MODULE_UNINIT)==B_OK);
 	puts("PASS HEVC 25-33-41, VP9 44-47, exact BCS resumes, model only, VCS=NOT_RUN");

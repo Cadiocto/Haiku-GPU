@@ -121,25 +121,55 @@ static int child(int argc,char** argv)
 }
 int main(int argc,char** argv)
 {
-	if (argc==2 && (!strcmp(argv[1],"--copy-avc") || !strcmp(argv[1],"--copy-hevc"))) {
+	using n150_stream::Connection;
+	const auto mode=n150_stream::copyMode(argc==2 ? argv[1]:nullptr);
+	if (mode!=Connection::General) {
 		assert(!getenv("RENKU_N150_PRIVATE_VA"));
-		const bool avc=!strcmp(argv[1],"--copy-avc");
+		const bool avc=mode==Connection::TrustedHighIp;
+		const bool hcp=mode==Connection::TrustedHcpIp;
+		const bool vp9=!avc && !hcp;
 		FILE* input=fopen("setting","r");
 		int profile,ten,count;
 		assert(input && fscanf(input,"%d%d%d",&profile,&ten,&count)==3 && !fclose(input));
 		assert(count==8);
-		TransportDriver driver(VAProfile(profile),ten,avc,!avc);
+		const bool wrong=!access("copy-depth",F_OK);
+		if (vp9) {
+			assert(mode==(ten ? Connection::CopyVp9_10:Connection::CopyVp9_8)
+				&& profile==(ten ? VAProfileVP9Profile2:VAProfileVP9Profile0));
+			if (wrong) {
+				ten=!ten;
+				profile=ten ? VAProfileVP9Profile2:VAProfileVP9Profile0;
+			}
+		}
+		TransportDriver driver(VAProfile(profile),ten,avc,hcp);
+		if (vp9) driver.route=[](TransportDriver& d,renku_vld_control& q) {
+			if (q.in.op==RENKU_VLD_READ) {
+				d.expectReplay=d.reads==8;
+				assert(d.waits==d.issued && d.reads<=8);
+				if (d.expectReplay) assert(d.issued==8 && q.in.sequence<8);
+				else assert(q.in.sequence==d.reads+1);
+			}
+			const auto route=d.route;
+			d.route=nullptr;
+			const auto rc=d.transport(q);
+			d.route=route;
+			return rc;
+		};
 		driver.codedWidth=256;
 		driver.codedHeight=144;
 		if (!access("copy-lost",F_OK)) driver.fault=TransportDriver::LostSubmit;
 		if (!access("copy-short",F_OK)) driver.fault=TransportDriver::ShortRead;
-		const auto rc=n150_stream::copyStream(avc ? n150_stream::Connection::TrustedHighIp
-			:n150_stream::Connection::TrustedHcpIp);
+		const auto rc=n150_stream::copyStream(mode);
+		if (wrong) {
+			assert(vp9 && rc && !driver.issued && !driver.allocated && !driver.context);
+			fprintf(stderr,"VP9_DEPTH_REJECT bind=0 submit=0\n");
+			return 1;
+		}
 		if (driver.fault!=TransportDriver::None) {
 			assert(rc && driver.issued==1 && driver.reads==unsigned(driver.fault==TransportDriver::ShortRead));
 			return 1;
 		}
-		assert(!rc && driver.reads==8 && driver.issued==8 && driver.waits==8
+		assert(!rc && driver.reads==(vp9 ? 9u:8u) && driver.issued==8 && driver.waits==8
 			&& !driver.context && driver.freed==driver.allocated);
 		return 0;
 	}

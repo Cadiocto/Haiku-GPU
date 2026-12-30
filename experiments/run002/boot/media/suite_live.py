@@ -29,7 +29,8 @@ COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sl
 # A byte-for-byte match to a staged package is insufficient if that
 # package lacked a manual entry point. Inspect the files from the ISO.
 MANUAL = {
-    'data/n150-direct/N150Player': (b'--suite-window', b'N150_PLAYER_FRAME ', b'N150_PLAYER_WINDOW '),
+    'data/n150-direct/N150Player': (b'--suite-window', b'N150_PLAYER_FRAME ', b'N150_PLAYER_WINDOW ',
+        b'--suite-av', b'N150_AV_METRICS ', b'N150_AV_RESULT ', b'N150_AV_ROUTE ', b'n150-av-reference.mkv'),
     'data/n150-va/iris-client': (b'IRIS_FD file=',),
     'data/n150-va/n150-va-direct': (b'N150_VA_OPEN clip=', b'N150_DECODE clip='),
 }

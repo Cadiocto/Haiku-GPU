@@ -39,43 +39,48 @@
 +			char v1[]="/boot/system/data/n150-va/n150-va-link-check";
 +			char v2[]="/boot/system/data/n150-va/n150-va-direct";
 +			char* path=direct ? v2:v1;
-@@ -45 +73,4 @@
+@@ -45 +73,7 @@
 -			char option[]="--decode";
 +			char mode1[]="--decode",mode2[]="--direct";
 +			char avc[]="--copy-avc",hevc[]="--copy-hevc";
-+			char* option=copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
++			char vp9_8[]="--copy-vp9-8",vp9_10[]="--copy-vp9-10";
++			char* option=connection==n150_direct::copyVp9_8 ? vp9_8
++				:connection==n150_direct::copyVp9_10 ? vp9_10
++				:copy ? (connection==n150_direct::copyHighIp ? avc:hevc)
 +				:direct ? mode2:mode1;
-@@ -79 +110,2 @@
+@@ -79 +113,2 @@
 -			|| exchange(q,context.extradata,nullptr)!=0) {
 +			|| exchange(q,context.extradata,nullptr)!=0
 +			|| (observe && !observe(1,child,0,0))) {
-@@ -83,0 +116,3 @@
+@@ -83,0 +119,5 @@
 +		if (copy)
 +			fprintf(stderr,"N150_MEDIAKIT open=OK codec=%s worker=%ld output=RAM submit=NOT_RUN\n",
++				connection==n150_direct::copyVp9_8 ? "VP9_8":
++				connection==n150_direct::copyVp9_10 ? "VP9_10":
 +				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
-@@ -114 +149,2 @@
+@@ -114 +154,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -143,0 +180 @@
+@@ -143,0 +185 @@
 +		if (observe && !observe(ok ? 2:3,child,received,bytes)) ok=false;
-@@ -154 +191,3 @@
+@@ -154 +196,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:version;
-@@ -158,0 +198,2 @@
+@@ -158,0 +203,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +201 @@
+@@ -159,0 +206 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +203 @@
+@@ -161 +208 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +213 @@
+@@ -171 +218 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +218,11 @@
+@@ -175,0 +223,11 @@
 +		if (claim) {
 +			if (r.bytes) return fail();
 +			// Metadata for negotiation only. This AVFrame has no pixel
@@ -87,7 +92,7 @@
 +			held=true;
 +			return 0;
 +		}
-@@ -205,0 +259,5 @@
+@@ -205,0 +264,5 @@
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;
 +	n150_direct::Claim claim=nullptr;

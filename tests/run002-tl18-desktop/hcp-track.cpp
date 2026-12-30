@@ -49,4 +49,38 @@ int main()
 	bad=p; bad.format=AV_PIX_FMT_YUV420P; check(bad,false);
 	bad=p; bad.format=AV_PIX_FMT_YUV444P10LE; check(bad,false);
 	puts("PASS HCP Track metadata, modes, depth, dimensions, field order, delay, codec");
+	assert(!requestedConnection("renku-vp9-copy") && !requestedConnection("--copy-vp9-10"));
+	context.codec_id=AV_CODEC_ID_VP9;
+	p.codec_id=AV_CODEC_ID_VP9;
+	p.width=256;
+	p.height=144;
+	p.field_order=AV_FIELD_UNKNOWN;
+	p.profile=AV_PROFILE_VP9_2;
+	const auto tile=[&](AVCodecParameters value,uint32_t expected) {
+		assert(vp9Copy(value)==expected);
+		const uint32_t choices[]={copyVp9_8,copyVp9_10};
+		for (auto mode:choices) {
+			remember(data,value,mode);
+			assert(restore(data,context,mode)==(mode==expected));
+			assert(playbackConnection("auto-direct",true,data)==(mode==expected ? mode:0));
+			assert(!playbackConnection("auto-direct",false,data));
+			assert(!matchesCodec(mode,1) && !matchesCodec(mode,2) && !matchesCodec(mode,8));
+			Track t{};
+			t.reserved=mode;
+			assert(!t.valid());
+		}
+	};
+	tile(p,copyVp9_10);
+	p.field_order=AV_FIELD_PROGRESSIVE;
+	tile(p,copyVp9_10);
+	p.profile=AV_PROFILE_VP9_0;
+	tile(p,0);
+	p.format=AV_PIX_FMT_YUV420P;
+	tile(p,copyVp9_8);
+	bad=p; bad.field_order=AV_FIELD_TT; tile(bad,0);
+	bad=p; bad.profile=AV_PROFILE_VP9_2; tile(bad,0);
+	bad=p; bad.codec_id=AV_CODEC_ID_AV1; tile(bad,0);
+	bad=p; bad.width=254; tile(bad,0);
+	bad=p; bad.video_delay=1; tile(bad,0);
+	puts("PASS VP9 exact track depths, no string override, rejected on Direct wire");
 }

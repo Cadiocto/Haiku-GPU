@@ -19,8 +19,10 @@ struct NativeVcsSelection {
 		// exact bit depth before accepting any compressed packet.
 		if (!strcmp(mode,"--verify-stream hevc-m") || !strcmp(mode,"--copy-hevc"))
 			return measured&hevc;
-		if (!strcmp(mode,"--verify-stream vp9-8")) return measured&RENKU_VP9_0;
-		if (!strcmp(mode,"--verify-stream vp9-10")) return measured&RENKU_VP9_2;
+		if (!strcmp(mode,"--verify-stream vp9-8") || !strcmp(mode,"--copy-vp9-8"))
+			return measured&RENKU_VP9_0;
+		if (!strcmp(mode,"--verify-stream vp9-10") || !strcmp(mode,"--copy-vp9-10"))
+			return measured&RENKU_VP9_2;
 		if ((!strcmp(mode,"--verify-stream h264-i") || !strcmp(mode,"--copy-avc")
 			|| !strcmp(mode,"--direct")) && (measured&avc)==avc) return avc;
 		return 0;

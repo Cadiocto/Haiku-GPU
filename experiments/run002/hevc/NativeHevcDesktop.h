@@ -276,7 +276,7 @@ private:
 		const auto rc=q.poll(q.cookie,e,tag,serial,ns,r);
 		if (rc!=B_OK || !r.complete) return rc;
 		if (!r.tag.equals(tag) || r.serial!=serial || !r.idle || !r.statusRead || r.mfxErrors
-			|| r.avpRoot || r.avpErrors
+			|| r.hasAvp()
 			|| r.hcpRoot!=d.image.vm.root || !d.backing->stamped(e,serial)) return B_BAD_DATA;
 		const auto parked=q.park(q.cookie,e);
 		if (parked!=B_OK) return parked;

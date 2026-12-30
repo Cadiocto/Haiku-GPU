@@ -497,9 +497,8 @@ int main(int argc,char** argv)
 {
 #ifdef LIBAVCODEC_VERSION_MAJOR
 	const bool cpuOnly=argc==2 && argv && argv[1] && !strcmp(argv[1],"--verify-cpu-corpus");
-	const bool copyAvc=argc==2 && argv && argv[1] && !strcmp(argv[1],"--copy-avc");
-	const bool copyHcp=argc==2 && argv && argv[1] && !strcmp(argv[1],"--copy-hevc");
-	if (cpuOnly || copyAvc || copyHcp
+	const auto copy=n150_stream::copyMode(argc==2 && argv ? argv[1]:nullptr);
+	if (cpuOnly || copy!=n150_stream::Connection::General
 		|| (argc==3 && argv && argv[1] && argv[2] && !strcmp(argv[1],"--verify-stream"))) {
 		if (getuid()!=geteuid() || getgid()!=getegid()
 			|| !privateImage(reinterpret_cast<void*>(avcodec_version),"/boot/system/data/n150-va/libavcodec.so.60")
@@ -508,9 +507,8 @@ int main(int argc,char** argv)
 		if (cpuOnly) return n150_verify::cpuCorpus();
 		// No RCS or EGL acquisition on the ordinary Media Kit copy path.
 		// VCS owns decode. The player still converts and publishes in RAM.
-		if (copyAvc || copyHcp)
-			return n150_stream::copyStream(copyAvc ? n150_stream::Connection::TrustedHighIp
-				:n150_stream::Connection::TrustedHcpIp);
+		if (copy!=n150_stream::Connection::General)
+			return n150_stream::copyStream(copy);
 		for (const auto& clip:n150_verify::clips)
 			if (!strcmp(clip.name,argv[2])) return n150_verify::Probe(clip).run();
 		return 1;

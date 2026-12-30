@@ -32,7 +32,7 @@ arch=$("$cxx" -dumpmachine)
 test "$arch" = x86_64-linux-gnu
 flags=('-D__GLIBC_PREREQ(x,y)=0' -D__HAIKU__ -U__linux__ -DHAIKU_TARGET_PLATFORM_HAIKU
     -nostdinc -std=c++17 -Wno-multichar -fno-strict-aliasing -fPIC -O2 -Wall -Wextra -Werror
-    -Wno-missing-field-initializers -Wno-empty-body -Wno-unused-parameter -fno-exceptions -fno-rtti -include "$tmp/cxx.h")
+    -Wno-missing-field-initializers -Wno-empty-body -Wno-unused-parameter -fno-exceptions -include "$tmp/cxx.h")
 
 for part in . interface media_node_framework media_node_framework/audio media_node_framework/video playlist supplier support settings; do
     flags+=(-iquote "$app/$part")
@@ -54,7 +54,7 @@ done
 
 objects=()
 
-for unit in Controller playlist/PlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,video/VideoProducer,video/VideoConsumer}; do
+for unit in MainApp Controller VideoView playlist/PlaylistItem playlist/FilePlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,video/VideoProducer,video/VideoConsumer}; do
     obj="$tmp/${unit##*/}.o"
     "$cxx" "${flags[@]}" -c "$app/$unit.cpp" -o "$obj"
     objects+=("$obj")

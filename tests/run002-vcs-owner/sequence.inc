@@ -8,6 +8,9 @@ enum Case { Good, Luma, Chroma, CorruptReference, StaleSlot, Error, MissingStamp
 	HcpPublish, HcpWrongResume, HcpWrongY, HcpSecondUv, HcpReturn, HcpNoPause, HcpBadBoard,
 #ifdef N150_DESKTOP_TILE_FILE
 	Vp9Publish, Vp9Y, Vp9Uv, Vp9Retained, Vp9Cabac, Vp9Dec, Vp9WrongResume, Vp9Return,
+#ifdef N150_TILE_OWNER_TEST
+	AvpGood, AvpBusy, AvpError, AvpStatusMbz, AvpUnitMbz, AvpY, AvpUv, AvpRetained, AvpNoCdf,
+#endif
 #endif
 	Count };
 static VideoEngine api;

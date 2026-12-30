@@ -177,12 +177,24 @@ ffmpeg -v error -xerror -nostdin -y -threads 1 -i cpu-high10.mkv -pix_fmt yuv420
 [[ $(grep -c '^N150_MEDIAKIT source=cpu reason=unsupported-format codec=h264$' cpu.log) == 3 ]]
 if [[ ${N150_TEST_RENKU_IP:-0} != 0 || ${N150_TEST_RENKU_HCP:-0} != 0 || ${N150_TEST_COPY:-0} != 0 ]]; then
     python3 -B "$here/../research/tl18-coordination/video-139/prepare.py" corpus
-    for name in h264-ip hevc-main hevc-main10; do
+    for name in h264-ip hevc-main hevc-main10 vp9-8 vp9-10; do
         codec=hevc
         bits=8
         if [[ $name == h264-ip ]]; then codec=h264; fi
-        if [[ $name == hevc-main10 ]]; then bits=10; fi
+        if [[ $name == vp9-* ]]; then codec=vp9; fi
+        if [[ $name == *10 ]]; then bits=10; fi
         N150_TEST_COPY_CLIP=1 N150_WINDOW=1 ./unexported "corpus/$name.mkv" "$codec" "$bits"
+    done
+    for bits in 8 10; do
+        cp "corpus/vp9-$bits.mkv" appended.mkv
+        printf x >>appended.mkv
+        N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_COPY_NEGATIVE=1 ./unexported appended.mkv vp9 "$bits"
+        touch copy-depth
+        N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_COPY_DEPTH=1 \
+            ./unexported "corpus/vp9-$bits.mkv" vp9 "$bits" 2>depth.log
+        grep -Fxq 'N150_MEDIAKIT source=cpu reason=direct-unavailable codec=vp9' depth.log
+        grep -Fxq 'VP9_DEPTH_REJECT bind=0 submit=0' depth.log
+        rm copy-depth
     done
     N150_TEST_COPY_CLIP=1 N150_WINDOW=1 N150_TEST_OBSERVE=1 ./player corpus/h264-ip.mkv h264 8
     cp corpus/h264-ip.mkv appended.mkv

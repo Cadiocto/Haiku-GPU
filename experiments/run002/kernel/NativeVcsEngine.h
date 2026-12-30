@@ -21,9 +21,16 @@ struct VcsRetirement {
 	// HCP reads different registers. Never reinterpret MFX status as HCP.
 	uint64_t hcpRoot=0;
 	uint32_t hcpErrors=0,hcpConcealed=0;
-	// AVP has a distinct decode status register. No HCP mask applies.
+	// AVP_STATUS and AVP_UNIT_DONE are independent, poisoned samples.
+	// An absent second store must never look like a quiet pair.
 	uint64_t avpRoot=0;
-	uint32_t avpErrors=0;
+	uint32_t avpStatus=UINT32_MAX,avpUnitDone=UINT32_MAX;
+	bool hasAvp() const {
+		return avpRoot || avpStatus!=UINT32_MAX || avpUnitDone!=UINT32_MAX;
+	}
+	bool avpQuiet() const {
+		return avpRoot && !avpStatus && !avpUnitDone;
+	}
 };
 struct VcsOwner {
 	void* cookie;
