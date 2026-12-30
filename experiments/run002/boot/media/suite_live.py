@@ -15,8 +15,13 @@ VIDEO = ROOT/'research/tl18-coordination/video-139'
 BASE = 'data/n150-test/'
 HELPER = 'n150_suite_report'
 AV_NAME = 'n150-av-reference.mkv'
-AV_PATH = 'data/'+AV_NAME
 AV_SHA = 'fe8a4cd486bfa8175441d67442ad3c3573123d3b7fe7addc23494e1653748983'
+AV_SPECS = {
+    25: (AV_NAME, 4709275, AV_SHA),
+    30: ('n150-av-30.mkv', 12869154, '59e24e9cab7566fd40192956f3d5f78052334324545fbe3523e73f12d34c3b03'),
+    60: ('n150-av-60.mkv', 13109235, '15436bddb401df4aeb083b9fcf051cc0592a4d2dea7f01b62feb1d1e4f0a11d9'),
+}
+AV_ASSETS = {'data/'+name: (size, digest) for name, size, digest in AV_SPECS.values()}
 AV_DRIVER = 'add-ons/kernel/drivers/bin/hda'
 AV_ALIAS = 'add-ons/kernel/drivers/dev/audio/hmulti/hda'
 AV_ADDON = 'add-ons/media/hmulti_audio.media_addon'
@@ -31,7 +36,8 @@ COMMANDS = ('/bin/sh', '/bin/bash', '/bin/cp', '/bin/mkdir', '/bin/mv', '/bin/sl
 # package lacked a manual entry point. Inspect the files from the ISO.
 MANUAL = {
     'data/n150-direct/N150Player': (b'--suite-window', b'N150_PLAYER_FRAME ', b'N150_PLAYER_WINDOW ',
-        b'--suite-av', b'N150_AV_METRICS ', b'N150_AV_RESULT ', b'N150_AV_ROUTE ', b'n150-av-reference.mkv'),
+        b'--suite-av', b'N150_AV_METRICS ', b'N150_AV_RESULT ', b'N150_AV_ROUTE ', b'n150-av-reference.mkv',
+        b'--suite-av30', b'--suite-av60', b'N150_AV_MINUTE ', b'n150-av-30.mkv', b'n150-av-60.mkv'),
     'data/n150-va/iris-client': (b'IRIS_FD file=',),
     'data/n150-va/n150-va-direct': (b'N150_VA_OPEN clip=', b'N150_DECODE clip='),
 }
@@ -40,28 +46,32 @@ REPORT = (b'N150_STATS', b'N150_PACING ', b'N150_SCREEN ', b'N150_COPIES ', b'N1
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
 
 
-def av_clip():
+def av_clip(fps=25):
     # Keep seven codec vectors and their BUILD.txt unchanged. Reconstitute
     # a separate, byte-identical clip even on runners without an encoder.
-    fixture = Path(__file__).with_name(AV_NAME+'.xz.b64')
+    name, size, digest = AV_SPECS[fps]
+    fixture = Path(__file__).with_name(name+'.xz.b64')
     raw = base64.b64decode(b''.join(fixture.read_bytes().splitlines()), validate=True)
     stream = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=128 << 20)
-    clip = stream.decompress(raw, max_length=4709276)
-    if not stream.eof or stream.unused_data or len(clip) != 4709275 or sha256(clip).hexdigest() != AV_SHA:
+    clip = stream.decompress(raw, max_length=size+1)
+    if not stream.eof or stream.unused_data or len(clip) != size or sha256(clip).hexdigest() != digest:
         raise ValueError('bad private A/V fixture')
     return clip
 
 
-def verify_av(clip, tree, owners, va):
-    va.require(sha256(clip).hexdigest() == AV_SHA and owners.get(AV_PATH) == 'haiku'
-               and tree.files.get(AV_PATH) == 0o644, 'private A/V fixture')
+def verify_av(assets, tree, owners, va):
+    va.require(assets == AV_ASSETS, 'missing or stale private A/V fixture')
+    for path in AV_ASSETS:
+        va.require(owners.get(path) == 'haiku' and tree.files.get(path) == 0o644,
+                   'private A/V fixture '+path)
     va.require(tree.resolve('/boot/system/'+AV_ALIAS) == AV_DRIVER
                and owners.get(AV_DRIVER) == owners.get(AV_ALIAS) == 'haiku'
                and AV_DRIVER in tree.files, 'private A/V audio driver')
     for plugin in (AV_ADDON, AV_PCM):
         va.require(owners.get(plugin) == 'haiku' and plugin in tree.images,
                    'private A/V audio dependency '+plugin)
-    print('N150_AV_ASSET=PASS SHA256='+AV_SHA+' HDA=STOCK HMULTI=STOCK PCM=STOCK OUTPUT=UNMEASURED')
+    for fps, (name, _, digest) in AV_SPECS.items():
+        print(f'N150_AV_ASSET=PASS FPS={fps} SHA256={digest} HDA=STOCK HMULTI=STOCK PCM=STOCK OUTPUT=UNMEASURED')
 
 
 def files(candidate, va):
@@ -83,8 +93,9 @@ def install(root, candidate, check, va):
     dest = root/'data/system/data/n150-test-files'
     va.require(dest.resolve() == dest and not dest.is_symlink(), 'suite directory')
     dest.mkdir()
-    (dest/AV_NAME).write_bytes(av_clip())
-    (dest/AV_NAME).chmod(0o644)
+    for fps, (name, _, _) in AV_SPECS.items():
+        (dest/name).write_bytes(av_clip(fps))
+        (dest/name).chmod(0o644)
     for name, data in payload.items():
         (dest/name).write_bytes(data)
         (dest/name).chmod(0o644)
@@ -101,7 +112,7 @@ def install(root, candidate, check, va):
     return ('AddDriversToPackage audio hmulti : hda ;\n'
             'AddFilesToPackage add-ons media : hmulti_audio.media_addon ;\n'
             'AddFilesToPackage add-ons media plugins : raw_decoder ;\n'
-            'local n150AV = <tl18-av-file>'+AV_NAME+' ;\n'
+            'local n150AV = '+' '.join('<tl18-av-file>'+spec[0] for spec in AV_SPECS.values())+' ;\n'
             'SEARCH on $(n150AV) = [ FDirName $(HAIKU_TOP) data system data n150-test-files ] ;\n'
             'AddFilesToPackage data : $(n150AV) ;\n'
             'local n150Tests =\n\t'+'\n\t'.join(sorted(payload))+'\n\t;\n'

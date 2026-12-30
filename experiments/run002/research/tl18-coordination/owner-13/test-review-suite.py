@@ -109,6 +109,22 @@ def main(work):
             assert key in report['rejected'] and key not in report['evidence'], (key, report)
         rejected += 1
 
+    # Long captures can contain a clock, audio and video row for every
+    # delivery. Only the two one-minute traces get the extended line budget.
+    for key, n, expected in (('av.log',20001,False), ('av30.log',70000,True),
+                             ('av60.log',70001,False), ('av60.log',0,False)):
+        archive = work/'bounds.zip'
+        with zipfile.ZipFile(archive, 'w') as stream:
+            for label in ('BUILD.txt', 'SUMMARY.txt'):
+                stream.writestr(label, 'x')
+            stream.writestr(key, b'x\n'*n if n else b'x'*((12<<20)+1))
+        try:
+            API['read_zip'](archive)
+        except ValueError as exc:
+            assert not expected and str(exc) == 'invalid log '+key
+            rejected += 1
+        else:
+            assert expected
     for mode in ('normal', 'iris', 'media', 'avc_ok', 'vp9_ok', 'between_layers', 'measured', 'reject_trace'):
         path = produce(work, mode)
         result = cli(path, 0)
@@ -185,6 +201,8 @@ def main(work):
             change('kernel.log', 'bytes=3032 objects=14', 'bytes=3024 objects=14', 'GL triangle')
             change('av.log', 'phase=output', 'phase=complete', 'Release')
             change('av.log', 'decode=CPU', 'decode=GPU', 'Release')
+            change('av30.log', 'closed=1', 'closed=0', 'Release')
+            change('av60.log', 'scanout=UNMEASURED', 'scanout=OK', 'Release')
             assert checks['GL compute']['completions'] == [2, 2] and checks['GL texture']['files'] == [55, 56]
             assert checks['h264-ip']['observed_with_bootstrap'] == 11
             assert result['mixed']['parked_serial'] == 19 and result['mixed']['prior_file'] == 90

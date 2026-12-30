@@ -204,21 +204,25 @@ index f665005..efc7196 100644
 +			bigtime_t			fStartupLead;
 +			BReference<N150PlaybackTrace> fTiming;
 diff --git a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
-index d9513ff..7640119 100644
+index d9513ff..21432ff 100644
 --- a/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
 @@ -65,0 +66 @@ VideoConsumer::VideoConsumer(const char* name, BMediaAddOn* addon,
 +	  fTiming(manager ? manager->PlaybackTrace() : NULL),
-@@ -656,0 +658,2 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
+@@ -653,0 +655,3 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
++				if (fTiming.IsSet() && N150PlaybackTrace::Rate() && !offline)
++					fTiming->Record("BITMAP_STAGE", buffer->Header()->time_source,
++						at, fBitmap[index]->BitsLength(), previous, shared ? 1 : 0);
+@@ -656,0 +661,2 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
 +					if (N150PlaybackTrace::Suite())
 +						N150PlaybackTrace::VideoPTS() = offline ? -1 : at;
-@@ -657,0 +661,5 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
+@@ -657,0 +664,5 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
 +					if (N150PlaybackTrace::Suite())
 +						N150PlaybackTrace::VideoPTS() = -1;
 +					if (fTiming.IsSet() && !offline)
 +						fTiming->Record("BITMAP_CALL", buffer->Header()->time_source,
 +							at, 0, previous, shared ? 1 : 0);
-@@ -683,0 +692,3 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
+@@ -683,0 +695,3 @@ VideoConsumer::_HandleBuffer(BBuffer* buffer, int32 retry)
 +	if (fTiming.IsSet())
 +		fTiming->Record("BITMAP_DROP", buffer->Header()->time_source,
 +			at, 0, previous, retry);

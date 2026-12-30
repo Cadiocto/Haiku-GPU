@@ -21,7 +21,7 @@ PROFILES = {'h264-ip': 1024, 'hevc-main': 8, 'hevc-main10': 16, 'vp9-8': 32,
             'vp9-10': 64, 'av1-8': None, 'av1-10': None}
 BOOT = ['RENKU-N150-'+n+'.txt' for n in ('EARLY', 'RUN002', 'ROUTE')]
 STAGES = 'owner_module pci_reserve n150_open attach desktop_start desktop_bind'.split()
-RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish av'.split()
+RUNS = 'cpu view server rcs resume vcs return loader reference compute draw texture triangle video mixed main mainback ten tenback mainclip tenclip vpzero vpzeroback vptwo vptwoback vpclip deepclip finish av av30 av60'.split()
 NAMES = {'SUMMARY.txt', 'RESULTS.tsv', 'BUILD.txt', *BOOT, 'metrics.txt', 'protocol.txt', 'video/SUMMARY.txt'}
 NAMES.update(s+'.log' for s in RUNS + ['kernel', 'before', 'desktop', 'after', 'mixed-kernel', 'hcp-kernel', 'final'])
 NAMES.update('video/'+s+'.log' for s in ['player', 'window', *PROFILES])
@@ -88,7 +88,10 @@ def read_zip(path):
                         'local header mismatch')
                 pos += 30+len(name)+entry.file_size
                 data = z.read(entry)  # reads the complete member and checks CRC32
-                require(len(data) == entry.file_size and b'\0' not in data and data.count(b'\n') <= 20000,
+                minute = name in ('av30.log', 'av60.log')
+                require(len(data) == entry.file_size and b'\0' not in data and
+                        (not minute or len(data) <= 12 << 20) and
+                        data.count(b'\n') <= (70000 if minute else 20000),
                         'invalid log '+name)
                 files[name] = data
             require(pos == offset and length == sum(46+len(s) for s in files), 'unexpected ZIP data')
@@ -351,7 +354,7 @@ def protocol(files, sid, build):
     for row in records[1:-1]:
         if not row.startswith(('begin ', 'end ')):
             continue
-        m = re.fullmatch(r'(begin|end) ([a-z]+)(?: rc=([0-9]+))? seconds=([0-9]+)', row)
+        m = re.fullmatch(r'(begin|end) ([a-z]+[0-9]*)(?: rc=([0-9]+))? seconds=([0-9]+)', row)
         require(m and m[2] in RUNS and int(m[4]) >= stamp, 'command order')
         stamp = int(m[4])
         if m[1] == 'begin':
@@ -370,12 +373,12 @@ def summary(files, build):
     require(records[0] == 'N150 '+build[:10]+'  |  scanout timing unmeasured', 'summary build')
     result = {}
     labels = ['2D / Layers', '2D', 'Layers', 'Window', 'CPU', 'RCS0', 'VCS0 IP', 'EGL reference',
-              'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
+              'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', 'Audio30', 'Audio60', 'Mixed', 'Release', 'HCP Main', 'HCP Main10', 'VP9 Profile0', 'VP9 Profile2', 'Video suite', *PROFILES]
     for line in records[1:]:
         m = re.fullmatch('('+'|'.join(labels)+') +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)', line)
         require(m and m[1] not in result, 'invalid or duplicate summary item')
         result[m[1]] = m[2]
-    required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', *PROFILES}
+    required = {'RCS0', 'VCS0 IP', 'EGL reference', 'GL compute', 'GL draw', 'GL texture', 'GL triangle', 'Audio', 'Audio30', 'Audio60', *PROFILES}
     require(required <= result.keys() and ('2D / Layers' in result or {'2D', 'CPU', 'Layers'} <= result.keys()),
             'missing summary items')
     return result
@@ -396,6 +399,8 @@ def result_index(files, build, claims):
               'EGL reference': ('EGL', 'CPU', 'reference.log'), 'HCP Main': ('decode', 'VCS0', 'mainclip.log'), 'HCP Main10': ('decode', 'VCS0', 'tenclip.log'),
               'VP9 Profile0': ('decode', 'VCS0', 'vpclip.log'), 'VP9 Profile2': ('decode', 'VCS0', 'deepclip.log'),
               'Audio': ('MediaKit_audio', 'CPU', 'av.log'),
+              'Audio30': ('MediaKit_audio', 'CPU', 'av30.log'),
+              'Audio60': ('MediaKit_audio', 'CPU', 'av60.log'),
               'Release': ('session', 'owner', 'finish.log'),
               'Mixed': ('MediaKit_windows', 'UNKNOWN', 'mixed.log'),
               'Video suite': ('loader', 'UNKNOWN', 'video.log')}
@@ -1062,19 +1067,25 @@ def review(path, expected=None):
         owner = report['owner'] = snapshot(log)
         if any(s == 'PASS' for s in claims.values()):
             report['release'] = terminal(files, codes, claims, owner)
-        if claims.get('Release') == 'PASS':
-            import runpy
-            parser = Path(__file__).resolve().parents[3]/'integration/review-av.py'
-            require(parser.is_file() and 'av' in codes, 'missing audio reference')
-            av = report['audio'] = runpy.run_path(str(parser))['evaluate_capture'](files['av.log'])
-            require((claims['Audio'], codes['av']) ==
+        import runpy
+        parser = Path(__file__).resolve().parents[3]/'integration/review-av.py'
+        require(parser.is_file(), 'missing audio reviewer')
+        evaluate = runpy.run_path(str(parser))['evaluate_capture']
+        for suffix in ('','30','60'):
+            label, key = 'Audio'+suffix, 'av'+suffix
+            path = key+'.log'
+            if claims.get('Release') != 'PASS':
+                require(key not in codes and path not in files and claims[label] == 'NOT TESTED',
+                        'audio before release')
+                continue
+            require(key in codes, 'missing audio capture')
+            options = {'fps': int(suffix)} if suffix else {}
+            av = report['audio'+suffix] = evaluate(files[path], **options)
+            require((claims[label], codes[key]) ==
                     (('SOFTWARE', 0) if av['state'] == 'RECORDED' else ('BLOCKED', 2)), 'audio result')
             if av['state'] == 'BLOCKED':
-                require(one(lines(files, 'SUMMARY.txt'), 'Audio ') == 'Audio BLOCKED  phase='+av['phase'],
+                require(one(lines(files, 'SUMMARY.txt'), label+' ') == label+' BLOCKED  phase='+av['phase'],
                         'audio refusal phase')
-        else:
-            require('av' not in codes and 'av.log' not in files and claims['Audio'] == 'NOT TESTED',
-                    'audio before release')
         if service.get('measured') and service['iris'] == 'ready':
             report['iris_refused'] = refused_iris(files, log, codes, claims, owner)
         report['render_pci'] = render_pci(log, start, owner['gen'])

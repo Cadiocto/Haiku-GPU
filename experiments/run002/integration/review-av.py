@@ -125,20 +125,136 @@ def measure(rows, clock):
         q(cadence, 99), paused, counts["SEEK_HANDLED"], len(items), 1)))
 
 
-def evaluate_capture(text):
+MINUTE_FIELDS = ("fps clock publications max_clock_gap_us startup_us warmup_us window_us "
+                 "media_us real_us cpus player_cpu_us system_busy_us player_milli_cores "
+                 "system_busy_permille expected views view_span_us skipped_ids repeated_ids "
+                 "bad_ids video_events_lost audio_misses samples paired abs_av_p95_us abs_av_p99_us "
+                 "sync_late_p95_us sync_late_p99_us cadence_p50_us cadence_p95_us cadence_p99_us "
+                 "cadence_max_us long_intervals longest_run bitmap_stages shared_stages "
+                 "bitmap_copy_bytes").split()
+MINUTE = re.compile("N150_AV_MINUTE"+"".join(" "+k+"=("+NUMBER+")" for k in MINUTE_FIELDS))
+
+
+def minute(rows, clock, fps):
+    counts = Counter(r.type for r in rows)
+    for name in ("RATE_OPEN", "RATE_START", "RATE_END", "OPEN_REQUEST", "OPEN_RESULT"):
+        require(counts[name] == 1, "missing or repeated "+name)
+    require(not any(counts[k] for k in ("SEEK", "PAUSE_REQUEST", "REPLAY", "DIRECT_RETURN")),
+            "interruption in steady test")
+    when = {r.type: i for i, r in enumerate(rows) if r.type.startswith("RATE_") or r.type.startswith("OPEN_")}
+    require(when["RATE_OPEN"] < when["OPEN_REQUEST"] < when["OPEN_RESULT"]
+            < when["RATE_START"] < when["RATE_END"] and not rows[when["OPEN_RESULT"]].detail,
+            "bad startup sequence")
+    launch, start, end = [rows[when["RATE_"+s]] for s in ("OPEN", "START", "END")]
+    require(launch.source == fps and 0 <= launch.pts < start.pts < end.pts and
+            0 <= launch.local <= start.local < end.local, "invalid rate or timestamps")
+    require(1 <= start.source == end.source <= 64 and
+            0 <= start.observed <= end.observed and 0 <= start.detail <= end.detail and
+            0 <= start.duration < end.duration, "invalid CPU readings")
+    cpus = start.source
+    wall = end.duration-start.duration
+    player, busy = end.observed-start.observed, end.detail-start.detail
+    require(60000000 <= wall <= 90000000 and end.pts-start.pts >= 59500000
+            and max(player, busy) <= wall*cpus+1000000, "invalid CPU interval")
+    for marker in (start, end):
+        require(0 <= marker.local-marker.duration <= 1000000, "stale CPU snapshot")
+    losses = misses = skipped = duplicates = bad = shared = copied = stages = 0
+    samples = streak = longest = missed = 0
+    first = start_sync = previous = previous_id = stage = None
+    clocks, cadence, skew, late, starts, spans = [], [], [], [], [], []
+    stop = start.pts+60000000
+    for i, r in enumerate(rows):
+        phase = 6 if i < when["RATE_START"] else 7 if i < when["RATE_END"] else 8
+        if phase == 7:
+            losses += r.type in ("VIDEO_SKIP", "BITMAP_DROP", "VIEW_MISS", "VIDEO_ERROR")
+            misses += r.type in ("AUDIO_CACHE_MISS", "AUDIO_DROP", "AUDIO_MISS", "AUDIO_SILENCE")
+        if r.type == "OUTPUT_CLOCK":
+            require(r.source == clock and r.detail == phase and r.duration > 0 and
+                    0 <= r.observed-r.duration <= 250000 and r.pts >= 0 and
+                    (not clocks or (r.pts > clocks[-1].pts and r.duration > clocks[-1].duration)),
+                    "nonadvancing output clock or incorrect clock window")
+            clocks.append(r)
+        if r.type not in ("AUDIO_SAMPLE", "VIEW_SYNC", "BITMAP_STAGE"):
+            continue
+        require(r.source == clock and r.pts >= 0 and r.observed >= 0, "different output time source")
+        if r.type == "AUDIO_SAMPLE":
+            require(0 < r.duration <= 1000000 and 0 <= r.detail < 3120000
+                    and (not spans or spans[-1].pts+spans[-1].duration <= r.pts), "audio span")
+            spans.append(r)
+            starts.append(r.pts)
+            samples += r.pts < stop and r.pts+r.duration > start.pts
+            continue
+        if r.type == "VIEW_SYNC" and first is None:
+            first = r.observed
+        if not start.pts <= r.pts < stop:
+            continue
+        if r.type == "BITMAP_STAGE":
+            require(r.detail in (0, 1) and 1920*1080*2 <= r.duration <= 16*1024*1024,
+                    "invalid bitmap extent")
+            stage = r.pts
+            stages += 1
+            shared += r.detail
+            copied += 0 if r.detail else r.duration
+            continue
+        require(r.pts == stage and len(late) < 4096 and
+                (previous is None or r.observed >= previous), "missing bitmap or regressing sync")
+        stage = None
+        if previous is None:
+            start_sync = r.observed
+        else:
+            interval = r.observed-previous
+            cadence.append(interval)
+            slow = interval*fps > 1500000
+            missed += slow
+            streak = streak+1 if slow else 0
+            longest = max(longest, streak)
+        previous = r.observed
+        late.append(max(0, r.observed-r.pts))
+        if not 0 <= r.detail < 65*fps or previous_id is not None and r.detail < previous_id:
+            bad += 1
+            continue
+        if previous_id is not None:
+            skipped += max(0, r.detail-previous_id-1)
+            duplicates += int(r.detail == previous_id)
+        previous_id = r.detail
+        ix = bisect_right(starts, r.pts)-1
+        if ix >= 0 and r.pts < starts[ix]+spans[ix].duration:
+            audio = spans[ix].detail*1000000//48000+r.pts-starts[ix]
+            skew.append(abs(r.detail*1000000//fps-audio))
+    publications = sum(r.detail == 7 for r in clocks)
+    require(publications >= 100 and {r.detail for r in clocks} == {6, 7, 8}
+            and clocks[-1].pts >= stop and start_sync is not None and previous-start_sync >= 58000000
+            and len(skew) >= 100 and launch.pts <= first < start.pts, "incomplete minute")
+    max_gap = max(b.duration-a.duration for a, b in zip(clocks, clocks[1:]))
+    values = (fps, clock, publications, max_gap, first-launch.pts, start.pts-launch.pts,
+              60000000, end.pts-start.pts, wall, cpus, player, busy, 1000*player//wall,
+              1000*busy//(wall*cpus), fps*60, len(late), previous-start_sync,
+              skipped, duplicates, bad, losses, misses, samples, len(skew), q(skew, 95),
+              q(skew, 99), q(late, 95), q(late, 99), q(cadence, 50), q(cadence, 95),
+              q(cadence, 99), max(cadence), missed, longest, stages, shared, copied)
+    return dict(zip(MINUTE_FIELDS, values, strict=True))
+
+
+def evaluate_capture(text, fps=0):
+    require(fps in (0, 30, 60), "invalid private A/V rate")
+    fields, pattern, limit = (MINUTE_FIELDS, MINUTE, 12) if fps else (FIELDS, METRICS, 4)
+    require(len(text) <= limit*1024*1024, "oversized A/V capture")
     if isinstance(text, bytes):
         text = text.decode("utf-8", errors="replace")
-    require(len(text) <= 4*1024*1024 and "\x00" not in text, "oversized or invalid A/V capture")
+    require("\x00" not in text, "invalid A/V capture")
     lines = text.splitlines()
     tags = [r for r in lines if "N150_AV_" in r]
     results = [m for r in tags if (m := RESULT.fullmatch(r))]
     routes = [m for r in tags if (m := ROUTE.fullmatch(r))]
-    totals = [m for r in tags if (m := METRICS.fullmatch(r))]
+    totals = [m for r in tags if (m := pattern.fullmatch(r))]
     require(len(results) == 1 and len(routes) <= 1 and len(totals) <= 1
             and len(tags) == 1+len(routes)+len(totals), "unknown or malformed A/V result")
     state, phase = results[0].groups()
     out = dict(state=state, phase=phase, decode="CPU", hardware_verdict="NONE",
                speaker="UNMEASURED", scanout="UNMEASURED")
+    if fps:
+        out["fps"] = fps
+        require(not totals or int(totals[0].group(1)) == fps, "wrong sample rate")
     if state == "BLOCKED":
         require(phase in ("screen_or_roster", "clock", "output", "mixer", "open", "incomplete"),
                 "unknown refusal")
@@ -146,18 +262,20 @@ def evaluate_capture(text):
     require(phase == "complete" and routes and totals, "incomplete result")
     mixer, output, clock = map(int, routes[0].groups())
     require(mixer > 0 and output == clock > 0 and output != mixer, "invalid physical clock route")
-    streams = playback.traces(lines)
+    streams = playback.traces(lines, 65536 if fps else 16384)
     require(len(streams) == 1, "expected one controller")
     (pid, serial), rows = next(iter(streams.items()))
-    observed = measure(rows, clock)
-    reported = dict(zip(FIELDS, map(int, totals[0].groups())))
+    observed = minute(rows, clock, fps) if fps else measure(rows, clock)
+    reported = dict(zip(fields, map(int, totals[0].groups())))
     require(observed == reported, "metric disagreement " +
-            ",".join(k for k in FIELDS if observed[k] != reported[k]))
+            ",".join(k for k in fields if observed[k] != reported[k]))
     return dict(**out, pid=pid, controller=serial, metrics=observed)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: review-av.py av.log")
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit("usage: review-av.py av.log [30|60]")
+    fps = int(sys.argv[2]) if len(sys.argv) == 3 else 0
     with Path(sys.argv[1]).open("rb") as stream:
-        print(json.dumps(evaluate_capture(stream.read(4*1024*1024+1)), sort_keys=True, indent=2))
+        data = stream.read((12 if fps else 4)*1024*1024+1)
+        print(json.dumps(evaluate_capture(data, fps), sort_keys=True, indent=2))

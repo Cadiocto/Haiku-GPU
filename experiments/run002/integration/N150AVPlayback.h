@@ -5,6 +5,7 @@
 #include "EventQueue.h"
 #include "FilePlaylistItem.h"
 #include "N150AVStats.h"
+#include "N150AVMinute.h"
 #include "N150PlaybackTrace.h"
 #include "VideoView.h"
 #include <Application.h>
@@ -116,7 +117,7 @@ public:
 		const int stride=space==B_YCbCr422 ? 2 : (space==B_RGB32 || space==B_RGBA32 ? 4 : 0);
 		const int frame=bitmap->Bounds()==BRect(0,0,1919,1079)
 			? label(static_cast<const uint8_t*>(bitmap->Bits()),bitmap->BitsLength(),
-				bitmap->BytesPerRow(),stride) : -1;
+				bitmap->BytesPerRow(),stride,N150PlaybackTrace::Rate()) : -1;
 		const auto begin=system_time();
 		// The production view takes this recursive looper lock, draws with
 		// DrawBitmapAsync, then releases it. Sync fences the app_server call.
@@ -144,7 +145,11 @@ struct Session {
 		if (!route.acquire()) return 2;
 		phase="clip";
 		entry_ref ref;
-		if (get_ref_for_path("/boot/system/data/n150-av-reference.mkv",&ref)!=B_OK)
+		const auto fps=N150PlaybackTrace::Rate();
+		const char* clip=fps==30 ? "/boot/system/data/n150-av-30.mkv"
+			: fps==60 ? "/boot/system/data/n150-av-60.mkv"
+			: "/boot/system/data/n150-av-reference.mkv";
+		if (get_ref_for_path(clip,&ref)!=B_OK)
 			return 1;
 		PlaylistItemRef a(new(std::nothrow) FilePlaylistItem(ref),true);
 		PlaylistItemRef b(new(std::nothrow) FilePlaylistItem(ref),true);
@@ -167,7 +172,15 @@ struct Session {
 		panel->Show();
 		panel->Unlock();
 		controller->SetVideoView(view);
-		deadline=system_time()+50000000;
+		deadline=system_time()+(fps ? 90000000 : 50000000);
+		if (fps) {
+			trace->Record("RATE_OPEN",fps,route.clock->Now(),system_time());
+			if (!open(a) || !observe(2500000,6) || !sampleCPU("RATE_START")
+				|| !observe(60000000,7) || !sampleCPU("RATE_END")
+				|| !observe(500000,8)) return 2;
+			phase="complete";
+			return 0;
+		}
 		if (!open(a) || !observe(14000000,1)) return 2;
 		trace->Record("PAUSE_REQUEST");
 		controller->Pause();
@@ -179,6 +192,27 @@ struct Session {
 			|| !open(a) || !observe(1500000,5)) return 2;
 		phase="complete";
 		return 0;
+	}
+
+	bool sampleCPU(const char* type)
+	{
+		phase="incomplete";
+		system_info system;
+		cpu_info cpu[64];
+		team_usage_info team;
+		if (get_system_info(&system)!=B_OK || !system.cpu_count || system.cpu_count>64
+			|| get_cpu_info(0,system.cpu_count,cpu)!=B_OK
+			|| get_team_usage_info(getpid(),B_TEAM_USAGE_SELF,&team)!=B_OK
+			|| team.user_time<0 || team.kernel_time<0 || team.user_time>INT64_MAX-team.kernel_time)
+			return false;
+		int64_t active=0;
+		for (unsigned j=0;j<system.cpu_count;++j) {
+			if (cpu[j].active_time<0 || cpu[j].active_time>INT64_MAX-active) return false;
+			active+=cpu[j].active_time;
+		}
+		trace->Record(type,system.cpu_count,route.clock->Now(),system_time(),
+			team.user_time+team.kernel_time,active);
+		return true;
 	}
 
 	bool open(const PlaylistItemRef& item)
@@ -255,8 +289,10 @@ inline int result(int rc,const char* phase,bool closed)
 	return rc;
 }
 
-inline int run()
+inline int run(unsigned fps=0)
 {
+	if (fps && fps!=30 && fps!=60) return result(1,"rate",true);
+	N150PlaybackTrace::Rate()=fps;
 	if (getuid()!=geteuid() || getgid()!=getegid() || unsetenv("RENKU_N150_VAAPI_DEVICE")
 		|| unsetenv("RENKU_N150_PRIVATE_VA") || setenv("WAVE511_DISABLE","1",1)
 		|| setenv("RENKU_N150_AV_TRACE","1",1)) return result(1,"environment",true);
@@ -282,15 +318,23 @@ inline int run()
 	EventQueue::DeleteDefault();
 	if (session.trace.IsSet()) {
 		for (unsigned i=0;i<100 && session.trace->CountReferences()!=1;++i) snooze(10000);
-		Stats* stats=new(std::nothrow) Stats(source);
-		if (!stats || !session.trace->ReadFinal(*stats)) {
-			session.phase="trace";
-			rc=1;
-		} else if (!stats->report() && !rc) {
-			session.phase="incomplete";
-			rc=2;
+		int status=1;
+		if (fps) {
+			Minute* minute=new(std::nothrow) Minute(source,fps);
+			if (minute && session.trace->ReadFinal(minute->bounds)
+				&& session.trace->ReadFinal(*minute))
+				status=minute->report() ? 0 : 2;
+			delete minute;
+		} else {
+			Stats* stats=new(std::nothrow) Stats(source);
+			if (stats && session.trace->ReadFinal(*stats))
+				status=stats->report() ? 0 : 2;
+			delete stats;
 		}
-		delete stats;
+		if (status==1 || (!rc && status==2)) {
+			session.phase=status==1 ? "trace" : "incomplete";
+			rc=status;
+		}
 		session.trace.Unset();
 	}
 	return result(rc,session.phase,true);

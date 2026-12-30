@@ -50,6 +50,12 @@ START = r'''	if (argc >= 2 && argv != NULL && argv[1] != NULL
 	if (argc >= 2 && argv != NULL && argv[1] != NULL
 		&& strcmp(argv[1], "--suite-av") == 0)
 		return argc == 2 ? n150_av::run() : 1;
+	if (argc >= 2 && argv != NULL && argv[1] != NULL) {
+		if (strcmp(argv[1], "--suite-av30") == 0)
+			return argc == 2 ? n150_av::run(30) : 1;
+		if (strcmp(argv[1], "--suite-av60") == 0)
+			return argc == 2 ? n150_av::run(60) : 1;
+	}
 	if (getenv("RENKU_N150_PRIVATE_VA") == NULL
 		&& setenv("RENKU_N150_PRIVATE_VA", "auto-direct", 1) != 0)
 		return 1;
@@ -73,8 +79,9 @@ def stage(root):
     scene = root / APP / "N150DesktopRun.h"
     action = root / APP / "N150AVPlayback.h"
     stats = root / APP / "N150AVStats.h"
+    minute = root / APP / "N150AVMinute.h"
     trace = root / APP / "media_node_framework/N150PlaybackTrace.h"
-    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene, trace, action, stats)):
+    if any(p.is_symlink() or p.exists() for p in (header, check, window, scene, trace, action, stats, minute)):
         raise ValueError("overlay exists")
     def patch(name, before, after):
         if src[name].count(before) != 1:
@@ -106,7 +113,7 @@ def stage(root):
     for name, body in src.items():
         if name != KIT+"Jamfile":
             (root/name).write_text(body)
-    for item in (header, check, window, trace, action, stats):
+    for item in (header, check, window, trace, action, stats, minute):
         item.write_bytes((HERE/item.name).read_bytes())
     scene.write_bytes((HERE.parent/"app_server"/scene.name).read_bytes())
     subprocess.run(apply, check=True)

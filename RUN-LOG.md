@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Локальный прогон 1080p30 и 1080p60 с отдельными аудиочасами
+
+Локальный staging test_suite_live.py rc=0, 25 отказов по маркерам, 5 повреждений. check-direct-native.sh с заголовками RenkuOS PASS, минутная модель 30/60, 11 подмен метрик и 5 отрицательных сценариев. suite-system.py PASS 111 вариантов с остановкой при ошибке закрытия, suite-archive.py PASS 56 записей. Исправлен первоначальный отказ review-suite.py из-за цифрового суффикса команд. Имена остаются в явном списке. Повторный test-review-suite.py PASS 8 ZIP и 144 отрицательных случая, включая границы 70000 строк и 12 МиБ.
+
+[Входной SHA 96937fee](https://github.com/Cadiocto/Haiku-GPU/commit/96937fee4f6a00a99b4aef1f9b540a390f241c6e)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · H.264 High с B-кадрами и обратным порядком выдачи
 
 Linux ASAN_OPTIONS=detect_leaks=0:quarantine_size_mb=32 SANITIZE=address,undefined bash tests/run002-avc-reorder/check.sh "$VA" "$FF" и вариант "$VA" --host-ffmpeg7 "$HOST/ff-sdk". Оба rc=0 на FFmpeg 6.1.5 и 7.1.6. Два ролика 256×144, 48 кадров, DPB 3 и 4, задержка 1 и 2. С учётом перемоток проверено 139 изображений на ролик, 141 освобождение. Ускоренный I/P корректно отказал.

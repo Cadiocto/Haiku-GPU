@@ -1297,21 +1297,25 @@ finish_session
 # Run only after desktop return. This software reference must not compete
 # for a VCS file or affect the mixed workload's BCS measurements.
 av_reference() {
-    if ((!released)); then summary "Audio NOT TESTED  release unconfirmed"; return; fi
+    local name=$1 label=$2 timeout=$3 rate=$4
+    if ((!released)) || [[ -n $fatal ]]; then
+        summary "$label NOT TESTED  ${fatal:-release_unconfirmed}"
+        return
+    fi
     local pid ticks=0 status=0 row observed=0 state= phase=
     local verdict='^N150_AV_RESULT state=(RECORDED|BLOCKED) phase=([a-z_]+) closed=1 decode=CPU speaker=UNMEASURED scanout=UNMEASURED hardware_verdict=NONE$'
-    log "begin av seconds=$SECONDS"
-    /boot/system/data/n150-direct/N150Player --suite-av </dev/null >av.log 2>&1 &
+    log "begin $name seconds=$SECONDS"
+    /boot/system/data/n150-direct/N150Player "--suite-$name" </dev/null >"$name.log" 2>&1 &
     pid=$!
     while kill -0 "$pid" 2>/dev/null; do
-        if ((ticks>=75)) || ! /bin/sleep 1; then
+        if ((ticks>=timeout)) || ! /bin/sleep 1; then
             status=124 fatal=av_unresolved
             break
         fi
         ((++ticks))
     done
     if ((status!=124)); then wait "$pid"; status=$?; fi
-    log "end av rc=$status seconds=$SECONDS"
+    log "end $name rc=$status seconds=$SECONDS"
     if ((status!=124)); then
         while IFS= read -r row; do
             [[ $row == *N150_AV_RESULT* ]] || continue
@@ -1319,17 +1323,20 @@ av_reference() {
                 state=${BASH_REMATCH[1]} phase=${BASH_REMATCH[2]}
                 ((++observed))
             else observed=-100000; fi
-        done <av.log
+        done <"$name.log"
     fi
     if ((observed==1 && status==0)) && [[ $state == RECORDED && $phase == complete ]]; then
-        summary "Audio SOFTWARE  1080p Media Kit audio clock, speaker and scanout unmeasured"
+        summary "$label SOFTWARE  1080p$rate Media Kit audio clock, speaker and scanout unmeasured"
     elif ((observed==1 && status==2)) && [[ $state == BLOCKED && $phase =~ ^(screen_or_roster|clock|output|mixer|open|incomplete)$ ]]; then
-        summary "Audio BLOCKED  phase=$phase"
+        summary "$label BLOCKED  phase=$phase"
     else
-        summary "Audio FAIL  rc=$status"
+        fatal=${fatal:-av_failure}
+        summary "$label FAIL  rc=$status"
     fi
 }
-av_reference
+av_reference av Audio 75 25
+av_reference av30 Audio30 105 30
+av_reference av60 Audio60 105 60
 # Compact routing index for the owner. Its rows must agree with the
 # full logs and never award a hardware backend to a failed/blocked step.
 result_index() {
@@ -1354,7 +1361,7 @@ result_index() {
             'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
             'VP9 Profile0') layer=decode backend=VCS0 trace=vpclip.log ;;
             'VP9 Profile2') layer=decode backend=VCS0 trace=deepclip.log ;;
-            Audio) layer=MediaKit_audio backend=CPU trace=av.log ;;
+            Audio|Audio30|Audio60) layer=MediaKit_audio backend=CPU trace=av${label#Audio}.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
             *) layer=decode backend=VCS0 trace=video/$label.log ;;

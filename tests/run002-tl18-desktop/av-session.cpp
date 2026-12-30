@@ -24,6 +24,21 @@ static unsigned refs, nodes, windows, queues, workers, syncs;
 static bigtime_t now=1000000;
 bigtime_t system_time() { return now; }
 void snooze(bigtime_t);
+static unsigned fps;
+struct system_info { unsigned cpu_count=4; };
+struct cpu_info { bigtime_t active_time; };
+struct team_usage_info { bigtime_t user_time, kernel_time; };
+enum { B_TEAM_USAGE_SELF=0 };
+int get_system_info(system_info*) { return B_OK; }
+int get_cpu_info(int,unsigned n,cpu_info* cpu) {
+    for (unsigned i=0;i<n;++i) cpu[i].active_time=now/2;
+    return mode=="cpu_missing" ? B_ERROR:B_OK;
+}
+int get_team_usage_info(int,int,team_usage_info* team) {
+    team->user_time=now;
+    team->kernel_time=mode=="cpu_bad" && now>60000000 ? 999999999 : now/4;
+    return B_OK;
+}
 struct BReferenceable {
     int CountReferences() const { return 1; }
     virtual ~BReferenceable() {}
@@ -112,7 +127,7 @@ struct BBitmap {
     std::vector<uint8_t> data;
     int stride;
     explicit BBitmap(int bytes):data(1920*1080*bytes),stride(bytes) {}
-    void set(int n) { for (int bit=0;bit<10;++bit)
+    void set(int n) { for (int bit=0;bit<12;++bit)
         data[stride*(48*1920+48+96*bit)]=(n&(1<<bit)) ? 235:16; }
     BRect Bounds() const { return {0,0,1919,1079}; }
     int ColorSpace() const { return stride==2 ? B_YCbCr422:B_RGB32; }
@@ -147,7 +162,11 @@ struct BWindow {
     BRect Bounds() const { return {0,0,1279,719}; }
 };
 struct entry_ref {};
-int get_ref_for_path(const char*,entry_ref*) { return mode=="missing_clip" ? B_ERROR:B_OK; }
+int get_ref_for_path(const char* path,entry_ref*) {
+    const std::string name=fps ? std::to_string(fps) : "reference";
+    assert(path=="/boot/system/data/n150-av-"+name+".mkv");
+    return mode=="missing_clip" ? B_ERROR:B_OK;
+}
 struct FilePlaylistItem {
     inline static int serial=0;
     int id;
@@ -202,6 +221,28 @@ struct Controller {
     bool SampleAudioPath(int,int,media_source& src,media_destination& dest) {
         src.id=4; dest.id=5; return true;
     }
+    void advance(bigtime_t until) {
+        static BBitmap pic(2);
+        while (playing && 1000000+int64_t(frame)*1000000/fps<until) {
+            const int index=frame++;
+            now=1000000+int64_t(index)*1000000/fps;
+            const auto dt=1000000+int64_t(frame)*1000000/fps-now;
+            if (mode!="muted")
+                trace->Record("AUDIO_SAMPLE",2,now,dt,now-2000,index*(48000/fps));
+            if (mode=="delay" && (index==160 || index==162)) {
+                trace->Record("VIDEO_SKIP");
+                continue;
+            }
+            if (mode=="delay" && index==200) pic.set(index-1);
+            else pic.set(index);
+            N150PlaybackTrace::VideoPTS()=now;
+            trace->Record("BITMAP_STAGE",2,now,pic.BitsLength(),now,index&1);
+            view->SetBitmap(&pic);
+            trace->Record("BITMAP_CALL",2,now,0,now,index&1);
+            trace->Record("AUDIO",2,now,dt,now-2000);
+        }
+        now=until;
+    }
     void tick() {
         if (!playing) return;
         static BBitmap pic(2);
@@ -214,6 +255,10 @@ struct Controller {
     }
 };
 void snooze(bigtime_t delay) {
+    if (Controller::active && fps) {
+        Controller::active->advance(now+delay);
+        return;
+    }
     if (Controller::active) Controller::active->tick();
     now+=delay;
 }
@@ -221,7 +266,8 @@ void snooze(bigtime_t delay) {
 
 int main(int argc,char** argv)
 {
-    mode=argc==2?argv[1]:"ok";
+    mode=argc>=2?argv[1]:"ok";
+    fps=argc>2 ? unsigned(atoi(argv[2])) : 0;
     for (int stride : {2,4}) {
         BBitmap pic(stride);
         for (int frame=0;frame<600;++frame) {
@@ -232,8 +278,20 @@ int main(int argc,char** argv)
         assert(n150_av::label(pic.data.data(),pic.BitsLength(),pic.BytesPerRow(),stride)==-1);
         assert(n150_av::label(pic.data.data(),pic.BitsLength()-1,pic.BytesPerRow(),stride)==-1);
     }
-    const int rc=n150_av::run();
+    if (fps==30 || fps==60) {
+        for (int stride : {2,4}) {
+            BBitmap pic(stride);
+            for (unsigned frame=0;frame<fps*65;++frame) {
+                pic.set(frame);
+                assert(n150_av::label(pic.data.data(),pic.BitsLength(),pic.BytesPerRow(),
+                    stride,fps)==int(frame));
+            }
+            pic.set(fps*65);
+            assert(n150_av::label(pic.data.data(),pic.BitsLength(),pic.BytesPerRow(),stride,fps)==-1);
+        }
+    }
+    const int rc=n150_av::run(fps);
     assert(!(nodes || refs || queues || windows || workers));
-    if (mode=="ok") assert(syncs==400);
+    if (mode=="ok") assert(syncs==(fps ? fps*63 : 400));
     return rc;
 }

@@ -28,15 +28,19 @@ with tempfile.TemporaryDirectory() as work:
     for name in s.SOURCES:
         assert (src/'n150_va_check'/name).read_bytes() == (s.APP/name).read_bytes()
     staged = {f.name: f.read_bytes() for f in (root/'data/system/data/n150-test-files').iterdir()}
-    av = staged.pop(s.AV_NAME)
+    av = {}
+    for fps, (name, _, _) in s.AV_SPECS.items():
+        assert pkg.read_text().count('<tl18-av-file>'+name) == 1
+        data = staged.pop(name)
+        av['data/'+name] = (len(data), v.sha(data))
     assert pkg.read_text().count('AddDriversToPackage audio hmulti : hda ;') == 1
     assert pkg.read_text().count('AddFilesToPackage add-ons media : hmulti_audio.media_addon ;') == 1
     assert pkg.read_text().count('AddFilesToPackage add-ons media plugins : raw_decoder ;') == 1
     assert 'AddFilesToPackage data : $(n150AV) ;' in pkg.read_text()
     avtree = SimpleNamespace(images={s.AV_ADDON: object(), s.AV_PCM: object()},
-                             files={s.AV_DRIVER: 0o755, s.AV_PATH: 0o644},
+                             files={s.AV_DRIVER: 0o755, **dict.fromkeys(av, 0o644)},
                              resolve=lambda path: s.AV_DRIVER if path == '/boot/system/'+s.AV_ALIAS else None)
-    owners = dict.fromkeys((s.AV_PATH, s.AV_ALIAS, s.AV_DRIVER, s.AV_ADDON, s.AV_PCM), 'haiku')
+    owners = dict.fromkeys((*av, s.AV_ALIAS, s.AV_DRIVER, s.AV_ADDON, s.AV_PCM), 'haiku')
     s.verify_av(av, avtree, owners, v)
     for plugin in (s.AV_ADDON, s.AV_PCM):
         image = avtree.images.pop(plugin)
@@ -47,9 +51,17 @@ with tempfile.TemporaryDirectory() as work:
         else:
             raise AssertionError('accepted non-ELF plugin '+plugin)
         avtree.images[plugin] = image
-    for broken in (None, *owners):
+    for path in av:
+        for broken in ({k: data for k, data in av.items() if k != path},
+                       {**av, path: (av[path][0], '0'*64)}):
+            try:
+                s.verify_av(broken, avtree, owners, v)
+            except ValueError:
+                continue
+            raise AssertionError('accepted missing or stale '+path)
+    for broken in owners:
         try:
-            s.verify_av(av if broken else av[:-1], avtree, {**owners, broken: 'other'}, v)
+            s.verify_av(av, avtree, {**owners, broken: 'other'}, v)
         except ValueError:
             continue
         raise AssertionError('accepted invalid AV staging')

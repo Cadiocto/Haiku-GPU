@@ -9,21 +9,23 @@
 namespace n150_av {
 
 // Read the actual binary frame label from the decoded 1080p plane. The
-// fixture has 600 distinct labels and is sampled away from block edges.
-inline int label(const uint8_t* bits, int64_t bytes, int64_t pitch, int stride)
+// transport fixture uses ten bits and the minute fixtures use twelve.
+inline int label(const uint8_t* bits, int64_t bytes, int64_t pitch, int stride, unsigned fps=0)
 {
 	if (!bits || (stride != 2 && stride != 4) || pitch < 1920*stride
 		|| bytes <= 0 || pitch > bytes/1080)
 		return -1;
+	if (fps && fps!=30 && fps!=60)
+		return -1;
 	int value = 0;
-	for (int i=0; i<10; ++i) {
+	for (int i=0; i<(fps ? 12 : 10); ++i) {
 		const int luma = bits[48*pitch + stride*(48+96*i)];
 		if (luma > 192)
 			value |= 1<<i;
 		else if (luma >= 64)
 			return -1;
 	}
-	return value < 600 ? value : -1;
+	return value < (fps ? int(fps)*65 : 600) ? value : -1;
 }
 
 struct Samples {

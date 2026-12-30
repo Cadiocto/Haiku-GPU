@@ -21,10 +21,18 @@ public:
 		const char* value = getenv("RENKU_N150_AV_TRACE");
 		if (!value || strcmp(value, "1") != 0)
 			return NULL;
-		return new (std::nothrow) N150PlaybackTrace;
+		const uint64_t limit = Rate() ? 65536 : 16384;
+		auto* rows = new (std::nothrow) Row[limit];
+		if (!rows)
+			return NULL;
+		auto* trace = new (std::nothrow) N150PlaybackTrace(rows, limit);
+		if (!trace)
+			delete[] rows;
+		return trace;
 	}
 
 	// Set once before creating any media nodes in the isolated --suite-av process.
+	static unsigned& Rate() { static unsigned rate = 0; return rate; }
 	static bool& Suite() { static bool active = false; return active; }
 	static int64_t& AudioFrame() { static thread_local int64_t frame = -1; return frame; }
 	static int64_t& VideoPTS() { static thread_local int64_t pts = -1; return pts; }
@@ -78,22 +86,24 @@ public:
 		fprintf(stderr, "N150_TIMING_V1_END %ld %llu %llu %llu\n", pid,
 			(unsigned long long)fSerial, (unsigned long long)kept,
 			(unsigned long long)(count - kept));
+		delete[] fRows;
 	}
 
 private:
-	static constexpr uint64_t kLimit = 16384;
+	const uint64_t kLimit;
 	struct Row {
 		const char* type;
 		int64_t local, source, pts, duration, observed, detail;
 	};
-	N150PlaybackTrace() : fCount(0)
+	N150PlaybackTrace(Row* rows, uint64_t limit)
+		: kLimit(limit), fCount(0), fRows(rows)
 	{
 		static uint64_t serial = 0;
 		fSerial = __atomic_add_fetch(&serial, 1, __ATOMIC_RELAXED);
 		// Fault pages in before registering any real-time media nodes.
-		memset(fRows, 0, sizeof(fRows));
+		memset(fRows, 0, sizeof(Row) * kLimit);
 	}
 	uint64_t fCount, fSerial;
-	Row fRows[kLimit];
+	Row* fRows;
 };
 #endif

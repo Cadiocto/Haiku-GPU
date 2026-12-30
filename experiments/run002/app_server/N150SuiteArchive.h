@@ -175,7 +175,7 @@ inline int save(const char* root,const char* dest)
 		"RENKU-N150-EARLY.txt","RENKU-N150-RUN002.txt","RENKU-N150-ROUTE.txt",
 		"metrics.txt","protocol.txt","kernel.log","before.log","desktop.log","after.log",
 		"view.log","cpu.log","server.log","rcs.log","vcs.log","resume.log","return.log",
-		"loader.log","compute.log","draw.log","texture.log","triangle.log","av.log","reference.log","video.log","mixed.log","mixed-kernel.log","finish.log","final.log",
+		"loader.log","compute.log","draw.log","texture.log","triangle.log","av.log","av30.log","av60.log","reference.log","video.log","mixed.log","mixed-kernel.log","finish.log","final.log",
 		"main.log","mainback.log","ten.log","tenback.log","mainclip.log","tenclip.log","hcp-kernel.log",
 		"vpzero.log","vpzeroback.log","vptwo.log","vptwoback.log","vpclip.log","deepclip.log",
 		"video/SUMMARY.txt","video/player.log","video/window.log","video/h264-ip.log",

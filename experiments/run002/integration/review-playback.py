@@ -11,12 +11,13 @@ Row = namedtuple("Row", "type local source pts duration observed detail")
 EVENTS = set("""OPEN_REQUEST OPEN_RESULT REPLAY UNCHANGED CLOSE SEEK SEEK_HANDLED
     STATE VIDEO_STATE AUDIO AUDIO_DROP AUDIO_SILENCE AUDIO_MISS DIRECT_RETURN
     AUDIO_CACHE_MISS PREFETCH PREFETCH_SKIP AUDIO_SAMPLE VIEW_SYNC VIEW_MISS OUTPUT_CLOCK PAUSE_REQUEST
+    RATE_OPEN RATE_START RATE_END BITMAP_STAGE
     VIDEO_ERROR VIDEO_SKIP BITMAP_CALL BITMAP_DROP""".split())
 MAX = 2**63 - 1
 PREFIX = "N150_TIMING_V1_"
 
 
-def traces(lines):
+def traces(lines, limit=16384):
     streams, finished = {}, set()
     for line in lines:
         if PREFIX not in line:
@@ -30,7 +31,7 @@ def traces(lines):
         rows = streams.setdefault(key, [])
         if kind == PREFIX+"ROW":
             seq, event, *values = body
-            if int(seq) != len(rows) or len(rows) >= 16384 or event not in EVENTS:
+            if int(seq) != len(rows) or len(rows) >= limit or event not in EVENTS:
                 raise ValueError("invalid record sequence or type")
             row = Row(event, *map(int, values))
             if row.local < 0 or any(abs(x) > MAX for x in row[1:]):
