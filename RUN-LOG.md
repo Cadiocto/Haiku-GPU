@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
+
+№148 b76af16, native job 163508889698 PASS, Live offline job 163529394586 PASS; #34 CPU PASS. Скачать и сверить артефакты: native ZIP 33630c10… (86 хешей), evidence ZIP 15c3ead2… (163 CRC, RC2 3/3), #34 ZIP 6fc0ec2e… (7+14). CI ISO SHA e09c4491… (323813376 bytes); два QEMU OVMF foreign VGA и 13 пользовательских проб PASS, физический N150 NOT_RUN. Все новые компоненты включены; точные ссылки, SHA и ограничения в отчёте.
+
+[№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678) · [ISO](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678/artifacts/18274595994) · [отчёт с SHA и статусами](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-LIVE148-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
 
 №147 f7772b6: base/Mesa/desktop native PASS; EGL client host fixture FAIL до target compile из-за отсутствующего iris_resource.c; Direct линковка/HPKG PASS, затем FAIL runtime closure (нет IRIS.sha256). Артефакт скачан, SHA и 17+23+1 записей проверены. Исправлен список исходных blob и добавлен автоматический guard replay в клиентской проверке. Полный tests/run002-iris/check.sh с точными исходниками PASS, GPU=NOT_RUN.

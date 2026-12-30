@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
+
+№148 построен на b76af16. Native/Live + QEMU PASS, SHA ISO e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad по CI. Все изменения после #146 включены, ошибки #147 устранены. Следующий шаг — независимая техническая приёмка точного ISO; аппаратный RCS/VCS/B-кадры, работа обычных окон/композиция/scanout остаются открыты. HOLD до приёмки, RC2 не изменён.
+
+[№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678) · [ISO](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678/artifacts/18274595994) · [отчёт с SHA и статусами](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-LIVE148-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
 
 №147 завершён FAIL, Live skipped. Первый блокер устранён: обязательный исходник iris_resource.c добавлен в manifest; весь CPU Iris client replay PASS. Direct runtime зависит от отсутствовавшего IRIS.sha256; проверка сохранена. Следующий согласованный [desktop session] с этим исправлением включает ранее не собранные 3d94e76/31a2682. Native/Live и физическая приёмка остаются открытыми.

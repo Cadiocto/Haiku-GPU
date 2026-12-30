@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
+
+Единый Live №148 собран, native и две QEMU загрузки успешны. CPU/target link подтверждены, реальные RCS0/VCS0/композиция/обычные окна на N150 ещё нет. Ранее BCS0 Copy/Fill вне экрана подтверждён №114/115; не путать с новой приёмкой. Образ передаётся тимлиду на независимое ревью; HOLD.
+
+[№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678) · [ISO](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678/artifacts/18274595994) · [отчёт с SHA и статусами](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-LIVE148-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
 
 Native Mesa/libdrm, retained desktop и линковка Direct действительно прошли №147, но клиент Iris не собран из-за неполного списка исходников. Исправление проверено полным CPU Iris replay. Свежий объединённый Live ещё не собран. Физическая работа RCS/VCS/scanout не подтверждена; RC2 сохранён, HOLD.

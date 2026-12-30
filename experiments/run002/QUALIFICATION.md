@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
+
+№148 native PASS: EGL, Iris, app_server, Direct links/closure; 86 контрольных сумм. Offline stages 0–6 PASS, 11/11 ELF64, stack audit PASS, RC2 baseline 3/3, ISO private VA/Direct routes PASS, 19 suite files, два QEMU foreign VGA, 13 probes, BView 1740800 pixels 0 bad, seven CPU clips. #34 112 CPU frames, 1792 model BLTs. All physical GPU/scanout/A-V NOT_RUN or UNMEASURED; full AVC B/AVP still blocked.
+
+[№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678) · [ISO](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678/artifacts/18274595994) · [отчёт с SHA и статусами](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-16/DOT-LIVE148-20261230.md)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · восстановление native №147
 
 №147: native base/Mesa/desktop PASS, Direct native link/package PASS; Iris client host FAIL (missing pinned resource), Direct closure FAIL (missing Iris manifest), Live SKIPPED. Исправление: 22 точных Git blobs, полноценная host regression PASS (6144 guard cases, loader/UAPI/draw/depth/blend/texture/compute, CPU only). Native client/direct closure и аппаратная квалификация NOT_RUN.
