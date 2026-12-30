@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Рисование и чтение в одном контексте OpenGL
+
+Клиент собран g++ -std=c++17 -O2 -Wall -Wextra -Werror. При GALLIUM_DRIVER=llvmpipe и softpipe --triangle-software прошёл два открытия, 2048 пикселей и два отказа устаревшего кадра. Обе реализации также прошли исходный --software, 32 кадра, 35840 пикселей. Компонентная сборка №143 (job 163196847992) на f2613d1 прошла.
+
+[Входной SHA 6d364885](https://github.com/Cadiocto/Haiku-GPU/commit/6d364885ede21bb755990812b73bcd7e64739ab7)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · VP9 после STOP 41, два контекста Iris и трасса аудио
 
 tests/run002-iris/check-file.sh с libdrm прошёл. CPU trace №25 run 52731870464, SHA-256 ZIP 2778384d0a70f72a60b31b14ccf12c47ab38edbac695dac31a6558489659ad41 и внутренние суммы совпали. В расширенной цепочке исправлены список допустимых STOP и предел числа переходов. suite-system.py 109 вариантов, test-review-suite.py 8 архивов и 132 отрицательных проверки, suite-archive.py 52 файла и 27 отказов. Прошли tests/run002-vcs-owner с ASan/UBSan, media+engines+live_ports, check-direct-native.sh, 43 единицы с заголовками ядра и 11 единиц сервера с утилитой. test_suite_live.py отклонил 5 повреждений и 15 подмен меток.

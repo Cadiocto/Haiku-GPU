@@ -278,6 +278,62 @@ bool match(const uint8_t* pixels,unsigned seq,int width,int height)
 	return true;
 }
 
+// Keep the render target and the pixel pack operation in a single fresh
+// context. No reader inherits state from a context that was parked. This
+// is a separate workload, never a substitute for the shared FBO tests.
+void triangle(unsigned seq)
+{
+	GLuint image=0,target=0,vao=0,vbo=0,pack=0;
+	glGenTextures(1,&image);
+	glBindTexture(GL_TEXTURE_2D,image);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,32,32,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	glGenFramebuffers(1,&target);
+	glBindFramebuffer(GL_FRAMEBUFFER,target);
+	glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,image,0);
+	check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"triangle FBO");
+	const auto pipeline=program();
+	glUseProgram(pipeline);
+	const auto frame=glGetUniformLocation(pipeline,"frame");
+	check(frame>=0,"triangle frame");
+	glUniform1i(frame,seq);
+	glGenVertexArrays(1,&vao);
+	glBindVertexArray(vao);
+	glGenBuffers(1,&vbo);
+	glBindBuffer(GL_ARRAY_BUFFER,vbo);
+	float positions[6];
+	for (unsigned j=0;j<3;++j) for (unsigned k=0;k<2;++k)
+		positions[2*j+k]=corners[(seq+j)%4][k]/64.f-1.f;
+	glBufferData(GL_ARRAY_BUFFER,sizeof(positions),positions,GL_STATIC_DRAW);
+	glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);
+	glEnableVertexAttribArray(0);
+	glGenBuffers(1,&pack);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER,pack);
+	glBufferData(GL_PIXEL_PACK_BUFFER,4096,nullptr,GL_STREAM_READ);
+	glViewport(0,0,32,32);
+	glDisable(GL_DITHER);
+	glClearColor(0,0,1,1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glDrawArrays(GL_TRIANGLES,0,3);
+	glReadPixels(0,0,32,32,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+	const auto ready=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	check(ready && glGetError()==GL_NO_ERROR,"triangle fence");
+	glFlush();
+	const auto wait=glClientWaitSync(ready,0,1000000000ULL);
+	check(wait==GL_ALREADY_SIGNALED || wait==GL_CONDITION_SATISFIED,"triangle completion");
+	const auto* rgba=static_cast<const uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER,0,4096,GL_MAP_READ_BIT));
+	check(rgba && match(rgba,seq,32,32) && !match(rgba,seq==1?17:1,32,32),"triangle pixels and serial");
+	check(glUnmapBuffer(GL_PIXEL_PACK_BUFFER)==GL_TRUE,"triangle pack");
+	glDeleteSync(ready);
+	glDeleteBuffers(1,&pack);
+	glDeleteBuffers(1,&vbo);
+	glDeleteVertexArrays(1,&vao);
+	glDeleteFramebuffers(1,&target);
+	glDeleteTextures(1,&image);
+	glUseProgram(0);
+	glDeleteProgram(pipeline);
+	check(glGetError()==GL_NO_ERROR,"triangle cleanup");
+}
+
 // Explicit software-only test of the same integer texture path as VideoImages.
 // Separate GL namespaces rule out accidentally reading a shared texture name.
 // CPU uploads and readbacks are intentional. This is not a copy counter.
@@ -787,7 +843,7 @@ void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned fir
 }
 
 bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsigned& checked,
-	bool images,TextureStats* texture)
+	bool images,TextureStats* texture,bool single)
 {
 	const auto display=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,nullptr);
 	EGLint major=0,minor=0;
@@ -811,7 +867,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 	const EGLSurface surface=pbuffer?eglCreatePbufferSurface(display,config,size):EGL_NO_SURFACE;
 	const auto writer=eglCreateContext(display,config,EGL_NO_CONTEXT,gl);
 	const auto share=images?EGL_NO_CONTEXT:writer;
-	const auto reader=writer && !dispatch ? eglCreateContext(display,config,share,gl) : EGL_NO_CONTEXT;
+	const auto reader=writer && !dispatch && !single ? eglCreateContext(display,config,share,gl) : EGL_NO_CONTEXT;
 	const auto use=[&](EGLContext context) {
 		check(eglMakeCurrent(display,surface,surface,context)
 			&& eglGetCurrentDisplay()==display && eglGetCurrentContext()==context,"make current");
@@ -824,13 +880,13 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			&& (!surface || eglDestroySurface(display,surface)) && eglTerminate(display)
 			&& eglReleaseThread(),"release EGL");
 	};
-	if (!writer || (pbuffer && !surface) || (!dispatch && !reader)) {
+	if (!writer || (pbuffer && !surface) || (!dispatch && !single && !reader)) {
 		failureStage=(pbuffer && !surface)?"egl-pbuffer":!writer?(dispatch?"egl-context-43":"egl-context-33")
 			:images?"egl-independent-reader":"egl-share";
 		close();
 		return false;
 	}
-	use(dispatch?writer:reader);
+	use((dispatch || single)?writer:reader);
 	if (!loadGl() || !coreContext(dispatch) || !adapter(software)) { close(); return false; }
 	if (images) {
 		const bool ok=textureImages(display,writer,reader,use,first!=1,checked);
@@ -854,6 +910,19 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		// refusal path exits without flushing user buffers or draining GL.
 		check(std::printf("IRIS_FD file=%llu\n",(unsigned long long)receipt.openGeneration)>0
 			&& std::fflush(stdout)==0,"Iris file receipt");
+	}
+	if (single) {
+		triangle(first);
+		checked+=1024;
+		if (!software) {
+			check(adapter(false) && query(&receipt,sizeof(receipt))==1
+				&& receipt.submitted==receipt.completed && hardware.accept(receipt)
+				&& hardware.end(),"triangle RCS retirement");
+			std::printf("IRIS_RCS_TRIANGLE=%u completed=%llu submitted=%llu pixels=1024\n",
+				first,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted);
+		}
+		close();
+		return true;
 	}
 	if (dispatch) {
 		const auto initial=receipt.submitted;
@@ -964,11 +1033,12 @@ int main(int argc,char** argv)
 #endif
 	if (argc!=2) return 2;
 	const bool images=!std::strcmp(argv[1],"--check-texture-images");
-	const bool sw=images || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
+	const bool single=!std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--triangle-iris");
+	const bool sw=images || !std::strcmp(argv[1],"--triangle-software") || !std::strcmp(argv[1],"--software") || !std::strcmp(argv[1],"--compute-software")
 		|| !std::strcmp(argv[1],"--texture-software");
 	const bool texture=!std::strcmp(argv[1],"--texture-iris") || !std::strcmp(argv[1],"--texture-software");
 	const bool dispatch=!std::strcmp(argv[1],"--compute-software") || !std::strcmp(argv[1],"--compute-iris");
-	if (!sw && !dispatch && !texture && std::strcmp(argv[1],"--require-iris")) return 2;
+	if (!sw && !dispatch && !single && !texture && std::strcmp(argv[1],"--require-iris")) return 2;
 #ifdef __HAIKU__
 	if (sw && setenv("GALLIUM_DRIVER","softpipe",1)) return 1;
 	// Opt in only in this isolated test process, before any GL workers.
@@ -978,14 +1048,18 @@ int main(int argc,char** argv)
 	RcsFrames hardware;
 	static TextureStats stats;
 	unsigned checked=0;
-	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr)) {
+	if (!loadClient() || !cycle(sw,dispatch,1,hardware,checked,images,texture?&stats:nullptr,single)) {
 		std::printf("UNSUPPORTED stage=%s\n",failureStage);
 		return 77;
 	}
-	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr),"reopen");
-	check(hardware.frames()==(sw?0u:dispatch?2u:texture?36u:32u),"wrong RCS receipt count");
+	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single),"reopen");
+	check(hardware.frames()==(sw?0u:(dispatch || single)?2u:texture?36u:32u),"wrong RCS receipt count");
 	const char* renderer=sw?softwareRenderer():"iris-46d4";
-	if (texture) {
+	if (single) {
+		check(checked==2048,"triangle pixel count");
+		std::printf("PASS adapter=%s cycles=2 contexts=2 triangles=2 exact_pixels=2048 "
+			"stale_refused=2 rcs_receipts=%s scanout=NOT_RUN\n",renderer,sw?"NOT_RUN":"2");
+	} else if (texture) {
 		check(checked==524288+9216000,"texture pixel count");
 		stats.report();
 		std::printf("PASS adapter=%s cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=%u nv12=2 p010=2 "
