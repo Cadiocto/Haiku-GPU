@@ -713,6 +713,62 @@ iris_trace() {
     done <kernel.log
     ((stage==2 && !active))
 }
+# Before a context exists an unsupported operation may still have opened and
+# immediately closed one render file. A missing close is not an idle GPU.
+iris_unstarted() {
+    local row pos=0 state=0 team=0 id=0
+    local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
+    while IFS= read -r row; do
+        ((++pos>baseline)) || continue
+        case $row in
+            N150_IRIS_FILE*)
+                [[ $row =~ $start ]] && ((state==0 && BASH_REMATCH[1]<2147483648 &&
+                    BASH_REMATCH[2]>c && BASH_REMATCH[2]<4294967296)) || return 1
+                team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} state=1 ;;
+            N150_IRIS_RETURN*)
+                ((state==1)) && [[ $row == "N150_IRIS_RETURN gen=$g team=$team file=$id returned=1" ]] || return 1
+                state=2 ;;
+            N150_RCS_IRIS*) return 1 ;;
+        esac
+    done <kernel.log
+    ((state!=1))
+}
+# A known unsupported batch can fail the GL operation after two valid
+# initializers. Only an explicit pre-submission refusal and a matching
+# kernel retirement allow another independent client. No graphics credit.
+iris_rejected() {
+    local row pos=0 step=0 id=0 team=0 prefix jobs=0 size
+    local start="^N150_IRIS_FILE gen=$g team=([1-9][0-9]{0,9}) file=([1-9][0-9]{0,9}) measure=0 issued=1$"
+    local job='^seq=([1-3]) slot=([01]) bytes=([1-9][0-9]{0,7}) objects=([1-9][0-9]{0,4}) returned=1 state=(completed|refused) stage=(return|command)$'
+    [[ -n $board_seen && $iris == ready ]] && ((status==1 && fd_count==1 && !got && !matched)) || return 1
+    while IFS= read -r row; do
+        ((++pos>baseline)) || continue
+        case $row in
+            N150_IRIS_FILE*)
+                [[ $row =~ $start ]] && ((step==0 && BASH_REMATCH[2]==opened[0] &&
+                    BASH_REMATCH[2]>c && BASH_REMATCH[1]<2147483648)) || return 1
+                team=${BASH_REMATCH[1]} id=${BASH_REMATCH[2]} step=1
+                prefix="N150_RCS_IRIS gen=$g team=$team file=$id " ;;
+            N150_RCS_IRIS*)
+                ((step==1)) && [[ $row == "$prefix"* && ${row#"$prefix"} =~ $job ]] &&
+                    ((BASH_REMATCH[1]==jobs+1 && BASH_REMATCH[2]==(jobs!=0) &&
+                    BASH_REMATCH[3]%4==0)) || return 1
+                size=${BASH_REMATCH[3]}
+                if [[ ${BASH_REMATCH[5]} == refused && ${BASH_REMATCH[6]} == command ]]; then
+                    step=2
+                elif [[ ${BASH_REMATCH[5]} == completed && ${BASH_REMATCH[6]} == return ]] &&
+                     (( (jobs==0 && size==448) || (jobs==1 && size==360) )) &&
+                     [[ $jobs == 0 || $file != compute ]]; then
+                    ((++jobs))
+                else return 1; fi ;;
+            N150_IRIS_RETURN*)
+                ((step==2)) && [[ $row == "N150_IRIS_RETURN gen=$g team=$team file=$id returned=1" ]] || return 1
+                step=3 ;;
+            N150_IRIS_DECLINE*) return 1 ;;
+        esac
+    done <kernel.log
+    ((step==3))
+}
 # The Iris client independently validates context identity and fence
 # progression around every dispatch/draw, then reads the entire result.
 gl() {
@@ -786,7 +842,9 @@ gl() {
     if [[ -n $board_seen && $status == 0 ]] && ! iris_trace; then bad=1; fi
     if ((status==0 && !bad && got==count && matched==1)) && [[ $iris == ready ]]; then
         summary "GL $file PASS  $got Iris completions"
-    elif ((status==77 && !bad && got==0 && matched==0)); then
+    elif iris_rejected; then
+        summary "GL $file BLOCKED  Iris command rejected, file returned, rc=$status"
+    elif ((status==77 && !bad && got==0 && matched==0 && !fd_count)) && iris_unstarted; then
         summary "GL $file BLOCKED  iris_authority=$iris $reason"
     else
         summary "GL $file FAIL  rc=$status receipts=$got"

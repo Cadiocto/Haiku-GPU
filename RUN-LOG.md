@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Штатные классы MediaPlayer и независимые проверки после отказа GL
+
+Ранее отказ при разборе запроса рисования мог оборвать испытание всех семи потоков, даже после освобождения контекста. Теперь разрешено продолжение только с подтверждённым завершением либо без открытия. Тесты отказа, устаревшей последовательности, неверного файла, потери завершения и ошибки привязки входят в 94 сценария suite-system.py. Первое ожидание в новом тесте неверно сравнивало пунктуацию сообщения, исправлено после просмотра сводки. Повтор rc=0. ASan/UBSan check-direct-native.sh и check-media-ffmpeg.sh, N150_HCP_ENDURANCE=1 bash tests/run002-hcp-file/check.sh <FFmpeg6> <libva>, test-mixed.py и test-review-suite.py вернули 0. Выдержки в experiments/run002/evidence/TL18-CODE15/player-host.log.
+
+[Входной SHA 15e7b38d](https://github.com/Cadiocto/Haiku-GPU/commit/15e7b38db35230739a80c0e4b009276433d9724a)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Частичные окна, возврат проигрывателя и таблица результатов
 
 Измерили лишнюю очистку для частичных окон и потерю ошибки закрытия плеера. Исправлены оба случая. bash tests/run002-desktop-load/check-window.sh <OS>, bash tests/run002-verified-compositor/check.sh <OS> --late, TL18_PROFILE=1 SCROLL=1 bash tests/run002-tl18-desktop/check.sh <OS>, check-window-pixels.sh, check-direct-native.sh с ASan/UBSan, suite-system.py, suite-archive.py и owner-13/{test-mixed,test-review-suite}.py вернули 0. Выдержки в experiments/run002/evidence/TL18-CODE15/windows-host.log. Повреждение индекса теперь отклоняется независимо от CRC контейнера.

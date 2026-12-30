@@ -1,0 +1,33 @@
+Linux x86_64. Model and CPU-generated planes only. GPU=NOT_RUN.
+$ N150_HCP_ENDURANCE=1 bash tests/run002-hcp-file/check.sh "$FFMPEG6" "$LIBVA"
+PASS renku-hcp good bits=8 1920x1080 query=3 submit=8 wait=8 read=8 VCS=NOT_RUN
+PASS private render file mask=32 frames=1800 claims=1 give=1 VCS=NOT_RUN
+PASS render readback snapshots=1 released=1 scrubbed=1800 bytes=3110400
+PASS renku-hcp endurance bits=8 1920x1080 query=3 submit=1800 wait=1800 read=1800 VCS=NOT_RUN
+PASS renku-hcp good bits=8 3840x2160 query=3 submit=8 wait=8 read=8 VCS=NOT_RUN
+PASS renku-hcp good bits=10 1920x1080 query=3 submit=8 wait=8 read=8 VCS=NOT_RUN
+PASS private render file mask=32 frames=1800 claims=1 give=1 VCS=NOT_RUN
+PASS render readback snapshots=1 released=1 scrubbed=1800 bytes=6220800
+PASS renku-hcp endurance bits=10 1920x1080 query=3 submit=1800 wait=1800 read=1800 VCS=NOT_RUN
+PASS renku-hcp good bits=10 3840x2160 query=3 submit=8 wait=8 read=8 VCS=NOT_RUN
+rc=0
+$ SANITIZE=address,undefined bash tests/run002-tl18/check-media-ffmpeg.sh "$FFMPEG6" "$LIBVA"
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS FFmpeg 6 private AVC IP, HEVC Main and Main10 1080p to first GGTT denial, no repeated SUBMIT
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+rc=0
+$ SANITIZE=address,undefined bash tests/run002-tl18-desktop/check-direct-native.sh "$STAGED"
+DIRECT_PACKAGE_POLICY=PASS HOST_MODEL=1
+HOST_WINDOW_PUBLISH=PASS synchronous=18 retained=1 expose=2 invalid=8 resize=2 lock_failure=1
+DIRECT_LOADER_SYMBOLS=PASS EXECUTED=0
+HOST_DIRECT_LOADERS=PASS STAGED_SOURCE=1 RUNTIME=Linux WINDOW=fixture NEGATIVE=25 ELF_REFUSALS=4 GPU=NOT_RUN
+HOST_DIRECT_HOOK=PASS STAGED_PROGRAMS=2 FAILURES_REJECTED=2 QEMU=NOT_RUN
+PASS private player host headers + model windows=2 frames=8 moves=16 negative=38 decode=CPU TARGET=NOT_RUN GPU=NOT_RUN
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN
+rc=0
+suite-system.py, test-review-suite.py, test-mixed.py rc=0
+PASS system suite scenarios=94 archive_crc=OK repeat=73 HOST_FIXTURE=1 GPU=NOT_RUN
+PASS mixed transcript model CPU and AVC copy, negatives=291 GPU=NOT_RUN
+N150_VIDEO_CORPUS bytes=4849263 clips=7 source=CPU GPU=NOT_RUN
+PASS cold RCS restored or no timestamp, negative=14 GPU=NOT_RUN
+PASS review-suite archives=7 negative=109 rate_boundaries=12 MODEL=1 GPU=NOT_RUN

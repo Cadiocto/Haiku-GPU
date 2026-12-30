@@ -229,7 +229,11 @@
 +#include "../media_node_framework/video/N150DirectSlot.h"
 @@ -200,0 +202 @@
 +	n150_direct::TrackRead read(buffer, target);
-@@ -201,0 +204,10 @@
+@@ -201,0 +204,14 @@
++	// Preserve the original Media Kit header for the one synchronous
++	// suite read. Ordinary GUI threads have no active observer.
++	extern void n150ObserveRead(void*, int64, const media_header&);
++	n150ObserveRead(target, frameCount, mediaHeader);
 +	if (read.claimed()) {
 +		// No pixel data exists to copy, clear or cache on this path.
 +		if (ret == B_OK) {

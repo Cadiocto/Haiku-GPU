@@ -51,6 +51,18 @@ for bits in 8 10; do
             -x265-params "$params" -threads 1 -pix_fmt "$fmt" -fflags +bitexact clip.mkv
         ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i clip.mkv \
             -threads 1 -pix_fmt "$output" -f rawvideo pipe:1 | ./player clip.mkv "$bits" good 8
+        # Keep the default CI pass short. The opt-in 60 s input exercises
+        # 600 complete rotations of the three output surfaces per depth,
+        # without storing a multi-gigabyte reference or using a GPU.
+        if [[ ${N150_HCP_ENDURANCE:-0} == 1 && $geometry == 1920x1080 ]]; then
+            ffmpeg -nostdin -loglevel error -y -filter_threads 1 -f lavfi \
+                -i "testsrc2=size=$geometry:rate=30" -frames:v 30 -c:v libx265 \
+                -x265-params "$params" -threads 1 -pix_fmt "$fmt" -fflags +bitexact second.mkv
+            ffmpeg -nostdin -loglevel error -y -xerror -stream_loop 59 -i second.mkv \
+                -an -c:v copy -frames:v 1800 minute.mkv
+            ffmpeg -nostdin -loglevel error -xerror -threads 1 -filter_threads 1 -i minute.mkv \
+                -threads 1 -pix_fmt "$output" -f rawvideo pipe:1 | ./player minute.mkv "$bits" endurance 1800
+        fi
         if [[ $geometry == 128x80 ]]; then
             ffmpeg -nostdin -loglevel error -y -xerror -threads 1 -filter_threads 1 -i clip.mkv \
                 -threads 1 -pix_fmt "$output" -f rawvideo ref.raw

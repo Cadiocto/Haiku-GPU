@@ -19,6 +19,32 @@
 #include <string.h>
 #include <unistd.h>
 #include "N150DesktopRun.h"
+#include "MediaTrackVideoSupplier.h"
+#include "ProxyVideoSupplier.h"
+#include "VideoView.h"
+
+// Preserve ReadFrames count and all original header fields, including
+// EOS. The GUI supplier normally exports only the timestamp and status.
+// Scope the observation to one FillBuffer call on this thread. Never
+// retain a pointer into the supplier or the Media Kit after it returns.
+namespace n150_player {
+struct Observation {
+	void* target;
+	media_header header{};
+	int64 count=-1;
+	unsigned calls=0;
+};
+static thread_local Observation* reading=nullptr;
+}
+void n150ObserveRead(void* target,int64 count,const media_header& header)
+{
+	auto* r=n150_player::reading;
+	if (!r) return;
+	if (++r->calls==1 && target==r->target) {
+		r->count=count;
+		if (count==1) r->header=header;
+	}
+}
 
 namespace n150_player {
 using Clock = bigtime_t;
@@ -78,19 +104,34 @@ inline bool waitUntil(Clock when,Clock deadline)
 	}
 }
 
-class Canvas final : public BView {
+class DesktopView : public BView {
 public:
-	Canvas(BRect bounds):BView(bounds,"N150 mixed",B_FOLLOW_NONE,B_WILL_DRAW),
-		image(bounds,B_RGB32),capture(bounds,B_RGB32)
+	explicit DesktopView(BRect bounds):BView(bounds,"N150 mixed",B_FOLLOW_NONE,B_WILL_DRAW) {}
+	void detach() {}
+};
+
+// Use the same GUI presentation target as MainWin. Only the coordinator
+// and the fixed video rectangle are specific to the automated test.
+class MovieView : public VideoView {
+public:
+	explicit MovieView(BRect bounds):VideoView(bounds,"N150 H.264",B_FOLLOW_NONE) {}
+	void detach() { SetBitmap(nullptr); }
+};
+template<class View> class Canvas final : public View {
+public:
+	using View::Window;
+	using View::Sync;
+	Canvas(BRect bounds):View(bounds),image(bounds,B_RGB32),capture(bounds,B_RGB32)
 	{
-		SetViewColor(B_TRANSPARENT_COLOR);
+		this->SetViewColor(B_TRANSPARENT_COLOR);
 	}
+	~Canvas() override { this->detach(); }
 	void Draw(BRect) override {
 		// Once the first operation was issued, never conceal an exposure
 		// by painting the CPU reference back over a failed desktop BLT.
 		if (started) { exposed=true; return; }
-		SetDrawingMode(B_OP_COPY);
-		DrawBitmap(&image);
+		this->SetDrawingMode(B_OP_COPY);
+		this->DrawBitmap(&image);
 		Sync();
 		drawn=true;
 	}
@@ -120,9 +161,9 @@ public:
 
 // Each operation holds just its own window lock. In particular no looper
 // lock spans DecodedFormat, ReadFrames, EOS, ReleaseTrack or a PTS wait.
-struct Surface {
+template<class View> struct Surface {
 	Panel* panel=nullptr;
-	Canvas* view=nullptr;
+	Canvas<View>* view=nullptr;
 	BRect area;
 	bool running=false;
 
@@ -130,7 +171,7 @@ struct Surface {
 		area=frame;
 		panel=new(std::nothrow) Panel(frame,title);
 		if (!panel) return false;
-		view=new(std::nothrow) Canvas(panel->Bounds());
+		view=new(std::nothrow) Canvas<View>(panel->Bounds());
 		if (!view) return false;
 		panel->AddChild(view);
 		if (view->Window()!=panel) { delete view; view=nullptr; return false; }
@@ -166,11 +207,16 @@ struct Surface {
 	bool show(BBitmap& frame,Clock& sync) {
 		if (panel->LockWithTimeout(250000)!=B_OK) return false;
 		view->started=true;
+		// VideoTarget retains the last bitmap. Detach it before updating
+		// its storage. The window remains locked through DrawBitmapAsync,
+		// Sync and readback. A refused presentation cannot pass via a
+		// second DrawBitmap using the expected bytes.
+		view->detach();
 		memcpy(view->image.Bits(),frame.Bits(),bytes);
-		view->DrawBitmap(&view->image);
+		view->SetBitmap(&view->image);
 		view->Sync();
 		sync=system_time();
-		const bool ok=view->check(area);
+		const bool ok=!view->IsOverlayActive() && view->check(area);
 		panel->Unlock();
 		return ok;
 	}
@@ -212,7 +258,8 @@ struct Stamp {
 	uint64_t hash;
 };
 struct Session {
-	Surface desktop,movie;
+	Surface<DesktopView> desktop;
+	Surface<MovieView> movie;
 	Stamp stamps[frames]{};
 	Clock start,deadline,origin=0;
 	unsigned count=0,late=0;
@@ -220,29 +267,42 @@ struct Session {
 
 	bool play(BMediaTrack& track) {
 		phase="format";
-		media_format fmt{};
-		fmt.type=B_MEDIA_RAW_VIDEO;
-		auto& d=fmt.u.raw_video.display;
-		d.format=B_RGB32;
-		d.line_width=width;
-		d.line_count=height;
-		d.bytes_per_row=4*width;
-		if (system_time()>=deadline || track.InitCheck()!=B_OK || track.DecodedFormat(&fmt)!=B_OK
-			|| fmt.type!=B_MEDIA_RAW_VIDEO || d.format!=B_RGB32 || d.line_width!=width
-			|| d.line_count!=height || d.bytes_per_row!=4*width || system_time()>=deadline) return false;
+		if (system_time()>=deadline || track.InitCheck()!=B_OK || track.CountFrames()<2)
+			return false;
+		// The supplier constructor negotiates and primes the first frame.
+		// Calling DecodedFormat separately here would open the worker twice.
+		status_t init=B_ERROR;
+		MediaTrackVideoSupplier supplier(&track,0,init);
+		if (init!=B_OK || supplier.CurrentFrame()!=0 || system_time()>=deadline) return false;
+		ProxyVideoSupplier proxy;
+		proxy.SetSupplier(&supplier);
+		const auto& fmt=proxy.Format();
+		const auto& d=fmt.u.raw_video.display;
+		if (fmt.type!=B_MEDIA_RAW_VIDEO || d.format!=B_RGB32 || d.line_width!=width
+			|| d.line_count!=height || d.bytes_per_row!=4*width) return false;
 
 		phase="copy_open";
 		if (copyPhase!=CopyPhase::Idle && copyPhase!=CopyPhase::Open) return false;
 		BBitmap decoded(rect({0,0,width,height}),B_RGB32);
 		if (!valid(decoded,width,height)) return false;
+		const auto fill=[&](Observation& result) -> status_t {
+			if (reading || supplier.CurrentFrame()!=int64(count)) return B_ERROR;
+			bool cached=false;
+			reading=&result;
+			const auto rc=proxy.FillBuffer(count,decoded.Bits(),fmt.u.raw_video,true,cached);
+			reading=nullptr;
+			if (cached || result.calls!=1 || result.count<0) return B_ERROR;
+			return rc;
+		};
 		for (;count<frames;++count) {
 			phase="frame";
 			Stamp& s=stamps[count];
-			int64 n=1;
-			media_header h{};
+			Observation observed{decoded.Bits()};
+			const auto& h=observed.header;
 			s.read=system_time();
 			if (s.read<(count ? stamps[count-1].done:start) || s.read>=deadline
-				|| track.ReadFrames(decoded.Bits(),&n,&h)!=B_OK || n!=1
+				|| fill(observed)!=B_OK || observed.count!=1
+				|| supplier.CurrentFrame()!=int64(count+1) || supplier.Position()!=h.start_time
 				|| h.type!=B_MEDIA_RAW_VIDEO || h.size_used!=bytes || h.start_time!=pts[count]
 				|| h.u.raw_video.display_line_width!=width || h.u.raw_video.display_line_count!=height
 				|| h.u.raw_video.bytes_per_row!=4*width) return false;
@@ -276,9 +336,9 @@ struct Session {
 			if (s.done<s.second || s.done>=deadline) return false;
 		}
 		phase="eof";
-		int64 n=1;
-		media_header h{};
-		return track.ReadFrames(decoded.Bits(),&n,&h)==B_LAST_BUFFER_ERROR && !n;
+		Observation last{decoded.Bits()};
+		return fill(last)==B_LAST_BUFFER_ERROR && !last.count
+			&& supplier.CurrentFrame()==int64(frames);
 	}
 
 	bool stream() {

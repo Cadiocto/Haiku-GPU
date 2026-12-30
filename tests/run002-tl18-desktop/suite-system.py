@@ -68,7 +68,7 @@ kernel() {
 }
 iris_file() {
     local id=$1 count=$2 i slot size
-    [[ $MODE == measured || $MODE == reused_tag || $MODE == iris_missing_return || $MODE == iris_job_drift ]] || return 0
+    [[ $MODE == reject_* || $MODE == measured || $MODE == reused_tag || $MODE == iris_missing_return || $MODE == iris_job_drift ]] || return 0
     echo "IRIS_FD file=$id"
     kernel "N150_IRIS_FILE gen=73 team=$$ file=$id measure=0 issued=1"
     for ((i=1;i<=count;++i)); do
@@ -76,6 +76,17 @@ iris_file() {
         if ((i==2)); then size=360; if ((id<=52)); then size=768; fi; fi
         if ((i==1)); then size=448 slot=0; fi
         if [[ $MODE == iris_job_drift && $id == 51 && $i == 2 ]]; then continue; fi
+        if [[ $MODE == reject_* && $id == 53 && $i == 3 ]]; then
+            local state=refused stage=command seq=3
+            if [[ $MODE == reject_bind ]]; then stage=bind; fi
+            if [[ $MODE == reject_lost ]]; then state=lost; fi
+            if [[ $MODE == reject_stale ]]; then seq=2; fi
+            kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$seq slot=$slot bytes=$size objects=11 returned=1 state=$state stage=$stage"
+            if [[ $MODE == reject_wrong ]]; then id=52; fi
+            if [[ $MODE != reject_open ]]; then kernel "N150_IRIS_RETURN gen=73 team=$$ file=$id returned=1"; fi
+            echo 'FAIL frame EGL=0x3000 GL=0'
+            exit 1
+        fi
         kernel "N150_RCS_IRIS gen=73 team=$$ file=$id seq=$i slot=$slot bytes=$size objects=11 returned=1 state=completed stage=return"
     done
     if [[ $MODE == iris_missing_return && $id == 52 ]]; then return; fi
@@ -88,7 +99,7 @@ vd0() {
     if [[ $MODE == legacy_vd0 ]]; then mode=00000000; fi
     kernel "N150_BCS_VD0_RING gen=73 phase=0 mi=00000300 gfx=$mode el=$state ctl=00000000 serial=$prev id=$prev"
     for i in 0 1 2 3; do
-        if ((i==2)) && [[ $MODE == measured || $MODE == reused_tag ]]; then
+        if ((i==2)) && [[ $MODE == reject_* || $MODE == measured || $MODE == reused_tag ]]; then
             local j serial target dim fid=4 top=3
             if ((tag==11)); then fid=90 top=8; fi
             for ((j=1;j<=top;++j)); do
@@ -173,7 +184,7 @@ case "$*" in
             bcs "$(<"$LAB/next")"
             if [[ $(<"$LAB/next") == 50 ]]; then
                 case $MODE in
-                    measured|reused_tag|iris_missing_return|iris_job_drift|wrong_seq|repeat_bind|unmeasured)
+                    measured|reject_*|reused_tag|iris_missing_return|iris_job_drift|wrong_seq|repeat_bind|unmeasured)
                         bind='N150_BOARD_BIND gen=73 client=4 seq=50 iris=1 profiles=1536'
                         if [[ $MODE == wrong_seq ]]; then bind=${bind/seq=50/seq=49}; fi
                         if [[ $MODE == unmeasured ]]; then bind=${bind/profiles=1536/profiles=1552}; fi
@@ -255,6 +266,12 @@ case "$*" in
             if [[ $MODE == lost_gl ]]; then kernel 'N150_BCS_FAILED result=1'; fi
             exit 0
         fi
+        if [[ $1 == --require-iris && $MODE == reject_setup* ]]; then
+            kernel "N150_IRIS_FILE gen=73 team=$$ file=53 measure=0 issued=1"
+            if [[ $MODE == reject_setup ]]; then kernel "N150_IRIS_RETURN gen=73 team=$$ file=53 returned=1"; fi
+            echo 'UNSUPPORTED stage=egl-context-33'
+            exit 77
+        fi
         limit=32
         if [[ $1 == --texture-iris ]]; then limit=36; fi
         fid=52
@@ -326,7 +343,7 @@ case "$*" in
             if [[ $MODE == bad_latency ]]; then tail=32; fi
             if [[ $MODE == wrong_pid ]]; then ((++team)); fi
             stop=8
-            if [[ $MODE == measured || $MODE == reused_tag ]]; then stop=11; fi
+            if [[ $MODE == reject_* || $MODE == measured || $MODE == reused_tag ]]; then stop=11; fi
             vd0 "$stop"
             kernel "N150_MEDIA_RETURN gen=73 profile=$PROFILE team=$team file=$file last=$LAST stop=$stop returned=1"
             if [[ $MODE == two_returns ]]; then
@@ -453,7 +470,7 @@ def run(work, mode):
     else:
         text = ''.join(f'KERN: {row}\n' for row in rows)
     (work / 'syslog').write_text(text)
-    if mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
+    if mode.startswith('reject_') or mode in ('measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured'):
         iris, media, clip, profile, last = 'ready', 'ready', 'h264-ip', 1024, 11
     env = dict(LAB=str(work), MODE=mode, IRIS=iris, MEDIA=media, CLIP=clip,
                PROFILE=str(profile), LAST=str(last), PATH='/bin:/usr/bin')
@@ -490,7 +507,7 @@ def run(work, mode):
 
 def verify(work):
     prepare(work)
-    cases = ('normal', 'iris', 'measured', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
+    cases = ('normal', 'iris', 'measured', 'reject_safe', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
              'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
@@ -529,6 +546,16 @@ def verify(work):
                 require(f'N150_STATS route={route} count=480 ' in metrics, 'missing '+route)
             require(metrics.count(' moves=480 bad_rgb=0 ') == 2, 'missing real benchmark output')
             require(calls.count('--verify-stream ') == 7, 'missing video runs')
+        elif mode == 'reject_setup':
+            require(has('GL draw BLOCKED') and calls.count('--verify-stream ') == 7,
+                    'a closed idle file stopped independent clients')
+        elif mode == 'reject_safe':
+            require(has('GL draw BLOCKED Iris command rejected,'), 'lost pre-submit refusal')
+            require(has('GL texture PASS') and calls.count('--verify-stream ') == 7,
+                    'independent clients did not run')
+        elif mode.startswith('reject_'):
+            require(has('GL draw FAIL'), 'unsafe cleanup')
+            no_calls('--texture-iris', '--verify-stream')
         elif mode in ('iris_missing_return', 'iris_job_drift'):
             require(has('GL compute FAIL'), 'kernel receipts incomplete')
             no_calls('--require-iris', '--texture-iris', '--verify-stream')

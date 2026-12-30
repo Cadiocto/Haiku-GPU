@@ -71,6 +71,7 @@ using status_t=int;
 using std::nothrow;
 enum { B_NO_INIT=-1,B_BAD_VALUE=-2,B_NO_MEMORY=-3 };
 struct media_header { int64_t start_time; };
+void n150ObserveRead(void*,int64,const media_header&) {}
 struct media_video_display_info {
 	unsigned format=1,bytes_per_row=timeline ? 1920*4:128*4,line_count=timeline ? 1080:80;
 };

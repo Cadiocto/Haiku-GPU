@@ -8,10 +8,16 @@
 #include <cstring>
 #include <vector>
 #include <algorithm>
+#define N150_DIRECT_PRODUCER 1
+#include "N150DirectSlot.h"
+using uint8=uint8_t;
+using uint32=uint32_t;
+using std::nothrow;
 using Clock=int64_t;
 using bigtime_t=Clock;
 using int64=Clock;
 using status_t=int;
+enum { B_NO_MEMORY=-10, B_NO_INIT=-9, B_BAD_VALUE=-8, B_TIMED_OUT=-7 };
 enum { B_OK=0, B_ERROR=-1, B_INTERRUPTED=-2, B_LAST_BUFFER_ERROR=-3,
 	B_RGB32=1, B_MEDIA_RAW_VIDEO, B_MEDIA_FILE_NO_READ_AHEAD, B_FOLLOW_NONE, B_WILL_DRAW,
 	B_TRANSPARENT_COLOR, B_OP_COPY, B_NO_BORDER_WINDOW_LOOK, B_NORMAL_WINDOW_FEEL,
@@ -76,6 +82,21 @@ struct BView {
 	}
 	void Sync() { assert(locks==1); now+=bad("late") ? 19000:650; }
 };
+static unsigned published=0;
+struct VideoView : BView {
+	const BBitmap* retained=nullptr;
+	VideoView(BRect b,const char* name,int mode):BView(b,name,mode,B_WILL_DRAW) {}
+	~VideoView() override { assert(!retained); }
+	void SetBitmap(const BBitmap* image) {
+		if (image) {
+			assert(!retained && locks==1 && image->w==256 && image->data.size()==256*144);
+			++published;
+			if (!bad("dropped")) screen.data=image->data;
+		}
+		retained=image;
+	}
+	bool IsOverlayActive() const { return bad("overlay"); }
+};
 struct BWindow {
 	BRect frame;
 	bool visible=false;
@@ -130,9 +151,11 @@ static int get_ref_for_path(const char* name,entry_ref*) {
 	assert(!strcmp(name,"/boot/system/data/n150-test/h264-ip.mkv"));
 	return bad("path") ? -1:0;
 }
+struct media_video_display_info { unsigned format,line_width,line_count,bytes_per_row; };
+struct media_raw_video_format { media_video_display_info display; };
 struct media_format {
 	int type;
-	struct { struct { struct { unsigned format,line_width,line_count,bytes_per_row; } display; } raw_video; } u;
+	struct { media_raw_video_format raw_video; } u;
 };
 struct media_header {
 	int type;
@@ -145,6 +168,9 @@ extern "C" int n150_player_copy_v1(unsigned,int64_t,uint64_t,uint64_t);
 }
 using n150_player::n150_player_copy_v1;
 struct BMediaTrack {
+	int64 position=0;
+	int64 CountFrames() const { return bad("single") ? 1:8; }
+	int64 CurrentFrame() const { return position; }
 	int InitCheck() const { return 0; }
 	int DecodedFormat(media_format* fmt) {
 		assert(!locks && fmt->type==B_MEDIA_RAW_VIDEO && fmt->u.raw_video.display.format==B_RGB32);
@@ -158,6 +184,7 @@ struct BMediaTrack {
 	}
 	int ReadFrames(void* data,int64* n,media_header* h) {
 		assert(!locks && *n==1 && panels==2 && reads<=8);
+		*h={};
 		const unsigned i=reads++;
 		if (i==8 || (i==2 && bad("short"))) {
 			*n=bad("eof-count") ? 1:0;
@@ -174,6 +201,7 @@ struct BMediaTrack {
 		if (bad("size")) --h->size_used;
 		if (bad("count")) *n=0;
 		now+=bad("timeout") ? 10000000:350;
+		position+=bad("position-drift") ? 2:1;
 		return bad("decode") ? B_ERROR:B_OK;
 	}
 };
@@ -201,6 +229,38 @@ struct BMediaFile {
 		return bad("release") ? B_ERROR:B_OK;
 	}
 };
+static unsigned min_c(unsigned a,unsigned b) { return std::min(a,b); }
+static void clear_uncovered(uint8*,const media_video_display_info& out,const media_video_display_info& in)
+{
+	assert(out.bytes_per_row==in.bytes_per_row && out.line_count==in.line_count);
+}
+struct MediaTrackVideoSupplier {
+	BMediaTrack* fVideoTrack;
+	media_format fFormat{B_MEDIA_RAW_VIDEO,{{{B_RGB32,256,144,1024}}}};
+	int64 fCurrentFrame=0,fPerformanceTime=0;
+	uint8* fCachedFrame=nullptr;
+	uint8* fFitBuffer=nullptr;
+	size_t fCachedFrameSize=0,fFitBufferSize=0;
+	MediaTrackVideoSupplier(BMediaTrack* track,int index,status_t& status):fVideoTrack(track) {
+		assert(!index);
+		status=track->DecodedFormat(&fFormat);
+	}
+	int64 CurrentFrame() const { return fCurrentFrame; }
+	int64 Position() const { return fPerformanceTime; }
+	status_t _SwitchFormat(unsigned,unsigned) { abort(); }
+	status_t SeekToFrame(int64*) { abort(); }
+	status_t ReadFrame(void*,bigtime_t*,const media_raw_video_format&,bool&);
+};
+struct BAutolock { explicit BAutolock(int) {} };
+struct ProxyVideoSupplier {
+	MediaTrackVideoSupplier* fSupplier=nullptr;
+	int fSupplierLock=0;
+	bigtime_t fProcessingLatency=0;
+	void SetSupplier(MediaTrackVideoSupplier* s) { fSupplier=s; }
+	const media_format& Format() const { return fSupplier->fFormat; }
+	status_t FillBuffer(int64,void*,const media_raw_video_format&,bool,bool&);
+};
+#include "supplier.inc"
 #include "N150PlayerWindow.h"
 
 int main(int argc,char** argv)
@@ -210,6 +270,6 @@ int main(int argc,char** argv)
 	const int rc=n150_player::run(argv[1]);
 	assert(!locks && !panels && released<=1);
 	if (reads) assert(released);
-	if (!rc) assert(released==1 && moves==16 && reads==9 && checks==18);
+	if (!rc) assert(released==1 && moves==16 && reads==9 && checks==18 && published==8);
 	return rc;
 }
