@@ -1,0 +1,6 @@
+AV1 CPU equivalence 4096 x 317 DWORD, sha256=2c671154c272ec3096a9dc1528f9a44e22dd75603142cbf04d8163f9476e4702
+HOST -O2 proposal indirect JMP absent
+HOST -Os proposal indirect JMP absent
+FD3 baseline reproduced permissive errors normal+disabled OK, ordered 131072 bytes
+FD3 proposal rejects wrong/closed/full normal+disabled OK, ordered 131072 bytes
+HOST_METHODS=PASS FULL_CLIENT=NOT_RUN NEW_NATIVE_ELF=NOT_RUN GPU=NOT_RUN

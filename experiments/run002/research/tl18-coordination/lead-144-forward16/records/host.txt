@@ -1,0 +1,5 @@
+Linux x86_64
+g++ (Debian 14.2.0-19) 14.2.0
+git version 2.56.1
+Python 3.12.16
+GNU objdump (GNU Binutils for Debian) 2.44

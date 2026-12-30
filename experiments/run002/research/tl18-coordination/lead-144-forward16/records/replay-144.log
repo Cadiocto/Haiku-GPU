@@ -1,0 +1,22 @@
+OLD_144 rc=2 expected failure: NATIVE_BCS0_STACK_AUDIT=FAIL: unbounded computed branch
+0x72881 xor edx,edx
+0x72883 lea r9,[rip+0x3f1f6]
+0x7288a nop WORD PTR [rax+rax*1+0x0]
+0x72890 lea ecx,[rdx-0x12]
+0x72893 mov rdi,QWORD PTR [rax]
+0x72896 mov rsi,QWORD PTR [rax+0x8]
+0x7289a mov r8d,edx
+0x7289d cmp ecx,0x28
+0x728a0 ja 728f0
+0x728a2 movsxd rcx,DWORD PTR [r9+rcx*4]
+0x728a6 add rcx,r9
+0x728a9 jmp rcx
+144 ELF=6 functions=1350 refused=1
+[('n150_offscreen_review', 468560, 'void n150_tiles::Gen12Av1Wa::emit', 'unbounded computed branch')]
+REPRODUCTION=PASS OLD_NATIVE_AUDIT=FAIL NEW_NATIVE_AUDIT=NOT_RUN
+IRIS31 SHA256SUMS=103 CPU_ONLY
+IRIS31 depth 1 (bytes,objects) [(3984, 13), (360, 4)]
+IRIS31 depth 17 (bytes,objects) [(3984, 13), (360, 4)]
+IRIS31 blend 1 (bytes,objects) [(2192, 14), (360, 4)]
+IRIS31 blend 17 (bytes,objects) [(2192, 14), (360, 4)]
+GPU=NOT_RUN

@@ -1,0 +1,32 @@
+PASS adapter=llvmpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+original llvmpipe ordered_rgba=262144 verified
+original llvmpipe closed rc=0
+original llvmpipe full rc=0
+original llvmpipe bad rc=0
+PASS adapter=softpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+original softpipe ordered_rgba=262144 verified
+original softpipe closed rc=0
+original softpipe full rc=0
+original softpipe bad rc=0
+PASS adapter=llvmpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+proposal llvmpipe ordered_rgba=262144 verified
+proposal llvmpipe closed rc=1
+proposal llvmpipe full rc=1
+proposal llvmpipe bad rc=1
+PASS adapter=softpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+proposal softpipe ordered_rgba=262144 verified
+proposal softpipe closed rc=1
+proposal softpipe full rc=1
+proposal softpipe bad rc=1
+TL18_VIEW_CHECK w=400 h=256 commands=16 samples=17 rgb_pixels=1740800 bad_rgb=0 bgr_fnv64=971b60326d5a6d41 scanout=UNMEASURED
+PASS desktop and VGA host fixtures, 17 expected RGB images, 18 read faults, startup and move failures
+PASS GL window readback, 4 images, 102400 pixels, 12 refusals, logical framebuffer only
+PASS two Direct loaders after BView, ten missing, duplicate, provider, GPU and exit mutations refused
+PASS registrar startup and silent retry, 8 inconsistent startup reports refused
+PASS foreign VGA gate, both Mesa profiles, 12 startup attempts max, no retry after read error, QEMU=NOT_RUN
+PASS two guest wait budgets and five raw-image wakeup controls
+SOFTWARE_GL=PASS GPU=NOT_RUN PANEL=UNMEASURED

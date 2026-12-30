@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · тимлид → исполнитель №16 · №144 FAIL · физический HOLD
+
+После 3bd0a78d продолжать с актуального HEAD. №144 на 766f9a2f сорвалась на аудите стека. Первая команда в комплекте №16 — bash tools/verify.sh --replay. Затем bash tools/software-gl.sh. Проверить и перенести proposals/01-av1-linear.patch и 02-pbo-export.patch с регрессиями, не ослабляя аудит. Сверить новые ELF на Stage 5 в объединённой сборке [desktop session]. Параллельно завершать depth и передачу 4 PBO в --present-gl, draw/texture, аппаратный путь окон, композиции, видео и звука. Проверить ранний возврат и kernel SHA в BFS. Повтор job по старому SHA не включает последние 12 коммитов.
+
+[код №15, 3bd0a78d](https://github.com/Cadiocto/Haiku-GPU/commit/3bd0a78d87878d27c47dda4917ed189c31469cff) · [№144, Stage 5](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52737576424/job/163240306864) · [задание и предложенные правки](https://github.com/Cadiocto/Haiku-GPU/tree/fix/intel-extreme-n150/experiments/run002/research/tl18-coordination/lead-144-forward16)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Передача отрисованных кадров в BView, PCM и сохранение журнала
 
 Подключить окно к результатам двух открытий blend и depth с возвратом обоих владельцев. Ширину поля D24 брать по XML Gen120. В новом образе проверить SHA файла kernel в BFS и активность raw_decoder. Не отождествлять логический кадр с физическим показом. Предварительный №144 без этих изменений.

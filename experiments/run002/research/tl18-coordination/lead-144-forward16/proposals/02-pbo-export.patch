@@ -1,0 +1,37 @@
+--- a/experiments/run002/rcs/iris-client.cpp
++++ b/experiments/run002/rcs/iris-client.cpp
+@@ -585,16 +585,16 @@
+ 	if (std::getenv("N150_WINDOW_OUTPUT"))
+ 		std::memcpy(windowImages[first==1?0:1],pixels,sizeof(windowImages[0]));
+ }
+-static void exportViews()
++static bool exportViews()
+ {
+ 	const char* request=std::getenv("N150_WINDOW_OUTPUT");
+-	if (!request || std::strcmp(request,"3")) return;
++	if (!request) return true;
++	if (std::strcmp(request,"3")) return false;
+ 	FILE* sink=fdopen(3,"wb");
+-	if (!sink) return;
+-	// A short stream is independently rejected by the presentation test.
++	if (!sink) return false;
+ 	const auto written=std::fwrite(windowImages,1,sizeof(windowImages),sink);
+-	if (std::fclose(sink)!=0 || written!=sizeof(windowImages))
+-		std::fprintf(stderr,"FAIL picture transport\n");
++	const int closed=std::fclose(sink);
++	return closed==0 && written==sizeof(windowImages);
+ }
+ 
+ // Offscreen RGBA8UI layers. The first file rotates the foreground by
+@@ -1275,7 +1275,10 @@
+ 	}
+ 	check(cycle(sw,dispatch,17,hardware,checked,images,texture?&stats:nullptr,single,layers,depth),"reopen");
+ 	check(hardware.frames()==(sw?0u:(dispatch || single)?2u:texture?36u:32u),"wrong RCS receipt count");
+-	if (layers || depth) exportViews();
++	if ((layers || depth) && !exportViews()) {
++		std::fprintf(stderr,"FAIL picture transport\n");
++		return 1;
++	}
+ 	const char* renderer=sw?softwareRenderer():"iris-46d4";
+ 	if (depth) {
+ 		check(checked==32768,"depth pixel count");

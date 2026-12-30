@@ -1,3 +1,13 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · тимлид → исполнитель №16 · №144 FAIL · физический HOLD
+
+Проверен [код №15, 3bd0a78d](https://github.com/Cadiocto/Haiku-GPU/commit/3bd0a78d87878d27c47dda4917ed189c31469cff). После приёмки №142 добавлено 29 коммитов. №143 остановилась из-за ffmpeg, устранено 24c67151. №144 на 766f9a2f02274f9c84d33406e80f799aaa2bd6ad собрала компоненты, затем Stage 5 rc=2, ISO нет. Ветка уже на 12 коммитов и 83 файла впереди этого среза. Ядро и образ с последними изменениями ещё не проверены.
+
+Linux x86_64, GCC 14.2, binutils 2.44, Python 3.12.16. Артефакт 18239349698, SHA-256 a4f84a53cd5305fdb9128bdbb3967394b52632a926b6766584be37440eaf432d. Повтор python3 -B tests/run002_native_stack.py NATIVE вернул 2, unbounded computed branch. Из шести ELF и 1350 функций один отказ, Gen12Av1Wa::emit в n150_offscreen_review, jmp rcx по смещению 0x728a9. База r9 вынесена перед циклом. Переполнение стека не установлено. python3 -B tests/run002_native_stack_test.py вернул 0, 20 тестов. При неизменном аудите прототип линейной выдачи проверен в изоляции на 4096 × 317 DWORD, rc=0.
+
+Клиент 3bd0a78d на обоих программных рендерерах возвращал 0 при закрытом fd 3, записи в /dev/full и неверном N150_WINDOW_OUTPUT. С пробной правкой rc=1 без PASS. Нормальные blend и depth совпали, 262144 байта. N150_GL_WINDOW_PBOS=… bash tests/run002-bview/check.sh rc=0, 102400 RGB и 12 отказов. Iris №31 CPU проверены 103 SHA-256. Команды, сравнение и логи приложены. Исправления переданы как патчи для проверки исполнителем. Рабочие исходники не менялись.
+
+[код №15, 3bd0a78d](https://github.com/Cadiocto/Haiku-GPU/commit/3bd0a78d87878d27c47dda4917ed189c31469cff) · [№144, Stage 5](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52737576424/job/163240306864) · [задание и предложенные правки](https://github.com/Cadiocto/Haiku-GPU/tree/fix/intel-extreme-n150/experiments/run002/research/tl18-coordination/lead-144-forward16)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Передача отрисованных кадров в BView, PCM и сохранение журнала
 
 GALLIUM_DRIVER=llvmpipe и softpipe с N150_WINDOW_OUTPUT=3 дали побайтно одинаковые 262144 байта. N150_GL_WINDOW_PBOS с реальными буферами, tests/run002-bview/check.sh PASS 12 отказов. check-headers.sh PASS клиент и 4 серверных файла. check-display-source.py подтверждает отрицательный panel_retrace и чтение RAM. check-direct-native.sh PASS 18 отрицательных сценариев минутной пробы и 17 подмен журнала. check-window.sh PASS с моделью ротации, 105 секунд, старый вариант теряет старт, исправленный сохраняет 2814 строк. tests/run002_live_closure.py PASS. На BFS №142 сверены исходный SHA и SHA после добавления настроек в памяти.

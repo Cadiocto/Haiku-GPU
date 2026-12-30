@@ -1,0 +1,10 @@
+OK direct
+OK jmp_clone
+OK call_clone
+OK unused_clone
+OK two_edges
+OK other_address
+OK empty_clone
+OK no_submit
+OK missing_route
+Host synthetic objdump scenarios 9/9. No native ELF or hardware execution.

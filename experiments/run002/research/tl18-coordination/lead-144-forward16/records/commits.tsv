@@ -1,0 +1,30 @@
+3bd0a78d87878d27c47dda4917ed189c31469cff	TL18: pass rendered PBO images to a checked desktop window, confirm PCM output and retain the boot ledger [skip ci]
+7d8ca9f9648f253f4b0c359679624d6a55400df0	TL18: provision one independent authority record per planned Iris open and exercise the depth client on foreign VGA [skip ci]
+9ae7f51a3e7403419a01e7b8e02346ba7de10bc0	TL18: capture Mesa depth state and compare the two immutable RCS reference tables on every CPU build
+334cea3845e2f072ae91528e23035e331cead948	TL18: test the depth buffer with 32 occlusion views in two independent OpenGL contexts [skip ci]
+5f6e1449f2de9f28ac4fafa3cc024f693b09d5a0	TL18: validate Mesa texture blend on both rotations, check audio and replay desktop delivery from raw samples [skip ci]
+75d925215f6acd5e7b6404b536fbe1338dc0aebc	TL18: separate app_server delivery from Sync and require sustained PCM for minute measurements [skip ci]
+df631275139225bbbd35d86f5431068a772245a9	TL18: measure 60-second 1080p30/60 delivery and audio clocks in private MediaPlayer and review a single archive [skip ci]
+96937fee4f6a00a99b4aef1f9b540a390f241c6e	TL18: test H.264 High reference B-frames, display order, preroll and drain against two FFmpeg versions [skip ci]
+f53f5975779fcb5064b19c3079dbaf76fb93ad8b	TL18: compare private GLSL blend inputs across both turns and both openings
+7264831f489a3fc303edec55b2f37166eaf50f9d	TL18: compare two-layer scale, alpha and rotation through a single Mesa GL context [skip ci]
+75b2533f7668e3595f4b6daff495081761b064c9	TL18: package stock PCM support, revalidate bounded VCS page runs and retire local VA objects after loss [skip ci]
+c431fd287ae5cc454e5ef305973897df7cbb3483	TL18: compare shared Iris writer and reader dependencies on the pinned CPU driver
+766f9a2f02274f9c84d33406e80f799aaa2bd6ad	TL18: validate Mesa Iris triangle and PBO in two opens, collect Media Kit sound timing after GPU return [desktop session]
+6f39f29594a27ea2825c75aea582c2073de0f4df	TL18: verify AVP retirements, bind VP9 playback to measured depths and record audio clock delivery [skip ci]
+42fb40e84ccf176e501bb1856e3fe58bc77bcb15	TL18: prepare Gen12 AV1 work, await Iris VFS retirement and stage timed H.264 + PCM [skip ci]
+24c6715198ede6647cc04b91428b61188e082602	TL18: provide ffmpeg before mandatory VD0 pixel checks on the Live runner [skip ci]
+8cddff12d71618488f1444f0076beea5149d3b4c	TL18: compare two independent runs for each single-context non-CCS Iris scene
+90f95181646cec746f5c06799e12606efa2876ef	TL18: distinguish Gen12 AVP status and unit completion, request a non-CCS triangle [skip ci]
+e14345c2312478407074f5ff9b545602257d5825	TL18: observe single-context GL render, PBO readback and fine fence on pinned Iris
+225ede5a4bebc7a5d98e15347f491422cf942f16	TL18: exercise a complete triangle and PBO readback in each fresh Iris context [skip ci]
+6d364885ede21bb755990812b73bcd7e64739ab7	TL18: require two measured VP9 profiles after HEVC, track A/V delivery and validate Iris context transfers [skip ci]
+28b5adb329f7b2f5abacdf118125c5d55e436828	TL18: measure HEVC Main and Main10 after VD0 19, drain busy files and correct player clocks [skip ci]
+1121e187ffbbfface1622e287e7566911d93baa0	TL18: validate CPU object digests and observe the GL reader through flush
+dad67516a54b2b150e88f75a43e07d0d647e3188	TL18: compare immutable Mesa fixture constants across independent CPU runs
+f2613d1b5fd3efa4ef1eb7086975ce0ce7c11c97	TL18: stop before kernel shutdown, bind final receipts and keep video after a clean Iris refusal [desktop session]
+7c9ac5f0cf23172ef246f601d77695eccfedec52	TL18: trace indirect Gen12 draw addresses and verify workaround writes with the updated client
+1309c7c1c207396cc597c773573830081d425dbe	TL18: route Iris contexts and preserve pre-submit unsupported status [skip ci]
+3d35fa8126439c68d08b847d7087c065ea94e873	TL18: fix generated Mesa context line and rerun CPU reference
+99086afcf8b9da7e918ba21707bd99604209fce8	TL18: capture distinct Mesa contexts and texture requests after #142 replay
+3a03e3e34b88ec2ac73f4510af643d2d98dc0e72	TL18: independent review of Live #142, Iris replay and shutdown checks, physical HOLD [skip ci]
