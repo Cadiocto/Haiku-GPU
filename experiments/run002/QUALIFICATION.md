@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · финальная host-регрессия AV24 и сборка №146
+
+Финальный host повтор AV24 PASS system scenarios=146 repeat=73, review archives=14 negative=201 rate_boundaries=12, AV_SESSION_HOST/AV_MINUTE_HOST/AV_REPLAY_HOST PASS. №146: NATIVE_BCS0_STACK_AUDIT=PASS, RC2_BASELINE=3/3_MATCHED, QEMU_PROBES=PASS 13 rc=0, DIRECT_LOADERS=PASS, GPU/VCS=NOT_RUN, физический bcs0-live skipped. ISO SHA из CI 12353e93be4aa4089c28d0cb481314cbf8af4b54800248a6d7bf7f7d841be26b. Нативный SDK нового AV24 и оборудование ещё не испытаны.
+
+[Код AV24 f86cb4e](https://github.com/Cadiocto/Haiku-GPU/commit/f86cb4ef272bbf1b1311bcde08ea0b67d114b19e) · [CI №146](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52795519796)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · 1080p24 · независимый программный эталон
 
 Linux FFmpeg 7.1.6: AV_CLIP_HOST=PASS, 1560 кадров 24 fps и 3120000 PCM stereo samples; неверный 25 fps отвергнут. AV_SESSION_HOST/AV_MINUTE_HOST/AV_REPLAY_HOST PASS 24/30/60 (mock). Полный сценарий AV24_ARCHIVE_HOST=PASS: 1440 меток, 3 tamper + missing. Frame-metrics конечный повтор PASS, ZIP32 65 members CRC PASS 27 refusals, HOST_SUITE_STAGE PASS 36 marker refusals. Обычный suite-system 146, review-suite 196 на промежуточной версии; финальный повтор системного комплекта в работе. Нативная компиляция, GPU, физические панель/звук NOT_RUN. Ни один результат CPU/модели не повышает аппаратную приёмку.
