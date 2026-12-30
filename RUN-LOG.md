@@ -1,3 +1,9 @@
+## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Сверка 38 объектов в двух прогонах Mesa
+
+[№24](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52730437605) PASS, SHA-256 ZIP 415b16a1b46e4bca75d9f906aff5ad03d488893bbd8307b7bab3bec98cf34405. check-reference.py на №23 и №24 дал 38 совпадений, 16 повреждений отклонены. Новый клиент чтения компилируется с -Werror и без стенда выходит 77. [Оконный эталон №29](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52730006517) PASS, ZIP 48f035d3b3909cd167d884ee29d95805871e4388cc442ecea4096e87a0774d73, сверены SHA исходников, манифест и клипы.
+
+[Входной SHA dad67516](https://github.com/Cadiocto/Haiku-GPU/commit/dad67516a54b2b150e88f75a43e07d0d647e3188)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · №15 · Реконструкция исходных данных draw и texture
 
 [Эталон №23](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52729395211) PASS, артефакт 8c625872a753137db58086e4def28c0f90f30d641447ee4c46f60dfad1403fb0. Сверены исходный SHA-256 iris-client.cpp c94d7e85cd0f044a7319ae6dfc20db1812a8a95446ba143de97b62e2b15ca367 и все записи client-routes.txt. Контрольные реконструкции на 4 историях [№22](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52728295323). Встроены проверки отдельного контекста, двух слотов, размера, числа BO и виртуальных адресов. Дополнительно для f2613d1b локально прошёл прогон с N150_OS_PARTS, живым протоколом службы на модели и удержанием памяти при порче результатов. Вторая компиляция 43 модулей с заголовками 1bc93cc8 PASS.

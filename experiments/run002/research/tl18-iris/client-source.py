@@ -32,6 +32,9 @@ texture_upload = section('\tGLuint readFbo=0,pack=0;', '\t\t// Exclude submissio
 texture_draw = section('\t\tglDrawArrays(GL_TRIANGLES,0,3);\n\t\tTicket t{};\n\t\tcheck(exchange.publish(t),"texture producer fence");',
                        '\t\tuse(reader);')
 texture = texture_upload + texture_draw
+read = section('\tcheck(!exchange.read({t.texture,t.serial-1})', '\tconst auto result=glClientWaitSync(ready,')
+if 'glReadPixels(' not in read or 'exchange.finish(t)' not in read:
+    raise ValueError('reader drift')
 removed = 'const auto start=stats.now(CLOCK_MONOTONIC),cpuStart=stats.now(CLOCK_PROCESS_CPUTIME_ID);'
 if texture.count(removed) != 1:
     raise ValueError('texture timer drift')
@@ -53,6 +56,11 @@ src = prefix + compute + r"""
     }
 }
 """ + program + texture_program + r"""
+static void submitReader(Exchange& exchange, Ticket t, int width, int height) {
+""" + read + r"""
+    // Flush the final marker explicitly, without a CPU wait or PBO map.
+    glFlush();
+}
 static bool capture(bool dispatch, bool texture, unsigned first) {
     constexpr bool images = false;
     constexpr bool software = false;
@@ -77,11 +85,19 @@ static bool capture(bool dispatch, bool texture, unsigned first) {
     if (texture) {
         TextureStats stats{};
 """ + texture + r"""
+            if (std::getenv("N150_CAPTURE_READER")) {
+                use(reader);
+                submitReader(exchange, t, 128, 128);
+            }
             return glGetError()==GL_NO_ERROR;
         }
         return false;
     }
 """ + draw + r"""
+        if (std::getenv("N150_CAPTURE_READER")) {
+            use(reader);
+            submitReader(exchange, t, width, height);
+        }
         return glGetError()==GL_NO_ERROR;
     }
     return false;
@@ -113,5 +129,5 @@ int main(int argc, char** argv) {
 Path(sys.argv[1]).write_text(src)
 print('CLIENT_SHA256='+sha256(s.encode()).hexdigest())
 for name, text in [('COMPUTE', compute), ('PROGRAM', program), ('SETUP', setup), ('DRAW', draw),
-                   ('TEXTURE', texture_upload+texture_draw), ('TEXTURE_PROGRAM', texture_program)]:
+                   ('TEXTURE', texture_upload+texture_draw), ('TEXTURE_PROGRAM', texture_program), ('READ', read)]:
     print(name+'_SHA256='+sha256(text.encode()).hexdigest())

@@ -69,3 +69,25 @@ for workload in draw texture; do
 done
 python3 -B "$here/client-routes.py" "$out" | tee "$out/client-routes.txt"
 echo 'IRIS_CLIENT_REFERENCE=PASS SUBMISSION=NOOP RCS_RECEIPTS=0 GPU=NOT_RUN'
+# Independent continuation of each writer up to glReadPixels and the
+# reader's glFlush. No host wait, completion injection or PBO readback.
+for mode in draw texture; do
+    trace="$out/client-reader-$mode.txt"
+    status=0
+    timeout 35 "${base[@]}" N150_CAPTURE_DRAW=1 N150_CAPTURE_CONTEXTS=1 N150_CAPTURE_READER=1 \
+        LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" INTEL_STUB_GPU_DEVICE_ID=46d4 \
+        N150_IRIS_TRACE=1 LD_PRELOAD="$shim" ./client-source "$mode" 2>"$trace" || status=$?
+    printf 'READER_CAPTURE workload=%s rc=%s GPU=NOT_RUN\n' "$mode" "$status" | tee -a "$out/reader.txt"
+    if (( status == 0 )); then
+        grep -Fx "CLIENT_SOURCE workload=$mode first=1 fence=issued wait=0 gpu=NOT_RUN" "$trace"
+        python3 -B "$here/draw-layout.py" mesa/src/intel/genxml . "$trace" \
+            | tee "$out/reader-$mode-layout.txt"
+        python3 -B "$here/draw-objects.py" mesa/src/intel/genxml . "$trace" \
+            | tee "$out/reader-$mode-objects.txt"
+    else
+        # The null DRM shim cannot retire a fence. Keep the last request
+        # and distinguish a blocking wait from a complete reader trace.
+        echo "READER_UNAVAILABLE workload=$mode rc=$status" | tee -a "$out/reader.txt"
+    fi
+    rm -f triangle[0-9]* state/[0-9]*-[0-9]*
+done
