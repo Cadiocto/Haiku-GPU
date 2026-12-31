@@ -1,0 +1,2 @@
+PASS simulated packagefs identity, sender and expiry checks for RCS and VCS
+PASS all 8 operations, 7 terminal and late-reply cases, CPU port fixture

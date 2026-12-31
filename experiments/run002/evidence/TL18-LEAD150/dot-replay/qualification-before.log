@@ -1,0 +1,2 @@
+qualification-before: tests/run002-tl18-desktop/qualification.cpp:83: int main(): Assertion `cmd.poll(r)==-1 && !r.ok && !r.generation && !r.client' failed.
+baseline_exit=134

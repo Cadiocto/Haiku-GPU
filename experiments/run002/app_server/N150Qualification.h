@@ -129,25 +129,36 @@ public:
 		inbox=create_port(1,name(op));
 		if (inbox<0 || find_port(name(op))!=inbox) return false;
 		request={op,create_port(1,"n150.tl18.reply"),now+lifetime};
-		return request.reply>=0 && write_port_etc(inbox,requestCode,&request,
+		sent=request.reply>=0 && write_port_etc(inbox,requestCode,&request,
 			sizeof(request),B_RELATIVE_TIMEOUT,0)==B_OK;
+		return sent;
 	}
-	// 0 pending, 1 valid reply including a possible refusal, -1 lost.
+	// 0 pending, 1 valid reply including a possible refusal, -1 lost/ended.
+	// A receipt is delivered at most once; never publish unchecked data.
 	int poll(Response& response)
 	{
-		if (request.reply<0 || system_time()>=request.expiry) return -1;
-		if (port_count(request.reply)==0) return 0;
+		response={};
+		if (!sent || terminal) return -1;
+		const auto now=system_time();
+		if (now<0 || now>=request.expiry) { terminal=true; return -1; }
+		const auto count=port_count(request.reply);
+		if (count==0) return 0;
+		terminal=true;
+		if (count!=1) return -1;
 		port_message_info message{};
+		Response candidate{};
 		if (get_port_message_info_etc(request.reply,&message,B_RELATIVE_TIMEOUT,0)!=B_OK
 			|| !packaged(message.sender_team,server)
-			|| !consume(request.reply,message.sender_team,replyCode,response)
-			|| memcmp(&response.request,&request,sizeof(request)) || response.ok>1
-			|| !response.generation || !response.client || response.client>UINT32_MAX
-			|| response.reserved || response.elapsed<0 || response.elapsed>lifetime) return -1;
+			|| !consume(request.reply,message.sender_team,replyCode,candidate)
+			|| memcmp(&candidate.request,&request,sizeof(request)) || candidate.ok>1
+			|| !candidate.generation || !candidate.client || candidate.client>UINT32_MAX
+			|| candidate.reserved || candidate.elapsed<0 || candidate.elapsed>lifetime) return -1;
+		response=candidate;
 		return 1;
 	}
 private:
 	port_id inbox=-1;
 	Request request{0,-1,0};
+	bool sent=false,terminal=false;
 };
 }

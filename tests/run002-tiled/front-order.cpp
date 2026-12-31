@@ -102,7 +102,7 @@ static void checkDirect()
 	receipt=&out;
 	uint64_t generation=0;
 	for (unsigned angle:{90,270}) for (unsigned phase=0;phase<64;++phase)
-	for (unsigned width:{3,4,5,7,8,9,12,15,16,17})
+	for (unsigned width:{1,2,3,4,5,7,8,9,12,15,16,17})
 	for (unsigned height:{1,2,3,4,5,6,7,8,15,16,17,31,32,63,64,96,124,125,126,
 		127,128,129,143,144,191,192,193,254,255,256,257,511,1199,1200}) {
 		auto* base=aligned+phase;
@@ -152,7 +152,7 @@ static void checkDirect()
 	receipt=nullptr;
 	streamBase=frontBase=clipBase=0;
 	assert(q.close());
-	puts("PASS aligned front stores and short/four-row transpose, 43520 clips, all 64 phases, 90/270, exactly one fence, guards");
+	puts("PASS aligned front stores and short/four-row transpose, 52224 clips, all 64 phases, 90/270, exactly one fence, guards");
 }
 
 int main()

@@ -2,6 +2,7 @@
 // Controlled Renku v1 Reply tests. No VA device. Linux host libavutil.
 #ifdef N150_STAGED_COPY
 #define N150_DIRECT_PRODUCER 1
+#include "Run002VideoPump.h"
 #endif
 #include "Run002StreamClient.h"
 #include <cassert>
@@ -115,6 +116,126 @@ enum DirectCase : uint8_t {
     DirectCloseFailed, DirectExitError, DirectOpenRefused, DirectCount
 };
 
+// EOF is only a codec result, not evidence that the worker released its
+// pool. Test the actual Client + VideoPump using the existing child socket.
+enum EosCase : uint8_t { EosClean=100, EosFailed, EosExit, EosAbsent, EosStale };
+static int eosWorker(Pipe& p,uint32_t abi,uint8_t sample,unsigned depth)
+{
+    const auto emit=[](int f,const void* ptr,size_t n){return send(f,ptr,n,MSG_NOSIGNAL);};
+    const bool direct=abi==n150_direct::version;
+    const bool sent=sample>=EosClean+5;
+    const unsigned fault=(sample-EosClean)%5;
+    unsigned serial=2;
+    Request q{};
+    auto receive=[&](uint32_t op) {
+        return p.start() && p.receive(&q,sizeof(q)) && q.op==op
+            && q.serial==serial++ && q.abi==abi;
+    };
+    auto status=[&](uint32_t code,bool stale=false) {
+        Reply r{};
+        r.abi=abi;
+        r.serial=q.serial-unsigned(stale);
+        r.status=code;
+        return p.transmit(&r,sizeof(r),emit);
+    };
+    if (!receive(Receive)) return 4;
+    Reply r{};
+    r.abi=abi;
+    r.serial=q.serial;
+    r.status=Frame;
+    r.width=r.height=32;
+    r.depth=depth;
+    r.surface=direct ? 0:1;
+    r.bytes=direct ? 0:32*32*3/(depth==10 ? 1:2);
+    if (!p.transmit(&r,sizeof(r),emit)) return 4;
+    if (direct) {
+        if (!receive(n150_direct::present) || !status(Success)) return 4;
+    } else {
+        uint8_t planes[32*32*3]{};
+        memset(planes,0x55,sizeof(planes));
+        CopyDone done{r.serial,abi,r.bytes};
+        if (!p.transmit(planes,r.bytes,emit) || !p.transmit(&done,sizeof(done),emit)) return 4;
+    }
+    if (!receive(Receive) || !status(sent ? Again:End)) return 4;
+    if (sent && (!receive(Drain) || !status(End))) return 4;
+    if (!receive(Close)) return 4;
+    if (fault==3) return 0; // missing response
+    if (!status(fault==1 ? Failed:Success,fault==4)) return 4;
+    return fault==2 ? 4:0;
+}
+
+static void eosTrial(AVFrame* out,unsigned route,uint8_t sample)
+{
+    const uint32_t modes[]={0,n150_direct::copyHighIp,n150_direct::copyHcpIp,
+        n150_direct::copyVp9_8,n150_direct::copyVp9_10};
+    const auto codec=route==1 ? AV_CODEC_ID_H264:route>=3 ? AV_CODEC_ID_VP9:AV_CODEC_ID_HEVC;
+    const int depth=route==4 ? 10:8;
+    const auto profile=route==4 ? AV_PROFILE_VP9_2:route==3 ? AV_PROFILE_VP9_0:
+        route==1 ? AV_PROFILE_H264_HIGH:AV_PROFILE_HEVC_MAIN;
+    AVCodecContext ctx{};
+    ctx.codec_id=codec;
+    ctx.profile=profile;
+    ctx.width=ctx.height=32;
+    ctx.pkt_timebase={1,1000000};
+    ctx.extradata=&sample;
+    ctx.extradata_size=1;
+    Client client;
+    assert(route<5 && client.launch(ctx,true,modes[route]));
+    Run002VideoPump pump;
+    unsigned loads=0,accepted=0;
+    auto pull=[&] {
+        return pump.Pull([&] { return client.receive(out); },
+            [&] { ++loads; return Run002Chunk::End; },
+            [&](bool end) { assert(end); return client.sendPacket(nullptr); },
+            [&] { ++accepted; });
+    };
+    auto first=[&] {
+        assert(pull()==Run002PumpResult::Frame && !loads && !accepted && client.frames()==1);
+        assert(out->width==32 && out->height==32);
+        if (!route) {
+            assert(client.pending() && !out->data[0] && !out->data[1]);
+            int storage=0;
+            auto clock=[](void*) -> int64_t { return 80000; };
+            n150_direct::Scope owner(&storage,&storage,80000,clock);
+            n150_direct::TrackRead read(&storage,&storage);
+            assert(client.present(&storage,out->pts) && read.claimed() && !client.pending());
+        } else {
+            assert(out->format==(depth==10 ? AV_PIX_FMT_P010LE:AV_PIX_FMT_NV12)
+                && out->data[0][0]==0x55 && out->data[1][0]==0x55);
+        }
+    };
+    first();
+    const unsigned original=sample;
+    const bool success=(sample-EosClean)%5==0;
+    const bool sent=sample>=EosClean+5;
+    const auto ended=pull();
+    fprintf(stderr,"EOS route=%u sample=%u ended=%d active=%d selected=%d frames=%llu\n",
+        route,original,int(ended),client.active(),client.selected(),(unsigned long long)client.frames());
+    assert(ended==(success ? Run002PumpResult::End:Run002PumpResult::CodecError));
+    assert(!client.active() && client.selected() && !client.pending() && !out->data[0]
+        && client.frames()==1 && client.downloaded()==(route ? 32u*32*3/(depth==10 ? 1:2):0)
+        && loads==unsigned(sent) && !accepted);
+    int status=0;
+    assert(waitpid(-1,&status,WNOHANG)==-1 && errno==ECHILD); // child actually reaped
+    const auto prior=readBytes;
+    assert(pull()==ended && client.sendPacket(nullptr)==(success ? AVERROR_EOF:AVERROR(EIO))
+        && readBytes==prior && loads==unsigned(sent));
+    if (success) {
+        // EOF remains selected (no CPU replay), but a real seek may
+        // negotiate a new pool once the old PID was reaped.
+        assert(!client.launch(ctx,true,modes[route]));
+        sample=EosClean;
+        assert(client.seek(ctx) && client.active() && client.frames()==0);
+        pump={};
+        loads=accepted=0;
+        first();
+        assert(pull()==Run002PumpResult::End && client.stop() && !client.selected());
+    } else {
+        assert(!client.stop() && !client.stop() && !client.seek(ctx)
+            && !client.launch(ctx,true,modes[route]) && client.selected());
+    }
+}
+
 static int directWorker()
 {
     Pipe p(0);
@@ -131,6 +252,7 @@ static int directWorker()
     opened.serial=q.serial;
     opened.status=sample==DirectOpenRefused ? Failed:Success;
     assert(p.transmit(&opened,sizeof(opened),emit));
+    if (sample>=EosClean) return eosWorker(p,q.abi,sample,8);
     if (sample==DirectOpenRefused) return 1;
 
     for (unsigned seq=2;seq<=9;++seq) {
@@ -224,8 +346,9 @@ static void directTrial(AVFrame* out,uint8_t sample)
 
 #endif
 
-static int worker(bool copy=false)
+static int worker(bool copy=false,unsigned depth=8)
 {
+    (void)depth;
     Pipe p(0);
     Request request{};
     uint8_t sample=0;
@@ -261,6 +384,7 @@ static int worker(bool copy=false)
         const auto emit=[](int f,const void* ptr,size_t n){return send(f,ptr,n,MSG_NOSIGNAL);};
         if (!p.transmit(&reply,sizeof(reply),emit)) return 0;
 #ifdef N150_STAGED_COPY
+        if (i==1 && copy && sample>=EosClean) return eosWorker(p,request.abi,sample,depth);
         if (i==1 && copy && sample>=Grow) return lateWorker(p,sample);
 #endif
         if (i==2) {
@@ -313,7 +437,19 @@ int main(int argc,char** argv)
 {
     if (argc==2 && !strcmp(argv[1],"--decode")) return worker();
 #ifdef N150_STAGED_COPY
-    if (argc==2 && !strcmp(argv[1],"--copy-hevc")) return worker(true);
+    if (argc==2 && (!strcmp(argv[1],"--copy-hevc") || !strcmp(argv[1],"--copy-avc")
+        || !strcmp(argv[1],"--copy-vp9-8"))) return worker(true);
+    if (argc==2 && !strcmp(argv[1],"--copy-vp9-10")) return worker(true,10);
+    if (argc==4 && !strcmp(argv[1],"--eos-case")) {
+        const unsigned route=unsigned(atoi(argv[2]));
+        const unsigned sample=unsigned(atoi(argv[3]));
+        assert(route<5 && sample>=EosClean && sample<EosClean+10);
+        AVFrame* out=av_frame_alloc();
+        assert(out);
+        eosTrial(out,route,uint8_t(sample));
+        av_frame_free(&out);
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"--direct")) return directWorker();
     if (argc==3 && !strcmp(argv[1],"--direct-case")) {
         const unsigned sample=unsigned(atoi(argv[2]));
@@ -395,6 +531,9 @@ int main(int argc,char** argv)
         assert(client.stop()==ok);
     }
     lateTrials(frame);
+    for (unsigned route=0;route<5;++route)
+        for (uint8_t sample=EosClean;sample<EosClean+10;++sample) eosTrial(frame,route,sample);
+    puts("PASS private EOF 5 routes x 10 close/receive/drain scenarios; clean EOF no CPU replay, failed teardown not EOS");
     for (uint8_t sample=DirectClean;sample<DirectCount;++sample) directTrial(frame,sample);
     puts("PASS v2 3 good then metadata/Close/exit faults, no false frame or reopen; pre-Open refusal and clean reopen allowed");
     puts("PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused");

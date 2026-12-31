@@ -147,6 +147,8 @@ public:
 			|| reader==context || width<1 || height<1 || width>4096 || height>4096)
 			return false;
 		fWriter=context;
+		fWidth=width;
+		fHeight=height;
 		fReader=reader;
 		glGenTextures(1,&fTexture);
 		glBindTexture(GL_TEXTURE_2D,fTexture);
@@ -198,7 +200,7 @@ public:
 		glWaitSync(fProduced,0,GL_TIMEOUT_IGNORED);
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D,fTexture);
-		if (glGetError()!=GL_NO_ERROR) return lost();
+		if (glGetError()!=GL_NO_ERROR || !boundStorage()) return lost();
 		fState=State::Reading;
 		return true;
 	}
@@ -245,6 +247,15 @@ public:
 
 	State state() const { return fState; }
 private:
+	// The mutable level can change without altering either GL name.
+	// Keep GL 3.3 support; do not require direct-state-access queries.
+	bool boundStorage() const {
+		GLint width=0,height=0,format=0;
+		glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH,&width);
+		glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT,&height);
+		glGetTexLevelParameteriv(GL_TEXTURE_2D,0,GL_TEXTURE_INTERNAL_FORMAT,&format);
+		return glGetError()==GL_NO_ERROR && width==fWidth && height==fHeight && format==GL_RGBA8;
+	}
 	// Verify the intended target at acquisition and publication. A fence
 	// for a rebound or replaced framebuffer is not a receipt for fTexture.
 	bool drawTarget() const {
@@ -259,9 +270,17 @@ private:
 			GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&name);
 		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
 			GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL,&level);
-		return GLuint(name)==fTexture && level==0
-			&& glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
-			&& glGetError()==GL_NO_ERROR;
+		GLint route=0,prior=0;
+		glGetIntegerv(GL_DRAW_BUFFER0,&route);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D,&prior);
+		if (GLuint(name)!=fTexture || level!=0 || route!=GL_COLOR_ATTACHMENT0
+			|| glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE
+			|| glGetError()!=GL_NO_ERROR) return false;
+		const bool change=GLuint(prior)!=fTexture;
+		if (change) glBindTexture(GL_TEXTURE_2D,fTexture);
+		const bool valid=boundStorage();
+		if (change) glBindTexture(GL_TEXTURE_2D,GLuint(prior));
+		return glGetError()==GL_NO_ERROR && valid;
 	}
 	bool matches(Ticket t) const { return t.texture==fTexture && t.serial==fSerial; }
 	bool lost() { fState=State::Lost; return false; }
@@ -270,6 +289,8 @@ private:
 	uint64_t fSerial=0;
 	GLsync fProduced=nullptr,fConsumed=nullptr;
 	State fState=State::Empty;
+	// create() caps both extents at 4096. Use the existing x86_64 tail padding.
+	uint16_t fWidth=0,fHeight=0;
 };
 }
 #endif

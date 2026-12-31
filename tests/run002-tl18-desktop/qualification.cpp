@@ -4,15 +4,17 @@
 struct Service {
 	unsigned calls=0,last=0;
 	uint64_t completed=72,generation=99,client=31;
+	bool accept=true;
 	const Service& traffic() const { return *this; }
-	bool qualify(unsigned op) { ++calls; last=op; return true; }
+	bool qualify(unsigned op) { ++calls; last=op; return accept; }
 };
 int main()
 {
 	using namespace n150_qualification;
 	using namespace porttest;
 	Service client;
-	for (unsigned op:{N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP}) {
+	for (unsigned op:{N150_FRAME_VCS_IDR,N150_FRAME_RCS_DRAW,N150_FRAME_VCS_IP,
+		N150_FRAME_HEVC_MAIN,N150_FRAME_HEVC_MAIN10,N150_FRAME_VP9_0,N150_FRAME_VP9_2,N150_FRAME_FINISH}) {
 		for (int test=0;test<=14;++test) {
 			self=11;
 			invalid=0;
@@ -45,5 +47,51 @@ int main()
 			}
 		}
 	}
+	// A terminal result belongs to one command and cannot be returned
+	// twice. An invalid reply must never populate the caller's receipt.
+	for (int test=0;test<7;++test) {
+		self=11;
+		invalid=0;
+		tick=1000;
+		Command cmd;
+		Response r{};
+		assert(cmd.start(N150_FRAME_FINISH));
+		assert(cmd.poll(r)==0);
+		const auto id=find_port("n150.tl18.reply");
+		client.accept=test!=1;
+		self=21;
+		service(client);
+		auto& channel=ports[id];
+		Response good{};
+		memcpy(&good,channel.data,sizeof(good));
+		if (test==2) {
+			auto bad=good;
+			bad.reserved=1;
+			memcpy(channel.data,&bad,sizeof(bad));
+		}
+		if (test==3) ++channel.code;
+		if (test==4) channel.message.sender_team=99;
+		if (test==5) tick+=lifetime;
+		if (test==6) delete_port(id);
+		self=11;
+		r.ok=17;
+		r.generation=88;
+		const int result=cmd.poll(r);
+		if (test<2) assert(result==1 && r.ok==unsigned(test==0));
+		else assert(result==-1 && !r.ok && !r.generation && !r.client);
+		r=good;
+		assert(cmd.poll(r)==-1 && !r.ok && !r.generation && !r.client);
+		if (test<6) {
+			// Even a late packet from the expected sender must not
+			// revive a completed or lost request.
+			channel.port.queue_count=0;
+			self=21;
+			assert(write_port_etc(id,replyCode,&good,sizeof(good),B_RELATIVE_TIMEOUT,0)==B_OK);
+			self=11;
+			assert(cmd.poll(r)==-1 && !r.generation && !r.client);
+		}
+	}
+	client.accept=true;
 	puts("PASS simulated packagefs identity, sender and expiry checks for RCS and VCS");
+	puts("PASS all 8 operations, 7 terminal and late-reply cases, CPU port fixture");
 }

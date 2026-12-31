@@ -1,0 +1,3 @@
+sizeof(Exchange)=56 alignof(Exchange)=8 offsetof(Exchange,fWriter)=0 offsetof(Exchange,fReader)=8 offsetof(Exchange,fTexture)=16 offsetof(Exchange,fDraw)=20 offsetof(Exchange,fSerial)=24 offsetof(Exchange,fProduced)=32 offsetof(Exchange,fConsumed)=40 offsetof(Exchange,fState)=48 sizeof(Ticket)=16 alignof(Ticket)=8 offsetof(Ticket,texture)=0 offsetof(Ticket,serial)=8 
+sizeof(Exchange)=56 alignof(Exchange)=8 offsetof(Exchange,fWriter)=0 offsetof(Exchange,fReader)=8 offsetof(Exchange,fTexture)=16 offsetof(Exchange,fDraw)=20 offsetof(Exchange,fSerial)=24 offsetof(Exchange,fProduced)=32 offsetof(Exchange,fConsumed)=40 offsetof(Exchange,fState)=48 sizeof(Ticket)=16 alignof(Ticket)=8 offsetof(Ticket,texture)=0 offsetof(Ticket,serial)=8 
+PASS CXX_LAYOUT x86_64 HOST_ONLY

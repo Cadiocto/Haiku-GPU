@@ -32,12 +32,48 @@ static int exercise(const char* mode)
     bool accepted=false;
     Ticket ticket{77,1234};
     const bool normal=!strcmp(mode,"normal");
-    if (!strcmp(mode,"detach-before")) {
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+    const bool pending=!strcmp(mode,"timeout");
+    const bool foreign=!strcmp(mode,"foreign-binding");
+    const bool resizeBefore=!strcmp(mode,"resize-before");
+    const bool resizeAfter=!strcmp(mode,"resize-after");
+    const bool format=!strcmp(mode,"format-after");
+    const bool noDraw=!strcmp(mode,"draw-none");
+    const bool heightOnly=!strcmp(mode,"height-only");
+    const bool widthOnly=!strcmp(mode,"width-only");
+    const bool readResize=!strcmp(mode,"read-resize");
+    // Resolve these even against optional reference headers from before the
+    // private dispatch table included the texture-storage/draw-route getters.
+    auto get=reinterpret_cast<PFNGLGETINTEGERVPROC>(eglGetProcAddress("glGetIntegerv"));
+    auto drawBuffer=reinterpret_cast<PFNGLDRAWBUFFERPROC>(eglGetProcAddress("glDrawBuffer"));
+    assert(get && drawBuffer);
+    auto replaceStorage=[&](int width,int height,int fmt) {
+        glTexImage2D(GL_TEXTURE_2D,0,fmt,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+        assert(glGetError()==GL_NO_ERROR);
+    };
+    GLint original=0;
+    get(GL_TEXTURE_BINDING_2D,&original);
+    assert(original>0);
+    GLuint unrelated=0;
+    auto checkBinding=[&] {
+        GLint active=0,tex=0;
+        get(GL_ACTIVE_TEXTURE,&active);
+        get(GL_TEXTURE_BINDING_2D,&tex);
+        assert(active==GL_TEXTURE3 && GLuint(tex)==unrelated && glGetError()==GL_NO_ERROR);
+    };
+    if (!strcmp(mode,"detach-before") || resizeBefore) {
+        if (resizeBefore) replaceStorage(8,8,GL_RGBA8);
+        else glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
         assert(glGetError()==GL_NO_ERROR);
         accepted=e.begin();
     } else {
+        if (foreign) {
+            glActiveTexture(GL_TEXTURE3);
+            glGenTextures(1,&unrelated);
+            glBindTexture(GL_TEXTURE_2D,unrelated);
+            assert(unrelated && unrelated!=GLuint(original));
+        }
         assert(e.begin());
+        if (foreign) checkBinding();
         glClearColor(1,0,0,1);
         glClear(GL_COLOR_BUFFER_BIT);
         if (!strcmp(mode,"rebind")) glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
@@ -50,13 +86,28 @@ static int exercise(const char* mode)
             glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,replacement,0);
             assert(replacement && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
-        } else assert(normal);
+        } else if (resizeAfter || format || widthOnly || heightOnly) {
+            replaceStorage((resizeAfter || widthOnly)?8:16,(resizeAfter || heightOnly)?8:16,
+                           format?GL_RGB8:GL_RGBA8);
+            assert(glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+        } else if (noDraw) {
+            drawBuffer(GL_NONE);
+            GLint route=0;
+            get(GL_DRAW_BUFFER0,&route);
+            assert(route==GL_NONE && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+        } else assert(normal || pending || foreign || readResize);
         assert(glGetError()==GL_NO_ERROR);
         accepted=e.publish(ticket);
+        if (foreign) {
+            assert(accepted);
+            checkBinding();
+            glDeleteTextures(1,&unrelated);
+            glActiveTexture(GL_TEXTURE0);
+        }
     }
     int rc=0;
-    if (normal) {
-        assert(accepted && e.state()==State::Ready && ticket.serial==1);
+    if (normal || pending || foreign) {
+        assert(accepted && e.state()==State::Ready && ticket.serial==1 && ticket.texture==GLuint(original));
         use(r);
         assert(e.read(ticket));
         GLuint fbo=0;
@@ -70,6 +121,18 @@ static int exercise(const char* mode)
         assert(e.finish(ticket));
         glDeleteFramebuffers(1,&fbo);
         use(w);
+        if (pending) {
+            // Exactly one synthetic timeout at the caller's nonblocking wait;
+            // never manufacture a successful signal or skip real retirement.
+            auto saved=glClientWaitSync;
+            glClientWaitSync=[](GLsync sync,GLbitfield flags,GLuint64 ns)->GLenum {
+                assert(sync && flags==0 && ns==0);
+                return GL_TIMEOUT_EXPIRED;
+            };
+            assert(!e.reclaim(ticket) && e.state()==State::Draining);
+            assert(!e.begin() && !e.destroy());
+            glClientWaitSync=saved;
+        }
         const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);
         while (!e.reclaim(ticket)) {
             assert(e.state()==State::Draining && std::chrono::steady_clock::now()<until);
@@ -77,12 +140,28 @@ static int exercise(const char* mode)
         }
         assert(e.destroy());
         printf("EXCHANGE_TARGET mode=%s outcome=PASS GPU=NOT_RUN\n",mode);
-    } else if (accepted) {
-        printf("EXCHANGE_TARGET mode=%s outcome=STALE_ACCEPTED GPU=NOT_RUN\n",mode);
-        rc=3;
     } else {
-        assert(e.state()==State::Lost && ticket.texture==77 && ticket.serial==1234);
-        printf("EXCHANGE_TARGET mode=%s outcome=REFUSED GPU=NOT_RUN\n",mode);
+        if (readResize) {
+            // External mutation after a valid producer publication (software
+            // test only). Complete the writer before the consumer observes it.
+            assert(accepted && e.state()==State::Ready && ticket.serial==1
+                   && ticket.texture==GLuint(original));
+            replaceStorage(8,8,GL_RGBA8);
+            auto finishGL=reinterpret_cast<PFNGLFINISHPROC>(eglGetProcAddress("glFinish"));
+            assert(finishGL);
+            finishGL();
+            assert(glGetError()==GL_NO_ERROR);
+            use(r);
+            accepted=e.read(ticket);
+        }
+        if (accepted) {
+            printf("EXCHANGE_TARGET mode=%s outcome=STALE_ACCEPTED GPU=NOT_RUN\n",mode);
+            rc=3;
+        } else {
+            assert(e.state()==State::Lost);
+            if (!readResize) assert(ticket.texture==77 && ticket.serial==1234);
+            printf("EXCHANGE_TARGET mode=%s outcome=REFUSED GPU=NOT_RUN\n",mode);
+        }
     }
     use(EGL_NO_CONTEXT);
     assert(eglDestroyContext(d,r) && eglDestroyContext(d,w) && eglTerminate(d) && eglReleaseThread());

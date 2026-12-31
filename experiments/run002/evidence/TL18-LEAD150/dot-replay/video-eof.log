@@ -1,0 +1,230 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=33 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=34 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=35 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=36 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=37 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=38 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=39 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=40 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=41 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=42 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=9216 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=43 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=44 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=45 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=46 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+EOS route=0 sample=100 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=101 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=102 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=103 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=104 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+EOS route=0 sample=105 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=106 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=107 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=108 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+EOS route=0 sample=109 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=59 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=1 sample=100 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=60 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=AVC_IP worker=61 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=101 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=62 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=102 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=63 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=103 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=64 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=104 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=65 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=1 sample=105 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=66 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=AVC_IP worker=67 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=106 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=68 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=107 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=69 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=108 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=AVC_IP worker=70 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=1 sample=109 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=71 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=2 sample=100 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=72 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=73 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=101 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=74 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=102 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=75 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=103 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=76 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=104 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=77 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=2 sample=105 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=78 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=79 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=106 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=80 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=107 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=81 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=108 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=82 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=2 sample=109 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=83 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=3 sample=100 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=84 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=VP9_8 worker=85 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=101 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=86 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=102 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=87 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=103 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=88 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=104 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=89 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+EOS route=3 sample=105 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=90 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+N150_MEDIAKIT open=OK codec=VP9_8 worker=91 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=106 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=92 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=107 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=93 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=108 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_8 worker=94 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+EOS route=3 sample=109 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=95 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=OK
+EOS route=4 sample=100 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=96 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=OK
+N150_MEDIAKIT open=OK codec=VP9_10 worker=97 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=101 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=98 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=102 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=99 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=103 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=100 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=104 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=101 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=OK
+EOS route=4 sample=105 ended=1 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=102 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=OK
+N150_MEDIAKIT open=OK codec=VP9_10 worker=103 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=106 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=104 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=107 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=105 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=108 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT open=OK codec=VP9_10 worker=106 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3072 close=FAIL
+EOS route=4 sample=109 ended=3 active=0 selected=1 frames=1
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_STOP sample=0 selected=0 repeated_stop=1
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_LATE sample=1 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=1 selected=1 repeated_stop=0
+DIRECT_LATE sample=2 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=2 selected=1 repeated_stop=0
+DIRECT_LATE sample=3 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=3 selected=1 repeated_stop=0
+DIRECT_LATE sample=4 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=4 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=5 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=6 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_STOP sample=0 selected=0 repeated_stop=1
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+v1 UINT32_MAX REFUSED, client CPU bytes=0
+COPYBACK bits=8 bytes=3110400 read_calls=87 largest_request=2073600 GPU=NOT_RUN
+COPYBACK bits=10 bytes=6220800 read_calls=163 largest_request=4147200 GPU=NOT_RUN
+PASS v3 3 good then 8 late faults, previous Y+UV intact, no reissue or reopen
+PASS private EOF 5 routes x 10 close/receive/drain scenarios; clean EOF no CPU replay, failed teardown not EOS
+PASS v2 3 good then metadata/Close/exit faults, no false frame or reopen; pre-Open refusal and clean reopen allowed
+PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused
+PASS v1 payload and allocation checks, NV12/P010, row padding, truncated Y/UV, VA zero to token 2

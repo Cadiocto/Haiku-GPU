@@ -168,3 +168,5 @@ for mode in --require-iris --compute-iris --texture-iris --triangle-iris --blend
     test "$code" = 77
 done
 echo 'PASS llvmpipe refused as Iris for draw, compute and textures, rc=77'
+# Draw-target, same-name storage, route, timeout and binding regressions.
+SANITIZE="${SANITIZE:-undefined}" bash "$t/check-exchange-target.sh"

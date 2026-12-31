@@ -1,0 +1,9 @@
+N150_VIDEO_CORPUS bytes=4849263 clips=7 source=CPU GPU=NOT_RUN
+CPU_REFERENCE av1-10 depth=10 frames=9 bytes=995328 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE av1-8 depth=8 frames=9 bytes=497664 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE h264-ip depth=8 frames=8 bytes=442368 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE hevc-main depth=8 frames=8 bytes=442368 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE hevc-main10 depth=10 frames=8 bytes=884736 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE vp9-10 depth=10 frames=9 bytes=995328 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE vp9-8 depth=8 frames=9 bytes=497664 pixels=EXACT pts=EXACT GPU=NOT_RUN
+CPU_REFERENCE_TOTAL frames=60 bytes=4755456 GPU=NOT_RUN

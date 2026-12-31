@@ -421,14 +421,15 @@ void run(unsigned slot,bool current) {
 int main()
 {
 	for (unsigned i=0;i<kRcsGlobalPages;++i) pages[i]={global[i],0x1000000+8192*i};
-	for (bool texture:{false,true}) for (unsigned seed:{1u,17u}) {
+	for (bool separate:{false,true}) for (bool texture:{false,true}) for (unsigned seed:{1u,17u}) {
 		const auto child=fork();
 		assert(child>=0);
-		if (!child) { drawSetupPair(seed,texture); _exit(0); }
+		if (!child) { shared_test::useSeparate=separate; drawSetupPair(seed,texture); _exit(0); }
 		int code=0;
 		assert(waitpid(child,&code,0)==child && WIFEXITED(code) && !WEXITSTATUS(code));
 	}
 	puts("PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN");
+	puts("PASS Iris separate storage, 4x5 additional RAM jobs, 8 mixed readers refused, GPU=NOT_RUN");
 	testTriangles();
 	for (bool current:{false,true}) {
 		run(0,current);

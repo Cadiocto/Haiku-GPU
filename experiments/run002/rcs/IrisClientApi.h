@@ -15,7 +15,7 @@ namespace n150_gl {
 #ifdef N150_VIDEO_API
 #define N150_VIDEO_EGL(X) X(eglGetCurrentSurface) X(eglQuerySurface) X(eglSwapBuffers) X(eglSwapInterval)
 #define N150_VIDEO_GL(X) X(glBindSampler) X(glColorMask) X(glDeleteSamplers) X(glGenSamplers) \
-	X(glGetStringi) X(glGetTexLevelParameteriv) X(glGetTexParameteriv) \
+	X(glGetStringi) X(glGetTexParameteriv) \
 	X(glPixelStorei) X(glSamplerParameteri) X(glTexSubImage2D) X(glUniform4iv)
 #else
 #define N150_VIDEO_EGL(X)
@@ -40,7 +40,7 @@ namespace n150_gl {
 	X(glFenceSync) X(glFlush) X(glFramebufferTexture2D) \
 	X(glGenBuffers) X(glGenFramebuffers) X(glGenTextures) \
 	X(glGenVertexArrays) X(glGetError) X(glGetIntegerv) X(glGetProgramiv) \
-	X(glGetFramebufferAttachmentParameteriv) \
+	X(glGetFramebufferAttachmentParameteriv) X(glGetTexLevelParameteriv) \
 	X(glGetShaderiv) X(glGetString) X(glGetUniformLocation) \
 	X(glIsSync) X(glIsTexture) X(glLinkProgram) \
 	X(glMapBufferRange) X(glReadPixels) X(glShaderSource) \

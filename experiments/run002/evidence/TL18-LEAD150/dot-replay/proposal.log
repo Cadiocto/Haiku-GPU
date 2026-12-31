@@ -1,0 +1,21 @@
+llvmpipe case=control publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+llvmpipe case=timeout publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=1 returned=YES
+llvmpipe case=resize-before outcome=REFUSED at begin
+llvmpipe case=resize-after outcome=REFUSED at publish
+llvmpipe case=format-after outcome=REFUSED at publish
+llvmpipe case=draw-none outcome=REFUSED at publish
+llvmpipe case=width-only outcome=REFUSED at publish
+llvmpipe case=height-only outcome=REFUSED at publish
+llvmpipe case=read-resize outcome=REFUSED at read
+llvmpipe case=foreign-binding publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=control publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=timeout publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=1 returned=YES
+softpipe case=resize-before outcome=REFUSED at begin
+softpipe case=resize-after outcome=REFUSED at publish
+softpipe case=format-after outcome=REFUSED at publish
+softpipe case=draw-none outcome=REFUSED at publish
+softpipe case=width-only outcome=REFUSED at publish
+softpipe case=height-only outcome=REFUSED at publish
+softpipe case=read-resize outcome=REFUSED at read
+softpipe case=foreign-binding publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+PASS OPTIONAL_GUARD=1 DRIVER=SOFTWARE GPU=NOT_RUN

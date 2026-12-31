@@ -183,6 +183,17 @@ struct ScreenDamage::Data {
 	}
 
 #endif
+	template<unsigned columns>
+	static void shortRows(const uint8_t* src,ptrdiff_t colStep,ptrdiff_t rowStep,
+		uint8_t* target,uint32_t frontPitch,uint32_t rows) {
+		for (uint32_t r=0;r<rows;++r) {
+			const auto* line=src+ptrdiff_t(r)*rowStep;
+			uint32_t pixels[columns];
+			for (unsigned c=0;c<columns;++c)
+				memcpy(pixels+c,line+ptrdiff_t(c)*colStep,4);
+			Run002StoreFrontRow(target+size_t(r)*frontPitch,pixels,columns);
+		}
+	}
 	void rotate(Surface src,Surface dst,bool clockwise,uint32_t x0,uint32_t y0,
 		uint32_t x1,uint32_t y1) {
 		// 90: (x,y) -> (1199-y,x). 270: (x,y) -> (y,1919-x).
@@ -191,6 +202,18 @@ struct ScreenDamage::Data {
 		const ptrdiff_t rowStep=clockwise ? 4:-4;
 		const auto* origin=src.pixels+size_t(clockwise ? y1-1:y0)*src.pitch
 			+size_t(clockwise ? x0:x1-1)*4;
+		// Thin horizontal damage (caret, borders, resize outlines) produces
+		// one to three adjacent front pixels per row. Avoid the general tile
+		// transposition and its padded scratch layout for these tiny runs.
+		if (y1-y0<=3) {
+			auto* target=dst.pixels+size_t(dy)*dst.pitch+dx*4;
+			switch (y1-y0) {
+				case 1: shortRows<1>(origin,colStep,rowStep,target,dst.pitch,x1-x0); break;
+				case 2: shortRows<2>(origin,colStep,rowStep,target,dst.pitch,x1-x0); break;
+				case 3: shortRows<3>(origin,colStep,rowStep,target,dst.pitch,x1-x0); break;
+			}
+			return;
+		}
 		// Supported front pitch is a multiple of 64. End the first
 		// fragment on a cache line so every interior streaming store
 		// covers a full line. A non-pixel alignment keeps the old split.

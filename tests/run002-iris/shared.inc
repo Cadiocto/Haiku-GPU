@@ -5,6 +5,7 @@
 namespace {
 namespace shared_test {
 alignas(4096) static uint8_t input[8<<20],surface[262144],signal[4096];
+static bool useSeparate=false;
 static unsigned tile(unsigned w,unsigned x,unsigned y)
 {
 	const unsigned row=(y&31)*16;
@@ -72,6 +73,32 @@ static void scene(bool texture,unsigned seed,Binding* setup)
 			}
 			cursor+=b.size;
 		}
+		// Independent fixture from Iris #42 storage-renew, first pair.
+		// Only the role-specific BO and its actual descriptor fields change.
+		auto relocate=[&](unsigned i,unsigned desc,unsigned offset,uint64_t va,unsigned size) {
+			auto& b=list[i];
+			b.gpuVa=va;
+			b.bytes=size;
+			assert(offset+8<=list[desc].bytes);
+			auto* data=static_cast<uint8_t*>(const_cast<void*>(list[desc].storage));
+			memcpy(data+offset,&va,8);
+		};
+		const auto readLayout=[&](bool separate) {
+			if (!separate) relocate(5,6,224,table[5].va,table[5].size);
+			else if (texture) relocate(5,6,224,0x7effcd7000ULL,65536);
+			else relocate(5,6,224,0x7effcf4000ULL,4096);
+		};
+		if (useSeparate) {
+			if (reader) readLayout(true);
+			else if (texture) {
+				relocate(5,6,160,0x7effcd7000ULL,65536);
+				relocate(7,6,224,0x7effcd3000ULL,16384);
+				relocate(8,6,288,0x7effcd2000ULL,4096);
+			} else {
+				relocate(7,5,160,0x7effcf4000ULL,4096);
+				relocate(7,5,224,0x7effcf4000ULL,4096);
+			}
+		}
 		if (reader) {
 			memmove(input,input+420,1284);
 			memset(input+1284,0,420);
@@ -101,6 +128,11 @@ static void scene(bool texture,unsigned seed,Binding* setup)
 		refuse();
 		job.previousCookie--;
 		if (reader) {
+			// A valid reader for the other profile must not consume
+			// this writer, even with identical pixels and handle.
+			readLayout(!useSeparate);
+			refuse();
+			readLayout(useSeparate);
 			list[5].handle=95;
 			refuse();
 			list[5].handle=24;

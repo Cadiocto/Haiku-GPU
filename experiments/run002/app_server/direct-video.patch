@@ -6,7 +6,7 @@
 @@ -24,2 +26,15 @@
 -	bool selected() const { return active() || seekFailed; }
 -	bool launch(const AVCodecContext& context)
-+	bool selected() const { return active() || seekFailed || privateFailed; }
++	bool selected() const { return active() || seekFailed || privateFailed || privateEnded; }
 +	bool pending() const { return active() && held; }
 +	bool present(void* buffer,int64_t stamp)
 +	{
@@ -23,7 +23,7 @@
 +	bool launch(const AVCodecContext& context,bool direct=false,uint32_t requested=0)
 @@ -28 +43 @@
 -		if (active() || !bit || !sizeOk(context.width,context.height)
-+		if (privateFailed || active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
++		if (privateFailed || privateEnded || active() || !bit || (requested && (!direct || !n150_direct::matchesCodec(requested,bit))) || !sizeOk(context.width,context.height)
 @@ -32,0 +48,14 @@
 +		held=false;
 +		connection=requested;
@@ -73,17 +73,29 @@
 +				connection==n150_direct::copyVp9_8 ? "VP9_8":
 +				connection==n150_direct::copyVp9_10 ? "VP9_10":
 +				connection==n150_direct::copyHighIp ? "AVC_IP":"HEVC_IP",long(child));
-@@ -114 +167,2 @@
+@@ -87,0 +141 @@
++		if (privateEnded) return AVERROR_EOF;
+@@ -100 +154 @@
+-		return exchange(q,packet ? packet->data : nullptr,nullptr);
++		return finishEnd(exchange(q,packet ? packet->data : nullptr,nullptr));
+@@ -105,0 +160 @@
++		if (privateEnded) return AVERROR_EOF;
+@@ -108 +163 @@
+-		return exchange(q,nullptr,out);
++		return finishEnd(exchange(q,nullptr,out));
+@@ -114 +169,2 @@
 -		seekFailed=!(stop() && launch(context));
 +		const bool direct=claim!=nullptr || n150_direct::copyConnection(connection);
 +		seekFailed=!(stop() && launch(context,direct,connection));
-@@ -122 +176 @@
+@@ -120,0 +177 @@
++		privateEnded=false;
+@@ -122 +179 @@
 -		if (!active()) return true;
 +		if (!active()) return !privateFailed;
-@@ -126 +180 @@
+@@ -126 +183 @@
 -		close(fd);
 +		if (close(fd)!=0 && privateOpen) ok=false;
-@@ -143,0 +198,7 @@
+@@ -143,0 +201,7 @@
 +		if (observe && !observe(ok ? 2:3,child,received,bytes)) ok=false;
 +		// Close can fail after all frame replies and even after an ACK.
 +		// Do not let a second stop, seek or software fallback turn that
@@ -91,23 +103,36 @@
 +		// before stream selection still permits the original fallback.
 +		if (!ok && privateOpen) privateFailed=true;
 +		privateOpen=false;
-@@ -154 +215,3 @@
+@@ -149,0 +214,12 @@
++	// A codec End does not prove that the private worker released its
++	// resources. Media Kit may delete the decoder after reporting EOS;
++	// the destructor cannot propagate a failed Close. Complete the
++	// existing Close + reap protocol first, then retain EOS selection
++	// until an explicit stop or seek. The stock v1 path is unchanged.
++	int finishEnd(int status)
++	{
++		if (status!=AVERROR_EOF || !privateOpen) return status;
++		if (!stop()) return AVERROR(EIO);
++		privateEnded=true;
++		return status;
++	}
+@@ -154 +230,3 @@
 -		q.abi=version;
 +		if (held && q.op!=Close && q.op!=n150_direct::present
 +			&& q.op!=n150_direct::discard) return fail();
 +		q.abi=claim ? n150_direct::version:(n150_direct::copyConnection(connection) ? copyVersion:version);
-@@ -158,0 +222,2 @@
+@@ -158,0 +237,2 @@
 +		const n150_direct::Track track{uint32_t(matrix),uint32_t(range),uint32_t(primaries),
 +			uint32_t(transfer),uint32_t(chroma),connection};
-@@ -159,0 +225 @@
+@@ -159,0 +240 @@
 +			|| (claim && q.op==Open && (!track.valid() || !socket.transmit(&track,sizeof(track),emit)))
-@@ -161 +227 @@
+@@ -161 +242 @@
 -			|| r.abi!=version || r.serial!=serial) return fail();
 +			|| r.abi!=q.abi || r.serial!=serial) return fail();
-@@ -171 +237 @@
+@@ -171 +252 @@
 -		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || !validSurface(r.surface)
 +		if (!out || !sizeOk(r.width,r.height) || r.stamp<0 || (claim ? r.surface!=0 : !validSurface(r.surface))
-@@ -175,0 +242,15 @@
+@@ -175,0 +257,15 @@
 +		if (claim) {
 +			if (r.bytes || !privateOpen || r.width!=privateWidth || r.height!=privateHeight
 +				|| (privateDepth && r.depth!=privateDepth)) return fail();
@@ -123,7 +148,7 @@
 +		}
 +		if (q.abi==copyVersion && (!privateOpen || r.width!=privateWidth || r.height!=privateHeight
 +			|| (privateDepth && r.depth!=privateDepth))) return fail();
-@@ -188,0 +270,10 @@
+@@ -188,0 +285,10 @@
 +		if (q.abi==copyVersion) {
 +			CopyDone done{};
 +			if (!socket.receive(&done,sizeof(done)) || done.abi!=q.abi
@@ -134,7 +159,7 @@
 +			}
 +			privateDepth=r.depth;
 +		}
-@@ -205,0 +297,20 @@
+@@ -205,0 +312,20 @@
 +	// Only the explicitly selected 65 s Live clip has these Y labels
 +	// and millisecond PTS. Keep the ordinary AVC transport unrestricted.
 +	bool observeMinute(const Reply& r,const AVFrame& out)
@@ -148,7 +173,7 @@
 +		return observe(4,child,received+1,r.stamp);
 +	}
 +	uint32_t privateWidth=0,privateHeight=0,privateDepth=0;
-+	bool privateOpen=false,privateFailed=false;
++	bool privateOpen=false,privateFailed=false,privateEnded=false;
 +	bool minute=false;
 +	using Observe=int (*)(unsigned,int64_t,uint64_t,uint64_t);
 +	Observe observe=nullptr;
