@@ -1,0 +1,9 @@
+ZIP=21,269,811 bytes SHA256=965c1a8763de85f50158e1ecbd48c35463c1d1bc34df93aded785ae9e30ebf31 CRC=PASS
+RUN=52939964228 JOB=163903465668 Live=163925034224 SKIPPED
+CANDIDATE=07404c58f229dfe76e7e6c1f0994fca5d16dfa81 TREE=8d429174ee190239d69453e560535206025c100a
+MANIFESTS=87 records PASS (10+9+6+3+3+1+7+1+23+7+17)
+N150DirectSlot.h=b23bf1ce61f71611344973c5b1b49583acb0c50ac50980efceb0cc37a980c19b native source equals Git
+Run002StreamClient.h=3917c383aa33bc0df341f874fec2e97c255b6d0f808d1e74344a3006694f3873 native source equals staged fixture
+AVCodecDecoder.cpp=7e67c073846c8bd9f4b7870e955e5e94c511f6b690cb68cc9fceda4a39f7284b native source equals staged fixture
+VideoProducer.cpp=4fe6cad4622138abd680224342989a99340f14dd0b7979cf69f70988c12a5429 exact staged producer plus private-playback/private-routes overlays, cmp PASS
+ELF64 x86-64 app_server iris-client MediaPlayer ffmpeg-plugin; TARGET_EXECUTION=0 GPU=NOT_RUN

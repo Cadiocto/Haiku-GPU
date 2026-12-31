@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · нативные №151/152 PASS · Live HOLD
+
+DONE: Native №151 SUCCESS (87 SHA, 1278e824), №152 SUCCESS (87 SHA, 07404c58), окна №37/38 (21 SHA каждое), Iris №43 (171 SHA, 51/51 traces identical). Native staged VideoProducer сверён побайтно с точными private-playback/private-routes overlays, decoder/client совпали с локальным stage, слот с Git. Все ELF64 x86-64. [Единый отчёт, прямые ссылки и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/DOT-NATIVE151-152-RU.md). Ни один нативный target не выполнялся на N150; Live jobs SKIPPED.
+
+IN PROGRESS / DEFECTS: Iris запрос №6 до loan и доверенный RAM-first start/return открыты. GPU окон, RCS/OpenGL, композиция, все 4 видеокодека и 1080p24/30/60 с аудио физически NOT_RUN. RC2/поворот сохранены; без ослабления DMA/VT-d/авторизации. NEXT STEPS: продолжить реальную безопасную интеграцию системных маршрутов и независимую проверку многокадровости. RECOVERY: сохранён точный исходник 07404c58, результаты и четыре журнала, новые production build не дублировать. RUN002 OPEN.
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · сохранение ошибочного статуса MediaPlayer
 
 DONE: реальный staged EOS failure у unclaimed v2/v3 больше не выдаёт чёрный B_OK кадр: Decode/ReadFrames/Producer сохраняют private streamFailure, recycle и выход до advance. До исправления 4/4 ложных отправок, после 20 private terminal +4 CPU +5 held destructor/reap PASS; native ReleaseTrack и audio NOT_RUN. Полный отчёт и тесты приложены. Iris №43 SUCCESS, CRC/171 SHA, exact current client/generator/derived, все 51 server16 files побайтно совпали с №42. Window №37 SUCCESS, 7+14 SHA, CPU/Xvfb only.

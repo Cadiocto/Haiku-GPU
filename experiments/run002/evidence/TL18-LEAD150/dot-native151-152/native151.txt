@@ -1,0 +1,10 @@
+ZIP=21,269,498 bytes SHA256=aedff7748f65d4d868bac15d044ccd2b5461ac16cc1f212fbbcd16fef808344a CRC=PASS
+RUN=52937956099 JOB=163896713501 Live=163908596137 SKIPPED
+CANDIDATE=1278e824a1a68745fdf67656b9e662c41a011765 TREE=567e0edabf0aab03e4e1e0282b476f5e6982dd5b
+MANIFESTS=87 records PASS (10+9+6+3+3+1+7+1+23+7+17)
+N150Qualification.h=5776f842ae37a2544eaac326b5b312bbfe24f82680877656eff8e80eb40c2ed3 desktop manifest matches Git
+N150ScreenDamage.cpp=336c5084fc289117f2c72a3a9ee739e2d082bda145219c2f73001e3ad19ecf84 desktop manifest matches Git
+IrisClientApi.h=34a989469acf26bbdf0efb106cb6fab947d1df0c681123703ea5821cb617efb0 direct+iris source archive matches Git
+RcsGlExchange.h=4011084a901372b14a6e731829e238f36e764925226757dfda46f18d2b1bee02 direct+iris source archive matches Git
+Run002StreamClient.h=cdd6a72152d52b9091662dfe7605f9121efcc420491bba571d5d3310952330be direct archive matches previously staged root
+ELF64 x86-64 app_server iris-client MediaPlayer ffmpeg-plugin; TARGET_EXECUTION=0 GPU=NOT_RUN
