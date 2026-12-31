@@ -1,0 +1,5 @@
+/tmp/tmp.uFbiwodunV/base/src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp: OK
+/tmp/tmp.uFbiwodunV/base/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp: OK
+/tmp/tmp.uFbiwodunV/fixed/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp: OK
+Restored strict post-direct producer: 59a7ad740b98f06c70ca02cb299f5413e55a9be224a243172021ec5f293560f1
+e8a0100a254dfbe12e96f9fc07680bd1ee85ac7bfd452880f4bd62bae8408499  /workspace/shared/renku-tl150-video2/producer-status.patch

@@ -8,6 +8,10 @@
 namespace n150_direct {
 using Claim=int (*)(void*,int64_t*);
 constexpr int64_t maxLead=100000;
+// App-local status_t in the developer-defined error range. The private
+// FFmpeg plugin and MediaPlayer share this marker; ordinary CPU/media
+// errors and B_LAST_BUFFER_ERROR keep their original meaning.
+constexpr int32_t streamFailure=-0x18415602;
 enum Action { Reject,Deliver,Skip };
 
 // The child publishes synchronously. As soon as one picture has been

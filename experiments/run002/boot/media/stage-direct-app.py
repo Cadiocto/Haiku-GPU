@@ -25,7 +25,7 @@ PIN = {
     APP+"media_node_framework/audio/AudioProducer.h": "6fa8a3fa9a5437085576f203a793efc9773a857a766ed0378e480d390ad2c964",
     APP+"media_node_framework/video/VideoConsumer.cpp": "ccd2544401902213cfa163742544b9318c936c0809902ec6611a5e54f192b40e",
     APP+"media_node_framework/video/VideoConsumer.h": "94d30605c2d70c916e75fe0c5eebec9c1edf7a5d61e7f47bb52bb627359ae154",
-    APP+"media_node_framework/video/VideoProducer.cpp": "039f5d101f4a085cf3f4dc4a4393fe06a96c9b4b7e921f224316d38848b933f5",
+    APP+"media_node_framework/video/VideoProducer.cpp": "59a7ad740b98f06c70ca02cb299f5413e55a9be224a243172021ec5f293560f1",
     APP+"media_node_framework/video/VideoProducer.h": "1d57ca51bb31ac4e32b463148ccd8beceac4282be08f71ac04b67769a728a461",
     APP+"playlist/PlaylistItem.h": "97c87a9fd57dca950d1adf8f5de1d7f48d2b1c9e51f9a8738dafde13b3e42119",
     APP+"supplier/AudioTrackSupplier.h": "0606e14d9d3c03e05ef6d7f1316990a8e4e597bb9c8b315aead5f121d1bad4a6",

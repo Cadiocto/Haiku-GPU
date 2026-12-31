@@ -1,0 +1,3 @@
+ed0bb47624a3c0a6164bedbaea32635907cb3ecacc14d027f7c24c5b55b1f9ed  client-source.py
+873bf96e8239ac4606134f87c5e427a9f1b7fc78940e110a5d739544e4e33b9d  series-reader.py
+237204df79e444c25c141b8a1e77e028bdcfdf7fa98eabbedc47540ad20582b8  server-series.py

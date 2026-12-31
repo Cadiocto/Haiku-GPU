@@ -1,0 +1,68 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+PRODUCER route=direct-v2 sample=100 read=-5 err=0 result=0 sent=0 recycled=1 advanced=1 running=1 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=101 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=102 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=103 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=104 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+PRODUCER route=direct-v2 sample=105 read=-5 err=0 result=0 sent=0 recycled=1 advanced=1 running=1 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=106 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=107 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=108 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=109 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=44 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+PRODUCER route=copy-v3 sample=100 read=-5 err=0 result=0 sent=0 recycled=1 advanced=1 running=1 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=45 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=101 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=46 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=102 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=47 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=103 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=48 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=104 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=49 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+PRODUCER route=copy-v3 sample=105 read=-5 err=0 result=0 sent=0 recycled=1 advanced=1 running=1 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=50 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=106 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=51 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=107 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=52 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=108 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=53 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=FAIL
+PRODUCER route=copy-v3 sample=109 read=-406935042 err=-406935042 result=-406935042 sent=0 recycled=1 advanced=0 running=0 black=0
+HELD_RELEASE_BEGIN sample=110
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+HELD_RELEASE_END sample=110 reaped=1 destructor_status=UNOBSERVABLE GPU=NOT_RUN
+HELD_RELEASE_BEGIN sample=111
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_RELEASE_END sample=111 reaped=1 destructor_status=UNOBSERVABLE GPU=NOT_RUN
+HELD_RELEASE_BEGIN sample=112
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_RELEASE_END sample=112 reaped=1 destructor_status=UNOBSERVABLE GPU=NOT_RUN
+HELD_RELEASE_BEGIN sample=113
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_RELEASE_END sample=113 reaped=1 destructor_status=UNOBSERVABLE GPU=NOT_RUN
+HELD_RELEASE_BEGIN sample=114
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_RELEASE_END sample=114 reaped=1 destructor_status=UNOBSERVABLE GPU=NOT_RUN
+PASS producer: 20 private terminal scenarios + 4 CPU controls; no fake RGB, failed close preserves status, no frame advance, no GPU
+PASS held destructor: 5 protocol cases reaped; native ReleaseTrack result NOT_OBSERVED
+HELD_RELEASE_LOG=PASS 1 clean + 4 failure outcomes; native receiver not exercised

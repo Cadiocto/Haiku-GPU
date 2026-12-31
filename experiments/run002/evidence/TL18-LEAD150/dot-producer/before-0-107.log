@@ -1,0 +1,4 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+PRODUCER route=direct-v2 sample=107 read=-1 err=0 result=0 sent=1 recycled=0 advanced=1 running=1 black=1
+client: /workspace/shared/renku-tl150-video2/producer-error.cpp:140: void trial(bool, uint8_t): Assertion `!ended.sent && ended.recycled==1 && track.fCurrentFrame==1 && supplier.count==0' failed.
+/workspace/shared/renku-tl150-video2/check-producer-error.sh: line 34:    66 Aborted                 "$work/client" "${@:4}"

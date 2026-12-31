@@ -1,0 +1,3 @@
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=87 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=1536 close=OK
+PRODUCER route=copy-v3 sample=100 read=-5 err=0 result=0 sent=0 recycled=1 advanced=1 running=1 black=0
