@@ -1594,13 +1594,36 @@ av_reference av60 Audio60 105 60
 # Compact routing index for the owner. Its rows must agree with the
 # full logs and never award a hardware backend to a failed/blocked step.
 result_index() {
-    local row label state why trace layer backend
-    local pattern='^(.+[^ ]) +(PASS|BLOCKED|SOFTWARE|FAIL|NOT TESTED) +(.+)$'
+    local row label state why trace layer backend prefix tail kind earlier
+    local -a seen=()
+    IFS= read -r row && [[ $row == "N150 ${build:0:10}  |  scanout timing unmeasured" ]] || return 1
     printf 'source\ttest\tlayer\tbackend\tresult\tlog\tdetail\n'
     while IFS= read -r row; do
-        [[ $row == 'N150 '* ]] && continue
-        [[ $row =~ $pattern ]] || return 1
-        label=${BASH_REMATCH[1]} state=${BASH_REMATCH[2]} why=${BASH_REMATCH[3]}
+        # Like the results dialog, split at the first padded separator.
+        # The producer uses two spaces after a status and may pad the
+        # label. Status words in a diagnostic detail are not another result.
+        [[ $row == *'  '* && $row != ' '* ]] || return 1
+        prefix=${row%%'  '*} tail=${row#*'  '}
+        label= state= why=
+        for kind in PASS BLOCKED SOFTWARE FAIL 'NOT TESTED'; do
+            if [[ $prefix == *" $kind" ]]; then
+                label=${prefix%" $kind"} state=$kind why=$tail
+                break
+            fi
+        done
+        if [[ -z $state ]]; then
+            label=$prefix
+            while [[ $tail == ' '* ]]; do tail=${tail#' '}; done
+            for kind in PASS BLOCKED SOFTWARE FAIL 'NOT TESTED'; do
+                if [[ $tail == "$kind  "* ]]; then
+                    state=$kind why=${tail#"$kind  "}
+                    break
+                fi
+            done
+        fi
+        [[ -n $label && $label != *' ' && -n $state && -n $why && $why != ' '* ]] || return 1
+        for earlier in "${seen[@]}"; do [[ $label != "$earlier" ]] || return 1; done
+        seen+=("$label")
         case $label in
             CPU) layer=baseline backend=CPU trace=cpu.log ;;
             2D) layer=desktop backend=BCS0 trace=server.log ;;
@@ -1610,7 +1633,8 @@ result_index() {
             'VCS0 IP') layer=fixed_avc backend=VCS0 trace=vcs.log ;;
             'EGL reference') layer=EGL backend=CPU trace=reference.log ;;
             'GL window') layer=BScreen backend=CPU_upload trace=present.log ;;
-            'GL '*) layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
+            'GL compute'|'GL draw'|'GL texture'|'GL triangle'|'GL blend'|'GL depth')
+                layer=OpenGL backend=Iris_RCS0 trace=${label#GL }.log ;;
             'Video suite') layer=loader backend=UNKNOWN trace=video.log ;;
             'HCP Main') layer=decode backend=VCS0 trace=mainclip.log ;;
             'HCP Main10') layer=decode backend=VCS0 trace=tenclip.log ;;
@@ -1620,7 +1644,9 @@ result_index() {
             Audio|Audio24|Audio30|Audio60) layer=MediaKit_audio backend=CPU trace=av${label#Audio}.log ;;
             Release) layer=session backend=owner trace=finish.log ;;
             Mixed) layer=MediaKit_windows backend=UNKNOWN trace=mixed.log ;;
-            *) layer=decode backend=VCS0 trace=video/$label.log ;;
+            h264-ip|hevc-main|hevc-main10|vp9-8|vp9-10|av1-8|av1-10)
+                layer=decode backend=VCS0 trace=video/$label.log ;;
+            *) return 1 ;;
         esac
         case $state in
             SOFTWARE) state=CPU backend=CPU ;;
@@ -1630,9 +1656,10 @@ result_index() {
         if [[ ! -s $trace ]]; then trace=protocol.txt; fi
         why=${why//$'\t'/ }
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$build" "$label" "$layer" "$backend" "$state" "$trace" "$why" || return 1
-    done <SUMMARY.txt
+    done
+    [[ -z $row && ${#seen[@]} -gt 0 ]]
 }
-result_index >RESULTS.tsv || exit 1
+result_index <SUMMARY.txt >RESULTS.tsv || exit 1
 log "results_index=v1"
 log "finished seconds=$SECONDS stop=${fatal:-none}"
 "$report" archive || exit 1

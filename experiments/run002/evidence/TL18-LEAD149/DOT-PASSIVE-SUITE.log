@@ -1,0 +1,7 @@
+passive_no_activation no workload or release claim, archive verified, GPU=NOT_RUN
+passive_start_only no workload or release claim, archive verified, GPU=NOT_RUN
+passive_bind_refused no workload or release claim, archive verified, GPU=NOT_RUN
+passive_stale_route no workload or release claim, archive verified, GPU=NOT_RUN
+passive_stale_build no workload or release claim, archive verified, GPU=NOT_RUN
+passive_replayed_bind no workload or release claim, archive verified, GPU=NOT_RUN
+PASS current script passive negative gate (NOT a real activation implementation)

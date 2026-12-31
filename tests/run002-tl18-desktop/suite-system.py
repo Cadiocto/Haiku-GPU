@@ -669,12 +669,30 @@ def run(work, mode):
         early = early.replace(SID, SID[::-1])
     if mode == 'bad_ledger':
         final = final.replace('candidate_report_exit=0', 'candidate_report_exit=1')
+    # Current Live has no post-click activation receipt. Keep the historical
+    # boot parser fail-closed for a passive or partial start; do not generate
+    # fake activation records to make the workload reachable. When the real
+    # lifecycle arrives, add its separate positive start/bind/return fixture.
+    if mode == 'passive_no_activation':
+        route = route.replace('route=desktop_start status=0\nroute=desktop_bind status=0\n', '')
+        final = final.replace('desktop_profile_v1=active', 'desktop_profile_v1=passive')
+    if mode == 'passive_start_only':
+        route = route.replace('route=desktop_bind status=0\n', '')
+    if mode == 'passive_bind_refused':
+        route = route.replace('route=desktop_bind status=0', 'route=desktop_bind status=1')
+    if mode == 'passive_stale_route':
+        route = route.replace(SID, SID[::-1])
+    if mode == 'passive_stale_build':
+        route = route.replace(BUILD, BUILD[::-1])
+    if mode == 'passive_replayed_bind':
+        route = route.replace('route=desktop_bind status=0\n', 'route=desktop_bind status=0\n'*2)
     for key, text in [('EARLY', early), ('RUN002', final), ('ROUTE', route)]:
         (desk / f'RENKU-N150-{key}.txt').write_text(text)
     media = 'ready' if mode in MEDIA else 'absent'
     clip, profile, mask, last, _ = MEDIA.get(mode, ('', 0, 0, 0, False))
     iris = 'ready' if mode in ('iris', 'missing_gl', 'stale_gl', 'lost_gl', 'bad_xor', 'bad_loader', 'missing_stats') else 'absent'
-    rows = [f'n150_sid={SID} n150_route stage={s} status=0 end' for s in STAGES]
+    stages = STAGES[:-2] if mode == 'passive_no_activation' else STAGES
+    rows = [f'n150_sid={SID} n150_route stage={s} status=0 end' for s in stages]
     rows.insert(4, f'N150_IRIS authority={iris} delegated=0')
     rows.insert(5, f'N150_MEDIA authority=ready reference_profiles={mask} delegated=0' if media == 'ready'
                 else 'N150_MEDIA authority=absent delegated=0 profiles=0')
@@ -741,7 +759,34 @@ def run(work, mode):
     return [' '.join(line.split()) for line in summary], calls, metrics
 
 
+def verify_result_index(work):
+    # Use the actual Bash function alone, without boot/device commands.
+    script = (APP / 'N150-Run.sh').read_text()
+    body = script[script.index('result_index() {'):script.index('result_index <SUMMARY.txt >RESULTS.tsv')]
+    (work / 'protocol.txt').write_text('fixture only\n')
+    header = f'N150 {BUILD[:10]}  |  scanout timing unmeasured\n'
+    def index(rows):
+        (work / 'SUMMARY.txt').write_text(header + rows)
+        return sp.run(['/bin/bash', '-c', f'build={BUILD}\n'+body+'\nresult_index <SUMMARY.txt'],
+                      cwd=work, text=True, capture_output=True, check=False)
+    p = index('2D    FAIL  failure detail PASS  not a verdict\n'
+              'CPU   SOFTWARE  480 steps\n'
+              'Release NOT TESTED  failed earlier BLOCKED  detail\n'
+              'GL draw PASS  matching pixels\n')
+    assert p.returncode == 0 and not p.stderr, p
+    rows = [r.split('\t') for r in p.stdout.splitlines()[1:]]
+    assert [(r[1], r[3], r[4]) for r in rows] == [
+        ('2D', 'UNKNOWN', 'FAIL'), ('CPU', 'CPU', 'CPU'),
+        ('Release', 'NONE', 'NOT_RUN'), ('GL draw', 'Iris_RCS0', 'PASS')], rows
+    assert rows[0][6]=='failure detail PASS  not a verdict' and rows[2][6]=='failed earlier BLOCKED  detail'
+    for invalid in ('2D INVALID  detail PASS  later\n', '2D FAIL  \n', ' 2D PASS  detail\n',
+                    '2D FAIL PASS  detail\n', '2D PASS  ok\n2D FAIL  again\n', '2D PASS  missing LF'):
+        assert index(invalid).returncode != 0, invalid
+    print('PASS result index first verdict, padded labels, detail tokens and malformed prefix refusals GPU=NOT_RUN')
+
+
 def verify(work):
+    verify_result_index(work)
     prepare(work)
     cases = ('vld_cold_main', 'vld_cold_vp9', 'vld_first_hevc', 'vld_first_vp9', 'vld_bad_second', 'vld_bad_file',
              'vld_complete', 'vld_partial', 'vld_cpu', 'vld_no_ready', 'vld_no_back', 'vld_missing', 'vld_err',
@@ -751,7 +796,9 @@ def verify(work):
              'normal', 'av_fault', 'finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'iris', 'measured', 'hcp_cabac', 'hcp_stale', 'slow_return', 'vp_repeat', 'vp_error', 'vp_refuse', 'reject_safe', 'reject_slow', 'reject_objects', 'reject_slot', 'reject_stage', 'reject_trace', 'reject_unaligned', 'reject_setup', 'reject_setup_open', 'reject_open', 'reject_wrong', 'reject_stale', 'reject_lost', 'reject_bind', 'reused_tag', 'iris_missing_return', 'iris_job_drift', 'wrong_seq', 'repeat_bind', 'unmeasured', *MEDIA, 'video_lost', 'fake_video', 'bad_sid',
              'drop', 'wrong_screen', 'no_bcs', 'change_owner', 'stale_bcs', 'lost_server',
              'lost_peer', 'no_resume', 'twice', 'missing_gl', 'wrong_digest', 'wrong_route',
-             'bad_ledger', 'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
+             'bad_ledger', 'passive_no_activation', 'passive_start_only', 'passive_bind_refused',
+             'passive_stale_route', 'passive_stale_build', 'passive_replayed_bind',
+             'stale_gl', 'lost_gl', 'between_layers', 'early_layers',
              'future_layers', 'foreign_layers', 'rotate_lost', 'rotated', 'late_service',
              'double_service', 'bad_clock', 'wide_clock', 'missing_clock', 'bad_xor',
              'only_view', 'no_fresh_fill', 'single_layers', 'carry_layers', 'angle_layers',
@@ -953,6 +1000,10 @@ def verify(work):
             no_calls('--qualify-', '--compute-iris', '--require-iris', '--texture-iris', '--verify-stream')
             if mode in ('bad_sid', 'bad_ledger', 'drop', 'wrong_stride', 'bad_pci'):
                 no_calls('--cpu', '--server', '--check-view')
+            if mode.startswith('passive_'):
+                require(has('2D BLOCKED') and has('Release NOT TESTED'), 'passive refusal misreported')
+                require('2D BLOCKED boot_ledger_incomplete' in rows, 'unexpected first refusal')
+                no_calls('--cpu', '--server', '--check-view', '--finish-session')
 
     if errors:
         raise AssertionError('\n'.join(errors))
