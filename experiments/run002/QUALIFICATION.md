@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · независимый CPU-анализ storage-renew №42
+
+№42 CPU-only replay PASS, 168 checks, 420 metadata requests across 12 traces, 192 same-handle/address/capacity pairs; storage-renew 64/64, isolated draw 32/32, texture 64/64, 0 extra writable. Historical outputs exact. COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN. Не менять физические статусы.
+
+[Вход 72003e9](https://github.com/Cadiocto/Haiku-GPU/commit/72003e93feef7169cf0b5983fecc18ff5800cc8c) · [№42](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52914338388) · [воспроизведение](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/DOT-STORAGE42-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · приёмка №149 · Iris №42 · решения для Dot · Live HOLD
 
 Native №149 PASS, Live SKIPPED. Iris №41, окна №35, корпус видео и модель анализа архива PASS. CPU №42 e9b5f969 PASS, артефакт 18309386362 проверен. Новые storage-renew 4 × 35, 72 неверные зависимости, 16 malformed, 1176 входных объектов. Штатный primaryWrites в этих трассах отказывает на №3, экспериментальный эталон первого кадра отказывает на №6. В модели передачи управления подтверждена граница до TAKE с RAM без предварительного clone. Bind проверен с заглушкой, полный сервис, фактическое исполнение на устройстве, scanout и звук NOT_RUN. Разрешена разработка согласованных решений, физический HOLD сохраняется.

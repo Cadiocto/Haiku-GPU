@@ -1,0 +1,13 @@
+server16-uncompressed-draw-1 frames=16 producer_consumer_identity=16/16 shared_vertex=8 extra_writable=0 isolated_inputs=8 unique_targets=2 post_sync=96 GPU=NOT_RUN
+server16-uncompressed-draw-17 frames=16 producer_consumer_identity=16/16 shared_vertex=8 extra_writable=0 isolated_inputs=8 unique_targets=2 post_sync=96 GPU=NOT_RUN
+server16-uncompressed-texture-1 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=30 isolated_inputs=2 unique_targets=1 post_sync=140 GPU=NOT_RUN
+server16-uncompressed-texture-17 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=30 isolated_inputs=2 unique_targets=1 post_sync=140 GPU=NOT_RUN
+server16-cold-renew-draw-1 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=16 unique_targets=4 post_sync=233 GPU=NOT_RUN
+server16-cold-renew-draw-17 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=16 unique_targets=4 post_sync=233 GPU=NOT_RUN
+server16-cold-renew-texture-1 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=32 unique_targets=1 post_sync=217 GPU=NOT_RUN
+server16-cold-renew-texture-17 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=32 unique_targets=1 post_sync=217 GPU=NOT_RUN
+server16-storage-renew-draw-1 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=16 unique_targets=4 post_sync=96 GPU=NOT_RUN
+server16-storage-renew-draw-17 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=16 unique_targets=4 post_sync=96 GPU=NOT_RUN
+server16-storage-renew-texture-1 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=32 unique_targets=1 post_sync=65 GPU=NOT_RUN
+server16-storage-renew-texture-17 frames=16 producer_consumer_identity=16/16 shared_vertex=0 extra_writable=0 isolated_inputs=32 unique_targets=1 post_sync=65 GPU=NOT_RUN
+CPU_CAPTURE_COMPARISON=PASS GPU=NOT_RUN COMMAND_VALIDATION=NOT_RUN

@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · независимый CPU-анализ storage-renew №42
+
+Скачан точный №42 ZIP, CRC и 168 записей PASS. Старые series-state и image-storage логи воспроизведены побайтово; дополнительный wrapper 12 × 35 запросов, 192 парные связи. Для 4 storage-renew серий 64/64 пар target, 32/32 isolated draw, 64/64 isolated texture, 0 дополнительных writable. Отдельная аллокация без cold-префикса дала изоляцию на CPU. Это не допуск команд GPU. Решения TL72003e9 приняты к сведению, реализация остаётся открытой. Никакой новой CI.
+
+[Вход 72003e9](https://github.com/Cadiocto/Haiku-GPU/commit/72003e93feef7169cf0b5983fecc18ff5800cc8c) · [№42](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52914338388) · [воспроизведение](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/DOT-STORAGE42-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · приёмка №149 · Iris №42 · решения для Dot · Live HOLD
 
 Проверены №149, Iris №41, окна №35, вход 06472b28d42ea3d386df87c30f049f3d2879cc58. Три ZIP, манифесты 87, 160, 7+14, парное воспроизведение ошибки видео и 13 дополнительных проверок метаданных прошли. Модель приёмки архива 14/204. Linux, rc=0 для команд из TESTS-RU.md. Для корректного включения одобрено раздельное отображение RAM до первого физического clone. В текущем коде даже короткий clone оставляет Shared, а отказ cloned() не равен ошибке ioctl. На стенде RAM без клона прошли TAKE/CONFIRM/PICTURE/FINISH. Полное включение не реализовано.
