@@ -1,0 +1,102 @@
+Verified 162 source files and Iris #43. Testing a temporary copy only.
+PASS simulated packagefs identity, sender and expiry checks for RCS and VCS
+PASS all 8 operations, 7 terminal and late-reply cases, CPU port fixture
+server16-storage-renew-draw-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-draw-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+HISTORY=4/4 CHANGES_REFUSED=52/52 WRITER6=NOT_SUBMITTED GPU=NOT_RUN
+GOP input drift 8/8 rejected before writes
+CP37D_GOP src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp 68701f6f7119b91094f63f9b39fc252789f5d38db48a09f8e6a67981f6b4ff78
+CP37D_GOP src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp 1e619a392f821a0dd4b3b03facb1a608bac6755d776f93daa718d757ae4e2519
+CP37D_GOP src/system/kernel/boot_splash.cpp a510241515bad7660165538f8ed189c0119feeba2ed52db98c1b1af023f21639
+CP37D_GOP src/system/kernel/debug/blue_screen.cpp 7f45f29f707bc46a40615527cef4f6328667acbe255bbe26098d2fece1ba3213
+CP37D_GOP src/system/kernel/debug/debug.cpp 913529004b9eff6e2cb973492e0b4a5d61c044917812f406cfb152671ffe23af
+CP37D_GOP src/system/kernel/debug/frame_buffer_console.cpp 67f8a4f8782357b8e4cfd183d30098f554870a3ea1c76bbd22f743de1d1737f2
+CP37D_GOP src/system/kernel/main.cpp 8ff848c2e9834752cd0a21beafaa43d2f0688725c212132abc1940a3b6e6a5ea
+CP37D_GOP src/system/kernel/vm/vm.cpp 13ae9ebf1698fbe5006268c8fdbec5d33b408db6e05a33d50ecaf67feca24575
+CP37D_GOP headers/private/kernel/N150GateCore.h 91bab2b4b12c42d890220d1da8ac925c1b7c6bb714b7ba1433aa5e09072bfc12
+CP37D_GOP headers/private/kernel/N150GateKernel.h 18789e0df8ced23b0f6845888a9ac932e21412ea85a4c3774681aefe9d58328e
+CP37D_GOP headers/private/kernel/ScanoutGate.h 61e113877d0e392bdb917e3ac0202a2635fb85b5213a5c654587c6d96e624f96
+GOP source staging and kernel header identity OK
+GOP package: synthetic matching ELF and 20 negative controls passed
+GOP pinned glyph rc=86 expected=86
+GOP pinned clone rc=87 expected=87
+GOP pinned vector rc=88 expected=88
+GOP pinned kdl rc=89 expected=89
+GOP pinned scalar rc=90 expected=90
+GOP pinned history rc=91 expected=91
+GOP glyph PASS writes=3 spans=1938 waits=0
+GOP clone PASS writes=0 spans=0 waits=0
+GOP vector PASS writes=0 spans=0 waits=0
+GOP scalar PASS writes=0 spans=0 waits=0
+GOP cursor PASS writes=3 spans=4 waits=1
+GOP fill PASS writes=13 spans=14 waits=1
+GOP timeout PASS writes=13 spans=14 waits=100
+GOP stale PASS writes=0 spans=0 waits=0
+GOP kdl PASS writes=0 spans=0 waits=0
+GOP mode PASS writes=0 spans=0 waits=0
+GOP shutdown PASS writes=0 spans=0 waits=0
+GOP no-service PASS missing boot item, GOP still fenced
+GOP history PASS writes=0 spans=0 waits=0
+GOP late PASS writes=0 spans=0 waits=0
+GOP mirror PASS writes=0 spans=0 waits=0
+GOP mirror-late PASS writes=0 spans=0 waits=0
+GOP revoke PASS writes=0 spans=0 waits=0
+GOP partial-gop PASS no incomplete receipt
+GOP partial PASS writes=0 spans=0 waits=0
+GOP physical PASS writes=0 spans=0 waits=0
+GOP ranges PASS writes=0 spans=0 waits=0
+GOP mark-first PASS writes=0 spans=0 waits=0
+GOP mark-last PASS writes=0 spans=0 waits=0
+GOP changed PASS writes=0 spans=0 waits=0
+GOP rebind PASS writes=0 spans=0 waits=0
+GOP exhaust PASS writes=0 spans=0 waits=0
+GOP closing PASS writes=3 spans=4 waits=1
+GOP ggtt-base PASS writes=0 spans=0 waits=0
+GOP ggtt-history PASS writes=0 spans=0 waits=0
+GOP ggtt-before-bind PASS writes=0 spans=0 waits=0
+GOP ggtt-before-permit PASS writes=0 spans=0 waits=0
+GOP ggtt-cap PASS writes=0 spans=0 waits=0
+GOP ggtt-managed PASS writes=0 spans=0 waits=0
+GOP ggtt-failure PASS writes=0 spans=0 waits=0
+GOP ggtt-revoke PASS writes=0 spans=0 waits=0
+GOP ggtt-mark-first PASS writes=0 spans=0 waits=0
+GOP ggtt-mark-last PASS writes=0 spans=0 waits=0
+GOP mutation glyph rc=86 expected=86
+GOP mutation clone rc=87 expected=87
+GOP mutation vector rc=88 expected=88
+GOP mutation kdl rc=89 expected=89
+GOP mutation scalar rc=90 expected=90
+GOP mutation history rc=91 expected=91
+GOP mutation revoke rc=92 expected=92
+GOP mutation partial-gop rc=93 expected=93
+PASS 2304000 pixels + four rectangles, 3833 spans, unchanged ABI, TAKE/CONFIRM/FINISH
+PASS revoke after first row, no receipt, nested writer/share/remap/TAKE blocked
+PASS shared panel lifetime unchanged, no passive copy, no TAKE
+PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN
+PASS Iris shared two contexts 35 submits, three ordered waits, 62 invalid sequences, GPU=NOT_RUN
+PASS RCS file 36272 bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, bounded drain, release retry, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN
+PASS Iris VM snapshots, fresh serial, stale ticket and replay refused, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN
+PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN
+PASS Iris separate storage, 4x5 additional RAM jobs, 8 mixed readers refused, GPU=NOT_RUN
+PASS Iris D24 3984+360 bytes, 13+4 BOs, Y0 color, depth and PBO 2x16384, mutations refused, RAM only GPU=NOT_RUN
+PASS Iris 2192+360-byte layers and setup, 14+4 BOs, independent 2x16384 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris 3032+360-byte triangle and setup, 14+4 BOs, independent 2x1024 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN
+PASS Iris render slot 0 request 3, 2464 bytes, 12 BOs, 1316 pages, 7 post-sync fields, refused before LOAD, GPU=NOT_RUN
+PASS Iris repeat metadata, 5 snapshots, 3 standalone short batches refused, 138 word edits, 39 data edits, 18 sync faults, captured commands with synthetic objects, GPU=NOT_RUN
+PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN
+PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN
+PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN
+PASS Iris after fixed draw, descriptor tags 2..5, epoch/STOP/exhaustion/replay refused, GPU=NOT_RUN
+PASS Iris desktop 34 pinned pages, 4 RAM jobs, 2 missing programs refused, 108 PTEs restored, GPU=NOT_RUN
+PASS Iris queue four RAM submissions, 55 retained faults, 12 refused, CSB STOP unbind, 6144 words, GPU=NOT_RUN
+PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes
+PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, CPU fixture
+PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN
+PASS bound Iris fine fence and eviction both required before copyback, fixture only
+PASS Iris first pre-LOAD cancellation, full scrub, stale epoch, prior ticket, DMA drift, GPU=NOT_RUN
+PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN
+PASS restricted GEM snapshot 8192 word mutations, 17 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN
+PASS CPU checks. Request 6 still refused. No active display path or GPU run.

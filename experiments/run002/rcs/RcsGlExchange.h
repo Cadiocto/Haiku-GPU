@@ -209,7 +209,20 @@ public:
 	{
 		if (fState!=State::Reading || !matches(t) || eglGetCurrentContext()!=fReader)
 			return false;
-		glBindTexture(GL_TEXTURE_2D,0);
+		// read() selected unit zero. The consumer may have selected an
+		// unrelated unit since then; never clear that unit's binding or
+		// retire a ticket whose source binding or storage was replaced.
+		GLint active=0,source=0;
+		glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+		if (glGetError()!=GL_NO_ERROR) return lost();
+		const bool change=active!=GL_TEXTURE0;
+		if (change) glActiveTexture(GL_TEXTURE0);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D,&source);
+		const bool valid=glGetError()==GL_NO_ERROR && GLuint(source)==fTexture
+			&& boundStorage();
+		if (valid) glBindTexture(GL_TEXTURE_2D,0);
+		if (change) glActiveTexture(GLenum(active));
+		if (glGetError()!=GL_NO_ERROR || !valid) return lost();
 		fConsumed=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 		glFlush();
 		if (!fConsumed || glGetError()!=GL_NO_ERROR) return lost();

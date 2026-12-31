@@ -69,7 +69,11 @@ static void initialize()
     assert(n150_gate::mapped(true,gop) && n150_gate::mapped(false,panel));
     service=&n150_gate::sService;
 #else
+#ifdef N150_DESKTOP_SESSION
+    assert(service==&n150_gate::sService && service->version==4);
+#else
     assert(service==&n150_gate::sService && service->version==3);
+#endif
     assert(areas[gop].protection==0x30 && areas[panel].protection==0x10);
     assert(areas[gop].type==B_WRITE_COMBINING_MEMORY && areas[panel].type==areas[gop].type);
     assert(VMAddressSpace::Kernel()->map.pages==2*2250);
@@ -269,6 +273,97 @@ static void ggttScenario(const char* which)
     assert(gate.map(11,first,&cpu)<0 && service->finish(token)==0);
 }
 
+#ifdef N150_DESKTOP_SESSION
+static void passiveRows(const char* mode)
+{
+    using namespace n150_gate;
+    alignas(4096) static uint8_t image[kLength],expected[kLength];
+    static_assert(kLength==1200*1920*4);
+    for (unsigned i=0;i<kLength;i++) image[i]=uint8_t(i*19u+i/4800u+17u);
+    PassiveCursor cursor{11,41,0,panel};
+    PassiveFrame q{11,41,1,1,{{0,0,1200,1920}}};
+    const int initial=ranges;
+    const auto publish=[&]() { return publishPassiveFrame(cursor,q,image,kLength); };
+    assert(!sample() && !canClone(gop) && !canClone(panel));
+    if (!strcmp(mode,"passive-share")) {
+        assert(service->share(panel)==N150_GATE_OK);
+        const uint64_t prior=sample();
+        assert((prior&Shared) && publish()==B_BUSY && !cursor.completed);
+        assert(prior==sample() && !memcmp(expected,pixels,kLength) && ranges==initial);
+        assert(take()==N150_GATE_ALIAS);
+        puts("PASS shared panel lifetime unchanged, no passive copy, no TAKE");
+        return;
+    }
+    if (!strcmp(mode,"passive-revoke")) {
+        status_t rc=B_OK;
+        std::thread writing([&]{
+            stopAtSpan=true;
+            rc=publish();
+            assert(!irq && !accessDepth);
+        });
+        {
+            std::unique_lock<std::mutex> l(eventLock);
+            changed.wait(l,[]{return blocked;});
+            assert(sample()==(Writing|Changing) && ranges==initial+1);
+            assert(!Writer().active() && !beginChange() && take()==N150_GATE_BUSY);
+            assert(service->share(panel)==N150_GATE_BUSY && !canClone(panel));
+            emergency();
+            released=true;
+            changed.notify_all();
+        }
+        writing.join();
+        assert(rc!=B_OK && !cursor.completed && sample()==Revoked && ranges==initial+1);
+        memcpy(expected,image,4800);
+        assert(!memcmp(expected,pixels,kLength) && publish()!=B_OK && !cursor.completed);
+        puts("PASS revoke after first row, no receipt, nested writer/share/remap/TAKE blocked");
+        return;
+    }
+    assert(publishPassiveFrame(cursor,q,nullptr,kLength)==B_BAD_VALUE);
+    assert(publishPassiveFrame(cursor,q,image,kLength-1)==B_BAD_VALUE);
+    assert(publishPassiveFrame(cursor,q,image+4,kLength)==B_BAD_VALUE);
+    assert(publishPassiveFrame(cursor,q,pixels,kLength)==B_NOT_ALLOWED);
+    assert(publishPassiveFrame(cursor,q,pixels+4096,kLength)==B_NOT_ALLOWED);
+    q.rect[0].width=1199; assert(publish()==B_BAD_VALUE);
+    q.rect[0].width=1200;
+    cursor.panel++; assert(publish()==B_NOT_ALLOWED); cursor.panel--;
+    q.publisher--; assert(publish()==B_NOT_ALLOWED); q.publisher++;
+    q.generation++; assert(publish()==B_NOT_ALLOWED); q.generation--;
+    q.sequence=0; assert(publish()==B_NOT_ALLOWED);
+    q.sequence=2; assert(publish()==B_NOT_ALLOWED); q.sequence=1;
+    q.count=5; assert(publish()==B_BAD_VALUE); q.count=1;
+    { Writer busy; assert(busy.active() && publish()==B_BUSY); }
+    sConsole.bytes_per_row=4796; assert(publish()==B_NOT_ALLOWED); sConsole.bytes_per_row=4800;
+    assert(!cursor.completed && ranges==initial && !sample() && !memcmp(expected,pixels,kLength));
+    assert(publish()==B_OK && cursor.completed==1 && ranges==initial+1920);
+    assert(!memcmp(image,pixels,kLength) && publish()==B_NOT_ALLOWED);
+    memcpy(expected,image,kLength);
+    memset(image,0x93,kLength);
+    q.sequence=2; q.count=4;
+    q.rect[0]={0,0,1,1}; q.rect[1]={1199,1919,1,1};
+    q.rect[2]={61,5,1,1910}; q.rect[3]={30,97,413,1};
+    for (unsigned i=0;i<4;i++) {
+        const auto saved=q.rect[i];
+        q.rect[i].x=UINT32_MAX; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
+        q.rect[i].height=UINT32_MAX; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
+        q.rect[i].width=0; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
+        assert(cursor.completed==1 && ranges==initial+1920 && !memcmp(expected,pixels,kLength));
+    }
+    for (auto r:q.rect) for (unsigned y=r.y;y<r.y+r.height;y++) {
+        const unsigned pos=y*4800+4*r.x;
+        memcpy(expected+pos,image+pos,r.width*4);
+    }
+    assert(publish()==B_OK && cursor.completed==2 && !memcmp(expected,pixels,kLength));
+    assert(ranges==initial+1920+1913 && !irq && !accessDepth && !sample());
+    q.sequence=3;
+    assert(!canClone(panel) && !canClone(gop) && VMAddressSpace::Kernel()->map.pages==2*2250);
+    hold();
+    assert(publish()==B_BUSY && cursor.completed==2);
+    assert(service->finish(token)==N150_GATE_OK);
+    assert(publish()==B_BUSY && cursor.completed==2 && !memcmp(expected,pixels,kLength));
+    puts("PASS 2304000 pixels + four rectangles, 3833 spans, unchanged ABI, TAKE/CONFIRM/FINISH");
+}
+#endif
+
 int main(int argc,char** argv)
 {
     assert(argc==2);
@@ -291,6 +386,12 @@ int main(int argc,char** argv)
         std::puts("GOP no-service PASS missing boot item, GOP still fenced");
         return 0;
     }
+#ifdef N150_DESKTOP_SESSION
+    if (!strcmp(which,"passive") || !strcmp(which,"passive-revoke") || !strcmp(which,"passive-share")) {
+        passiveRows(which);
+        return 0;
+    }
+#endif
     if (!strncmp(which,"ggtt-",5)) {
         ggttScenario(which);
     } else if (!strcmp(which,"glyph")) {

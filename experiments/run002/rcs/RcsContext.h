@@ -53,6 +53,11 @@ struct RcsIrisResources {
 };
 // This record is internal and advances only after the previous submission
 // was evicted, its writeback checked and the private snapshot restored.
+struct RcsIrisLane {
+	uint64_t fence=0;
+	uint32_t bo=0,value=0;
+	bool present() const { return fence && bo && value; }
+};
 struct RcsIrisStep {
 	uint64_t generation,sequence,cookie,root,aux,scratch,fine;
 	uint32_t context,vm,auxBo,scratchBo,fineBo;
@@ -62,6 +67,24 @@ struct RcsIrisStep {
 	bool resultXor=false;
 	uint32_t reader=0,readerBo=0,sharedScene=0,sharedBo=0;
 	uint64_t readerFence=0;
+	// By value. No pointer into a retired snapshot may escape.
+	uint32_t writer=0;
+	RcsIrisLane readerCompute{},writerRender{},writerCompute{};
+	// The current reader render fence/value are fine, fineBo and fineSequence
+	// at the first return to the reader. All four signals must be distinct.
+	bool firstPairRetired() const {
+		if (sequence!=5 || !reader || !writer || reader==writer || context!=reader
+			|| !sharedScene || sharedScene!=state.shared || !sharedBo
+			|| fineBo!=readerBo || fine!=readerFence || fineSequence!=2
+			|| !readerBo || !readerFence) return false;
+		const RcsIrisLane lanes[]={{fine,fineBo,fineSequence},readerCompute,writerRender,writerCompute};
+		for (unsigned i=1;i<4;++i) {
+			if (!lanes[i].present() || lanes[i].value!=1) return false;
+			for (unsigned j=0;j<i;++j)
+				if (lanes[i].bo==lanes[j].bo || lanes[i].fence==lanes[j].fence) return false;
+		}
+		return true;
+	}
 };
 class RcsIrisContext {
 public:

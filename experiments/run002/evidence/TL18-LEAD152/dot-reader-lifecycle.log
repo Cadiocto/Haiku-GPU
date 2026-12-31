@@ -1,0 +1,48 @@
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe before normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=OLD_DEFECT checked=0 GPU=NOT_RUN
+llvmpipe before foreign-unit rc=3
+EXCHANGE_READER mode=rebind outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+llvmpipe before rebind rc=3
+EXCHANGE_READER mode=unbind outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+llvmpipe before unbind rc=3
+EXCHANGE_READER mode=resize outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+llvmpipe before resize rc=3
+EXCHANGE_READER mode=format outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+llvmpipe before format rc=3
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after format rc=0
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+softpipe before normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=OLD_DEFECT checked=0 GPU=NOT_RUN
+softpipe before foreign-unit rc=3
+EXCHANGE_READER mode=rebind outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+softpipe before rebind rc=3
+EXCHANGE_READER mode=unbind outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+softpipe before unbind rc=3
+EXCHANGE_READER mode=resize outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+softpipe before resize rc=3
+EXCHANGE_READER mode=format outcome=OLD_DEFECT checked=1 GPU=NOT_RUN
+softpipe before format rc=3
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after format rc=0

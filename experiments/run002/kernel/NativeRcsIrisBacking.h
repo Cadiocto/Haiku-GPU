@@ -139,6 +139,22 @@ public:
 			&& last.fineSequence==1 && last.sharedScene && last.sharedBo
 			&& job.sequence==5 && !job.slot && job.previousCookie==prior.cookie;
 	}
+	// Diagnostic predicate only. It never authorizes a submission, mapping
+	// or lease. It only compares metadata against a fully restored first
+	// pair. Never infer object lifetime or command safety from a match.
+	bool matchesSecondWriter(const rcs_file::Job& j,const rcs_file::Ticket& prior,
+		uint32_t reader,const RcsIrisLane& writerPrior) const {
+		const auto& last=fRetired;
+		return releasable() && fVm.lastCompleted(prior) && !fCheckFine
+			&& !fContradiction && !fHaveSetup && !fPendingStep.cookie
+			&& last.firstPairRetired() && last.root==fPool.tables.device.start
+			&& last.vm && j.vm==last.vm && last.reader==reader && j.context==last.writer
+			&& last.generation && prior.generation==last.generation
+			&& j.generation==last.generation && prior.sequence==last.sequence
+			&& prior.cookie && prior.cookie==last.cookie && j.previousCookie==last.cookie
+			&& !j.slot && j.sequence==6 && last.writerRender.bo==writerPrior.bo
+			&& last.writerRender.fence==writerPrior.fence && last.writerRender.value==writerPrior.value;
+	}
 	// The owner must retain the GGTT pages until restore. Keep a value
 	// copy so a temporary description cannot outlive its storage.
 	// The resident owner retains the reference until restore or quarantine.

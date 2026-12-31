@@ -977,6 +977,10 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		next={fGeneration,fSequence,fCookie,fRoot,fResources.aux,fScratch,fFineAddress,
 			fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 			fFineSequence,0,0,fResources};
+		next.readerCompute=last.readerCompute;
+		next.writer=writer ? fContextId:last.writer;
+		next.writerRender=writer ? RcsIrisLane{fFineAddress,fine->handle,fFineSequence}:last.writerRender;
+		next.writerCompute=setup ? RcsIrisLane{fFineAddress,fine->handle,fFineSequence}:last.writerCompute;
 		next.reader=last.reader;
 		next.readerFence=last.readerFence;
 		next.readerBo=last.readerBo;
@@ -1052,6 +1056,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		fContextId,fVmId,aux->handle,scratch->handle,fine->handle,
 		fFineSequence,programBo,targetBo,fResources};
 	if (computeSetupOnly() && !last.state.triangle && !last.state.blend && !last.state.depth) {
+		next.readerCompute={fFineAddress,fine->handle,fFineSequence};
 		next.reader=last.context;
 		next.readerBo=last.fineBo;
 		next.readerFence=last.fine;

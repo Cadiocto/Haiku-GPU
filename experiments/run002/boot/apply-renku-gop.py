@@ -116,6 +116,93 @@ def console(s):
 		if (installed != B_OK)
 			return installed;
 	}''')
+    # A private primitive for the pre-TAKE CPU path. No new syscall, boot
+    # table field or public mapping. The display owner must still supply an
+    # authenticated, serialized ingress and pin a completed private snapshot.
+    s += '''
+#if defined(N150_DESKTOP_SESSION) && !defined(_BOOT_MODE)
+namespace n150_gate {
+struct PassiveCursor {
+    uint64_t publisher, generation, completed;
+    int32_t panel;
+};
+struct PassiveFrame {
+    uint64_t publisher, generation, sequence;
+    unsigned count;
+    struct Rect { unsigned x, y, width, height; } rect[4];
+};
+
+// Console-local only. Both inputs are kernel owned. The caller must hold
+// the cursor exclusively for the publisher lifetime. snapshot is immutable
+// wired kernel RAM distinct from the user clone and every device mapping.
+// It contains already rotated pixels. Do not pass userspace pointers.
+static inline status_t
+publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
+    const void* snapshot, size_t bytes)
+{
+    constexpr unsigned pitch = 4800, width = 1200, height = 1920;
+    const uintptr_t src = reinterpret_cast<uintptr_t>(snapshot);
+    if (!enabled() || gKernelStartup || !are_interrupts_enabled()
+        || !owner.publisher || frame.publisher != owner.publisher
+        || !owner.generation || frame.generation != owner.generation
+        || owner.panel < 0 || !frame.sequence || frame.sequence != owner.completed + 1)
+        return B_NOT_ALLOWED;
+    if (bytes != pitch * height || !src || (src & 4095)
+        || src > UINTPTR_MAX - bytes || IS_USER_ADDRESS(src)
+        || IS_USER_ADDRESS(src + bytes - 1) || !frame.count || frame.count > 4)
+        return B_BAD_VALUE;
+    for (unsigned i = 0; i < frame.count; ++i) {
+        const auto& r = frame.rect[i];
+        if (!r.width || !r.height || r.x >= width || r.y >= height
+            || r.width > width - r.x || r.height > height - r.y)
+            return B_BAD_VALUE;
+    }
+    if (!owner.completed && (frame.count != 1 || frame.rect[0].width != width
+            || frame.rect[0].height != height))
+        return B_BAD_VALUE;
+
+    // Require untouched generation zero. While Writing is set, also
+    // reserve Changing to exclude concurrent share(), TAKE and remap.
+    // Refuse rather than clear any prior grant, revocation or history.
+    if (sample() != 0)
+        return B_BUSY;
+    Writer writer;
+    constexpr uint64_t locked = Writing | Changing;
+    if (!writer.active() || sample() != Writing || !replace(Writing, locked))
+        return B_BUSY;
+    struct EndChange { ~EndChange() { clear(Changing); } } change;
+    const uintptr_t dst = sConsole.frame_buffer;
+    if (!dst || (dst & 4095) || dst > UINTPTR_MAX - bytes
+        || IS_USER_ADDRESS(dst) || IS_USER_ADDRESS(dst + bytes - 1)
+        || (src < dst + bytes && dst < src + bytes)
+        || get(state.gop) < 0 || get(state.gop) != sConsole.area
+        || sBootInfo.area != sConsole.area || get(state.panel) != owner.panel
+        || !exact(sBootInfo.physical_frame_buffer, bytes)
+        || sBootInfo.frame_buffer != dst || sConsole.width != 1200
+        || sConsole.height != 1920 || sConsole.depth != 32
+        || sConsole.bytes_per_pixel != 4 || sConsole.bytes_per_row != 4800)
+        return B_NOT_ALLOWED;
+    for (unsigned i = 0; i < frame.count; ++i) {
+        const auto& r = frame.rect[i];
+        for (unsigned row = 0; row < r.height; ++row) {
+            const unsigned pos = (r.y + row) * pitch + r.x * 4;
+            if (sample() != locked)
+                return B_NOT_ALLOWED;
+            StoreSpan interval;
+            __builtin_memcpy(reinterpret_cast<void*>(dst + pos),
+                reinterpret_cast<const void*>(src + pos), r.width * 4);
+        }
+    }
+    // A revocation racing the copy may leave partial pixels. Never
+    // acknowledge that frame. No rollback or presentation time is implied.
+    if (sample() != locked)
+        return B_NOT_ALLOWED;
+    owner.completed = frame.sequence;
+    return B_OK;
+}
+} // namespace n150_gate
+#endif
+'''
     # This dedicated map was committed only after strong WC succeeded.
     # Do not request a second memory-type operation after module startup.
     return prepend(s, 'frame_buffer_console_init_post_modules',

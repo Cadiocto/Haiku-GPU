@@ -170,3 +170,6 @@ done
 echo 'PASS llvmpipe refused as Iris for draw, compute and textures, rc=77'
 # Draw-target, same-name storage, route, timeout and binding regressions.
 SANITIZE="${SANITIZE:-undefined}" bash "$t/check-exchange-target.sh"
+
+# Consumer texture lifetime and unrelated active-unit binding.
+SANITIZE="${SANITIZE:-undefined}" bash "$t/check-exchange-reader-lifecycle.sh"
