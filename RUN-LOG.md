@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
+
+Нативная сборка №149 PASS (job 163774227151), Live SKIPPED; Iris CPU №41, оконный CPU №35 PASS. Независимая локальная сверка ZIP и 87+160+7 записей; точный worker в native Direct совпадает с текущим исходником. TARGET_PROGRAMS_EXECUTED=0. Ошибок сборки нет. Остаются архитектурные блокеры passive boot и RCS transition; новый Live не выпускаем, нужны проверенные решения жизненного цикла и сохранение действующих защит. RUN002 открыт.
+
+[Точный вход 06472b2](https://github.com/Cadiocto/Haiku-GPU/commit/06472b28d42ea3d386df87c30f049f3d2879cc58) · [№149](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52900614763) · [отчёт и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-NATIVE149-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
 
 Реальный StreamWorker защищает immutable metadata WAIT/offer/retire/map; старый код при изменении crop после map отправлял 15360 байт до отказа, новый 0. FF7/VA synthetic ASan+UBSan PASS, 6 старых дефектов воспроизведены, FF6 exact header syntax PASS, Direct matrix 7 profiles 112+16 frames PASS. Независимые replay: file-layer Iris 280 запросов, 144 отказа, 32 malformed, panel 1 ранний start, sticky Shared исключает поздний TAKE. Не отключали допуски; отдельное пассивное предложение лишь evidence. Следующая native components-only сборка для нового video кода.

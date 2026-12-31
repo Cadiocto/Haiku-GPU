@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
+
+Нативные компоненты с исправленной video identity собраны; оконный и Iris CPU-стенды прошли. Это не аппаратная приёмка. Полноценные окна/3D/композиция/декодирование на N150 ещё не подтверждены. №148 не запускать, №149 только компоненты. RUN002 открыт.
+
+[Точный вход 06472b2](https://github.com/Cadiocto/Haiku-GPU/commit/06472b28d42ea3d386df87c30f049f3d2879cc58) · [№149](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52900614763) · [отчёт и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-NATIVE149-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
 
 Интеграция: исправлен конкретный дефект видео metadata и устранена передача непроверенных planes при map; native validation следующая. Новые офлайн доказательства точнее локализовали пассивный старт и многокадровый Iris, не устранили аппаратные блокеры. Никакого нового hardware PASS, RC2/защита сохранены. №148 HOLD, новая сборка только компонентов.

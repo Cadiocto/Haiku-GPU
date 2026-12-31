@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
+
+№149 native/ELF/Media Kit PASS, 87 checks; native target execution NOT_RUN; CPU №41 160 checks (280 file metadata, 144 refusals, 32 malformed; COMMAND_VALIDATION=NOT_RUN); CPU №35 7+14, 112 CPU frames, 1792 modeled BLTs. Физические показатели не повышены. №148 HOLD, нового Live нет.
+
+[Точный вход 06472b2](https://github.com/Cadiocto/Haiku-GPU/commit/06472b28d42ea3d386df87c30f049f3d2879cc58) · [№149](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52900614763) · [отчёт и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-NATIVE149-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
 
 Root replay: 280 file metadata/144 bad transitions/32 malformed, ASan/UBSan file PASS; panel auto start=1 valid, 0 invalid, post-share/reopen TAKE refused, SERVICE_WORK=0; FF7 ownership ASan/UBSan 6 baseline defects, copyback wrong 15360→0, FF6 syntax PASS, Direct 7×16+16 PASS SYNTHETIC=1. GPU/VCS/SCANOUT NOT_RUN, actual command profile and explicit safe activation still blocked.

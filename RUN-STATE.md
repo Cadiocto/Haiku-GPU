@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
+
+Вход 06472b2: нативная №149 PASS, CPU №41/35 PASS, артефакты скачаны, хеши совпадают. Новый ISO не создан. Независимая приёмка №148 HOLD; следующий шаг — проверенное решение явного запуска без нарушения владения дисплеем и повторной смены контекстов Iris. Физических результатов сверх №114/115 нет. Не повторять №149; RC2 сохранён.
+
+[Точный вход 06472b2](https://github.com/Cadiocto/Haiku-GPU/commit/06472b28d42ea3d386df87c30f049f3d2879cc58) · [№149](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52900614763) · [отчёт и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-NATIVE149-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
 
 Video immutable identity + copyback исправлены в реальном worker, локальные тесты FF7/VA и FF6 syntax PASS. Пассивный gate и Iris session/backing остаются архитектурными блокерами: нельзя безопасно просто перенести start после существующего writable clone или принимать команды по длине. Новый file-level replay PASS, command validation NOT_RUN. №148 HOLD; native components-only для проверки video линковки, без нового ISO. Нужна независимая архитектурная оценка safe post-click lifecycle.
