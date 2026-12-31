@@ -87,8 +87,11 @@ public:
 			phase=Idle;
 			return rc;
 		}
-		if (!importer.offer(display,*frame,stamp)) {
-			local=false; // Never replay a failed import as a CPU download.
+		if (!importer.offer(display,*frame,stamp) || !samePicture()) {
+			// An importer may retain its own frame, but cannot change the
+			// producer's checked identity. On an uncertain offer, never
+			// reuse this worker or retry as a CPU download.
+			local=false;
 			return AVERROR(EIO);
 		}
 		borrower=&importer;
@@ -100,7 +103,15 @@ public:
 	{
 		if (!local || phase!=Borrowed || borrower!=&importer || !samePicture()) return false;
 		phase=Retiring;
-		if (!importer.retired(*frame) || !samePicture()) {
+		const bool accepted=importer.retired(*frame);
+		if (!samePicture()) {
+			// A changed frame after the callback makes the release
+			// uncertain. The importer may already have released it;
+			// never offer another retirement or publish another frame.
+			local=false;
+			return false;
+		}
+		if (!accepted) {
 			phase=Borrowed;
 			return false;
 		}
@@ -305,6 +316,35 @@ private:
 		if (!(mask&q.codec) || !gate.attach(*codec,mask,requiredDepth)) return AVERROR(ENODEV);
 		return openCodec(decoder);
 	}
+	// The producer's picture identity includes the presentation metadata
+	// consumed by the Direct worker or the copy receiver. A valid pool and
+	// timestamp alone cannot establish that the same crop or color frame
+	// was presented; preserve these fields across WAIT and callbacks.
+	struct PictureMetadata {
+		int width=0,height=0;
+		size_t left=0,top=0,right=0,bottom=0;
+		int matrix=0,range=0,primaries=0,trc=0,chroma=0,type=0,flags=0;
+		int64_t pts=0,best=0,duration=0;
+		bool capture(const AVFrame& f,const AVHWFramesContext& pool)
+		{
+			if (f.width<=0 || f.height<=0 || f.width>pool.width || f.height>pool.height
+				|| f.crop_left>=size_t(f.width) || f.crop_right>=size_t(f.width)-f.crop_left
+				|| f.crop_top>=size_t(f.height) || f.crop_bottom>=size_t(f.height)-f.crop_top)
+				return false;
+			*this={f.width,f.height,f.crop_left,f.crop_top,f.crop_right,f.crop_bottom,
+				f.colorspace,f.color_range,f.color_primaries,f.color_trc,f.chroma_location,
+				f.pict_type,f.flags,f.pts,f.best_effort_timestamp,f.duration};
+			return true;
+		}
+		bool matches(const AVFrame& f) const
+		{
+			return f.width==width && f.height==height && f.crop_left==left && f.crop_top==top
+				&& f.crop_right==right && f.crop_bottom==bottom && f.colorspace==matrix
+				&& f.color_range==range && f.color_primaries==primaries && f.color_trc==trc
+				&& f.chroma_location==chroma && f.pict_type==type && f.flags==flags
+				&& f.pts==pts && f.best_effort_timestamp==best && f.duration==duration;
+		}
+	};
 	// One fixed VA pool per worker. A successful wait applies to one
 	// allocation on that pool, not to an arbitrary frame with a reused ID.
 	bool validPicture(int64_t& stamp) const
@@ -317,7 +357,8 @@ private:
 	bool samePicture() const
 	{
 		int64_t stamp;
-		if (!validPicture(stamp) || stamp!=currentStamp || frame->buf[0]->buffer!=allocation
+		if (!validPicture(stamp) || stamp!=currentStamp || !picture.matches(*frame)
+			|| frame->buf[0]->buffer!=allocation
 			|| uintptr_t(frame->data[3])!=currentId || frame->hw_frames_ctx->buffer!=poolBuffer)
 			return false;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame->hw_frames_ctx->data);
@@ -331,6 +372,7 @@ private:
 		if (status<0) return status;
 		if (!validPicture(stamp)) return AVERROR_INVALIDDATA;
 		const auto* pool=reinterpret_cast<const AVHWFramesContext*>(frame->hw_frames_ctx->data);
+		if (!picture.capture(*frame,*pool)) return AVERROR_INVALIDDATA;
 		const auto* va=static_cast<const AVVAAPIFramesContext*>(pool->hwctx);
 		const uintptr_t id=uintptr_t(frame->data[3]);
 		if (!va || !va->surface_ids || va->nb_surfaces!=pool->initial_pool_size
@@ -401,9 +443,9 @@ private:
 		if (!hasImage || vaMapBuffer(display,image.buf,&mapped)) return false;
 		const auto emit=[&](const uint8_t* data,size_t n) { return pipe.transmit(data,n,write); };
 		const unsigned b=r.depth==10 ? 2:1;
-		bool sent=mapped && uintptr_t(mapped)<=UINTPTR_MAX-image.data_size;
+		bool sent=mapped && uintptr_t(mapped)<=UINTPTR_MAX-image.data_size && samePicture();
 		for (unsigned i=0;sent && i<2;++i) {
-			const auto offset=image.offsets[i]+(frame->crop_top>>i)*image.pitches[i]+frame->crop_left*b;
+			const auto offset=image.offsets[i]+(picture.top>>i)*image.pitches[i]+picture.left*b;
 			sent=transferPlane(static_cast<uint8_t*>(mapped)+offset,image.pitches[i],
 				r.width*b,r.height>>i,emit);
 		}
@@ -474,6 +516,7 @@ private:
 	VASurfaceID snapshot[64]{},currentId=VA_INVALID_SURFACE;
 	int count=0;
 	int64_t currentStamp=0;
+	PictureMetadata picture;
 	bool used=false,local=false,restricted=false,hcp=false;
 	AVCodecContext* codec=nullptr;
 	AVPacket* packet=nullptr;

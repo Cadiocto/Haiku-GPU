@@ -60,5 +60,6 @@ rm -f SeriesExchange.h server-source.cpp server-source
     done
     python3 -B "$here/series-state.py" "$out" mesa/src/intel/genxml --cold | tee "$out/server16-comparison.txt"
     python3 -B "$here/image-storage.py" "$out" mesa/src/intel/genxml --compare | tee "$out/server16-storage.txt"
+    bash "$here/../../../../tests/run002-iris/check-file-traces.sh" "$out" | tee "$out/server16-file-replay.txt"
     rm -f SeriesExchange.h server-source.cpp server-source
 )

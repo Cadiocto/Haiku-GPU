@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
+
+Root replay: 280 file metadata/144 bad transitions/32 malformed, ASan/UBSan file PASS; panel auto start=1 valid, 0 invalid, post-share/reopen TAKE refused, SERVICE_WORK=0; FF7 ownership ASan/UBSan 6 baseline defects, copyback wrong 15360→0, FF6 syntax PASS, Direct 7×16+16 PASS SYNTHETIC=1. GPU/VCS/SCANOUT NOT_RUN, actual command profile and explicit safe activation still blocked.
+
+[Вход 992b4c4](https://github.com/Cadiocto/Haiku-GPU/commit/992b4c4b80afa3247efa24c591987c6300fd21a6) · [отчёт](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-VIDEO-FILE-PASSIVE-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · повтор приёмки №148 и непротиворечивый возврат
 
 Iris #40: SHA и все записи PASS; Lead148 guard replay 8×35, first profile rejection 6, 1288 vs 1680 B, COMMAND_VALIDATION=NOT_RUN. Return synthetic 4 clean/4 missing refused. Terminal reviewer old accepted 3 divergent snapshots; new refuses 3; 14 archives, 204 negative, 12 boundaries PASS MODEL=1 GPU=NOT_RUN.

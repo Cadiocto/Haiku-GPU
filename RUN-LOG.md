@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
+
+Реальный StreamWorker защищает immutable metadata WAIT/offer/retire/map; старый код при изменении crop после map отправлял 15360 байт до отказа, новый 0. FF7/VA synthetic ASan+UBSan PASS, 6 старых дефектов воспроизведены, FF6 exact header syntax PASS, Direct matrix 7 profiles 112+16 frames PASS. Независимые replay: file-layer Iris 280 запросов, 144 отказа, 32 malformed, panel 1 ранний start, sticky Shared исключает поздний TAKE. Не отключали допуски; отдельное пассивное предложение лишь evidence. Следующая native components-only сборка для нового video кода.
+
+[Вход 992b4c4](https://github.com/Cadiocto/Haiku-GPU/commit/992b4c4b80afa3247efa24c591987c6300fd21a6) · [отчёт](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-VIDEO-FILE-PASSIVE-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · повтор приёмки №148 и непротиворечивый возврат
 
 После независимого HOLD #148 повторены 8/8 трасс Iris #40 (35 XREQ, первый изолированный отказ 6) и 4/4 отказа без RETURN. Устранена неоднозначность terminal независимого анализатора: все HCP/AVC кумулятивные снимки должны совпасть до отметки restored. Старый код принимал 3 противоречия; новый отвергает. Полный review-suite 14 архивов, 204 negative PASS.

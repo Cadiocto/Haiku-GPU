@@ -141,7 +141,7 @@ source "$testdir/tiles.sh"
     "${libs[@]}" -lm -pthread -ldl -o player
 "${CXX:-g++}" "${flags[@]}" -no-pie "$testdir/ownership.cpp" \
     -Wl,--export-dynamic-symbol=__wrap_ioctl,--wrap=av_hwdevice_ctx_create \
-    -Wl,--wrap=avcodec_receive_frame,--wrap=vaSyncSurface2 ./renku_iHD_drv_video.so \
+    -Wl,--wrap=avcodec_receive_frame,--wrap=vaSyncSurface2,--wrap=vaMapBuffer ./renku_iHD_drv_video.so \
     "${libs[@]}" -lm -pthread -ldl -o ownership
 run002_consume_clip() {
     if [[ $codec == h264 ]]; then ./ownership clip.mkv; fi

@@ -1,0 +1,30 @@
+--- a/experiments/run002/owner/DisplayPublisher.inc
++++ b/experiments/run002/owner/DisplayPublisher.inc
+@@ -152,19 +152,16 @@
+ 		// Serialized by gLock. Reopening the panel must not recycle a
+ 		// refused attempt even if the boot item later becomes readable.
+ 		sExerciseChecked=true;
+-		n150_session_tag prefix;
+-		const bool haveSession=n150_session_prefix(prefix);
+ #ifdef N150_DESKTOP_SESSION
+-		n150_render_service_info* desktop=nullptr;
+-		if (haveSession && n150_session_matches(prefix)
+-			&& get_module(RENKU_N150_RENDER_SERVICE,reinterpret_cast<module_info**>(&desktop))==B_OK) {
+-			const auto rc=desktop && desktop->start && desktop->cloned && desktop->stop
+-				? desktop->start(sPublisher):B_NOT_SUPPORTED;
+-			panelTrace("desktop_start",rc);
+-			if (rc==B_OK) sDesktop=desktop;
+-			else if (put_module(RENKU_N150_RENDER_SERVICE)!=B_OK) sPanel->retained=true;
+-		}
++		// Safety-only proposal: a successful display attachment is not an
++		// explicit owner request. Do not look up or start the experimental
++		// render service here. Normal RC2 panel cloning remains unchanged.
++		// No later exclusive activation is implied: the first writable
++		// panel clone permanently consumes the existing gate's admission.
++		panelTrace("desktop_passive",B_OK);
+ #else
++		n150_session_tag prefix;
++		const bool haveSession=n150_session_prefix(prefix);
+ 		n150_candidate_boot_exercise* exercise=nullptr;
+ 		const auto loaded=get_module(RENKU_N150_BOOT_EXERCISE,
+ 			reinterpret_cast<module_info**>(&exercise));

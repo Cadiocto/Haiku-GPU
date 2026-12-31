@@ -121,7 +121,15 @@ status_t vm_delete_area(team_id team,area_id id,bool) {
 	return B_OK;
 }
 
-int main() {
+int main(int argc,char** argv) {
+	unsigned refuseAt=0;
+	char trailing=0;
+	const bool captured=(argc==3 || argc==4) && !strcmp(argv[1],"--captured-file");
+	const bool resetWait=argc==4 && !strcmp(argv[3],"reset");
+	const bool rebindPeer=argc==4 && !strcmp(argv[3],"rebind");
+	if (argc!=1 && (!captured || sscanf(argv[2],"%u%c",&refuseAt,&trailing)!=1
+		|| (refuseAt && (refuseAt<5 || refuseAt>35))
+		|| (argc==4 && (!refuseAt || (!resetWait && !rebindPeer))))) return 2;
 	n150_gl::RcsReceipt receipt{};
 	assert(NativeRcsFile::control(file,nullptr,19,7,Query,&receipt,0)==B_NOT_SUPPORTED && !file);
 	assert(NativeRcsFile::control(file,&provider,19,7,Query,&receipt,1)==B_BAD_VALUE && !file);
@@ -311,6 +319,68 @@ int main() {
 	waitObject.flags=0;
 	assert(run(GemWait,waitObject)==B_OK);
 	assert(run(GemBusy,readBusy)==B_OK && !readBusy.flags);
+	// Optional replay of the actual XREQ/XFENCE metadata produced by the
+	// CPU-only Iris reference. No trace command bytes are used: the same
+	// two inert BOs and memory-only fixture provider are retained. The
+	// real file code must link each retired dependency before forwarding
+	// the request. This does not grant the backing/command/session profile.
+	if (captured) {
+		lastShared=refuseAt ? refuseAt:35;
+		badShared=refuseAt!=0;
+		Context writer{0,1,uintptr_t(ex)};
+		assert(run(ContextExt,writer)==B_OK && writer.id!=ctx.id);
+		Pair ids[64]{};
+		for (auto& f:ids) assert(run(SyncCreate,f)==B_OK);
+		provider.releaseCompleted=[](void*,const Ticket& ticket) {
+			return renderSpace.releaseGeneration(ticket);
+		};
+		for (unsigned seq=1;seq<=35;++seq) {
+			unsigned context=0,bytes=0,flags=0,count=0;
+			assert(scanf("%u %u %u %u",&context,&bytes,&flags,&count)==4);
+			assert((context==1 || context==2) && bytes && bytes<=4096 && bytes%8==0
+				&& (flags==0xc1800 || flags==0xc1801) && count && count<=4);
+			Pair waits[4]{};
+			for (unsigned i=0;i<count;++i) {
+				unsigned id=0,kind=0;
+				assert(scanf("%u %u",&id,&kind)==2 && id && id<64 && (kind==1 || kind==2));
+				waits[i]={ids[id].id,kind};
+			}
+			exec.context=context==2 ? ctx.id:writer.id;
+			exec.flags=flags;
+			exec.bytes=bytes;
+			exec.fencePtr=uintptr_t(waits);
+			exec.fences=count;
+			if (seq==refuseAt) {
+				if (resetWait) {
+					SyncArray one{uintptr_t(&waits[1].id),1,0};
+					assert(run(Reset,one)==B_OK && run(Signal,one)==B_OK);
+				} else if (rebindPeer) {
+					Param peer{context==2 ? writer.id:ctx.id,0,9,global.value};
+					assert(run(SetParam,peer)==B_OK);
+					peer.value=vm.id;
+					assert(run(SetParam,peer)==B_OK);
+				}
+				assert(run(Exec,exec)==B_NOT_SUPPORTED && submitted==seq-1);
+				assert(run(Query,receipt)==B_OK && receipt.completed==seq-1);
+				break;
+			}
+			assert(run(Exec,exec)==B_OK && submitted==seq);
+			if (seq==6) {
+				// An in-flight file cannot be returned as if its completion
+				// had been observed, even with a valid dependency chain.
+				assert(NativeRcsFile::release(file)==B_BUSY && file && renderSpace.image());
+			}
+			complete=true;
+			assert(run(Query,receipt)==B_OK && receipt.completed==seq);
+		}
+		assert(submitted==(refuseAt ? refuseAt-1:35));
+		if (!refuseAt) { unsigned trailing; assert(scanf("%u",&trailing)==EOF); }
+		assert(NativeRcsFile::release(file)==B_OK && !file && !renderSpace.image());
+		for (auto* ptr:areas) assert(!ptr);
+		printf("CAPTURED_FILE_METADATA=PASS requests=%u refusal=%u MODEL_RETIREMENT=1 "
+			"COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN\n",submitted,refuseAt);
+		return 0;
+	}
 	// Reproduce signals for two render/compute pairs. A shared reader
 	// can use the fourth cookie only with all three retired dependencies.
 	for (int scenario=0;scenario<8;++scenario) {

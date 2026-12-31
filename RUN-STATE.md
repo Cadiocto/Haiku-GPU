@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита identity видео и локализация Iris / passive boot
+
+Video immutable identity + copyback исправлены в реальном worker, локальные тесты FF7/VA и FF6 syntax PASS. Пассивный gate и Iris session/backing остаются архитектурными блокерами: нельзя безопасно просто перенести start после существующего writable clone или принимать команды по длине. Новый file-level replay PASS, command validation NOT_RUN. №148 HOLD; native components-only для проверки video линковки, без нового ISO. Нужна независимая архитектурная оценка safe post-click lifecycle.
+
+[Вход 992b4c4](https://github.com/Cadiocto/Haiku-GPU/commit/992b4c4b80afa3247efa24c591987c6300fd21a6) · [отчёт](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-VIDEO-FILE-PASSIVE-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · повтор приёмки №148 и непротиворечивый возврат
 
 TL HEAD 6fd37ef; №148 HOLD. Отказ Iris 5→6 воспроизведён 8/8, cold-renew reader 1680 B. Ужесточена независимая проверка цепочки возврата (204 negative PASS), реальный STOP не доказан. Продолжить безопасную разработку пассивного старта/видео, Iris admission не ослаблять. Новую нативную сборку сейчас не запускать.
