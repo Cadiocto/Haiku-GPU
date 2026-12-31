@@ -128,6 +128,10 @@ PYTHON
     fi
 fi
 "${cxx[@]}" "$d/iris-client.cpp" -ldl -o "$w/client"
+# Test the production pixel predicates on independent input patterns.
+"${cxx[@]}" "$t/frame-oracle.cpp" -ldl -o "$w/frame-oracle"
+"$w/frame-oracle"
+
 if readelf -Wd "$w/client" | grep -E 'NEEDED.*\[lib(EGL|GL)'; then exit 1; fi
 printf 'void absent(void) {}\n' | "${CC:-cc}" -shared -fPIC -x c - -o "$w/libEGL.so.1"
 code=0

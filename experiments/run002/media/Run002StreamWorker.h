@@ -22,6 +22,39 @@ inline Connection copyMode(const char* arg)
 	if (arg && !strcmp(arg,"--copy-vp9-10")) return Connection::CopyVp9_10;
 	return Connection::General;
 }
+// Copyback v1 transmits exact visible bytes. FFmpeg's default cropping
+// rounds crop_left down to retain SIMD alignment and resets the crop
+// fields, which silently changes the geometry. Only this byte-copy
+// protocol uses unaligned cropping; no filter or decoder receives the
+// adjusted pointers. 4:2:0 origins must remain chroma-aligned.
+inline bool visibleCrop(AVFrame* frame)
+{
+	if (!frame || (frame->format!=AV_PIX_FMT_NV12 && frame->format!=AV_PIX_FMT_P010LE)
+		|| frame->width<1 || frame->height<1 || !Run002CpuPlanes(frame)
+		|| frame->crop_left>=size_t(frame->width)
+		|| frame->crop_right>=size_t(frame->width)-frame->crop_left
+		|| frame->crop_top>=size_t(frame->height)
+		|| frame->crop_bottom>=size_t(frame->height)-frame->crop_top
+		|| ((frame->crop_left|frame->crop_top)&1)) return false;
+	const unsigned width=frame->width-frame->crop_left-frame->crop_right;
+	const unsigned height=frame->height-frame->crop_top-frame->crop_bottom;
+	if (!sizeOk(width,height)) return false;
+	const unsigned bytes=frame->format==AV_PIX_FMT_P010LE ? 2:1;
+	uint8_t* expected[2];
+	int pitch[2];
+	for (unsigned i=0;i<2;++i) {
+		pitch[i]=frame->linesize[i];
+		// Run002CpuPlanes checked the full plane extent, and the even
+		// origin is strictly inside it. These offsets cannot leave it.
+		expected[i]=frame->data[i]+(frame->crop_top>>i)*size_t(pitch[i])+frame->crop_left*bytes;
+	}
+	return av_frame_apply_cropping(frame,AV_FRAME_CROP_UNALIGNED)>=0
+		&& frame->width==int(width) && frame->height==int(height)
+		&& !frame->crop_left && !frame->crop_right && !frame->crop_top && !frame->crop_bottom
+		&& frame->data[0]==expected[0] && frame->data[1]==expected[1]
+		&& frame->linesize[0]==pitch[0] && frame->linesize[1]==pitch[1]
+		&& Run002CpuPlanes(frame);
+}
 class Decoder {
 public:
 	Decoder()=default;
@@ -467,9 +500,8 @@ private:
 		if (r.abi==copyVersion) {
 			if (!readCopy(*pool,r)) return AVERROR(EIO);
 		} else {
-			if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
-				|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
-				|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
+			if (Run002EnsureCpuFrame(frame,pool->sw_format)<0 || !visibleCrop(frame))
+				return AVERROR(EIO);
 			r.width=frame->width;
 			r.height=frame->height;
 			r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;

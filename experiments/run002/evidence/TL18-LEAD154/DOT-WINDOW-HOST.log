@@ -1,0 +1,31 @@
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN
+TL18_VERIFIED_COMPOSITOR=STAGED files=32 SETTINGS_WRITTEN=0 GPU=NOT_RUN
+PROJECT_ROWS angle=90 checks=45 full_B=61122256 edited_B=92376 per_direction=1 GPU=NOT_RUN
+PROJECT_SCROLL angle=90 clipped=6 full_clears_after_first=0 deferred=1 gap_refused=1 GPU=NOT_RUN
+PROJECT_ROWS angle=270 checks=45 full_B=61122256 edited_B=92376 per_direction=1 GPU=NOT_RUN
+PROJECT_SCROLL angle=270 clipped=6 full_clears_after_first=0 deferred=1 gap_refused=1 GPU=NOT_RUN
+WINDOW angle=90 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=90 deferred=16 full_clears=0 GPU=NOT_RUN
+WINDOW angle=90 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=8 copy=4 fill=2 batch=2 pixels=2629604 drop=1 GPU=NOT_RUN
+WINDOW steady_ops=472 full_clears=0 GPU=NOT_RUN
+WINDOW angle=270 deferred=16 full_clears=0 GPU=NOT_RUN
+WINDOW angle=270 sequence=480 copy=240 fill=120 batch=120 pixels=157776240 drop=0 GPU=NOT_RUN
+PASS staged WindowBuffer to wrapped BCS, guarded pitches, partial fills, stale orientation, lost return
+PASS staged window markers, refusal accounting, two dispatch intervals per picture, invalid joins rejected GPU=NOT_RUN
+PASS CPU front store timing, fallback accounting, stale ring and owner remap checks scanout=UNMEASURED
+PACING model=timer n=120 injected_us=700 baseline_drift_us=83300 drift_us=700 retrace=UNAVAILABLE scanout=UNMEASURED
+PACING interrupted=1/3 recovered=2 absolute_deadline=1 retries_bounded=4 hardware_verdict=NONE
+CANARY admission_before_share=OK after_share=ALIAS after_remap=ALIAS GPU=NOT_RUN
+PASS staged app_server → Live reporter → independent Python replay n=420 scanout=UNMEASURED
+PASS suite pacing + traffic synthetic=1 negatives=106 hardware_verdict=NONE
+TL18_LOG_SETTINGS_SHA256=57c679f72096738f2bd3a4d55df442c349b42fef5f7641262c212eccd7b2a542
+CAPACITY model_s=60 BCScount=14400 KERN_B=199072 total_B=822406 filtered_B=177092 rows=1632 default_lost=0 profile_lost=0
+CAPACITY model_s=105 BCScount=25200 KERN_B=344622 total_B=1336596 filtered_B=306054 rows=2814 default_lost=1 profile_lost=0
+CAPACITY peak_row_B=293 nine_logs_and_timing_model_B=84790400 directory_B=3751 ZIP_overhead_B=6484 CRC=OK GPU=NOT_RUN
+PASS syslog receipt retention, interrupted rotation refusal, sender split, DROP, TRUNC, row limit

@@ -4,6 +4,7 @@
 set -euo pipefail
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 TL18_PROFILE=0 TL18_LATE_ROTATION=0
 here=$(cd "$(dirname "$0")" && pwd)
+bash "$here/check-qualification-epoch.sh"
 desk="$here/../run002-tl18-desktop"
 load="$here/../run002-desktop-load"
 os=$(cd "${1:?full RenkuOS checkout 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d}" && pwd)

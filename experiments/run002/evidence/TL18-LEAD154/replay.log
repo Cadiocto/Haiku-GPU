@@ -1,0 +1,138 @@
+TL18 LEAD154 HOST ONLY
+g++ (Debian 14.2.0-19) 14.2.0
+Python 3.12.16
+ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+ZIP SHA256 CRC OK 22369403 b24de11b87112412adf89111560fd8d32b61bed4d6b3cccb72719d4692f35fc5
+CANDIDATE 90690976ee1ba2c034563f63457906435366bac7 a24284a24bb62b93c7f180de91f79587d733e6a0
+OUTPUT_RECORDS 91 ELF64_X86_64 32 MANIFESTS 12
+ADDITIONAL streams=3 baseline=4 OK
+DIRECT-SOURCES 328 SHA OK
+PLAYER-SOURCES 7 SHA OK
+DECODER-SOURCES 42 SHA OK
+NativeRenderService.cpp TILE_OFF_MATCH=e823e9c17957c97c88ad7d1ed8e40f33d775398840d01099b6aa445b1c7fee98 TILE_ON_MISMATCH=97a8815987f68482aa090d8eee0a84ccdcd9a61b9e190f92ac6b21eab7e38c21
+NativeFrameArena.cpp TILE_OFF_MATCH=5eaa398e3ce1a866ae4a0b83507003ea13ade0c843bc7b6ddcb412251bfd9ee7 TILE_ON_MISMATCH=f28ab178dd1970ac01fbbf001353e06fd73a1b1bbb462dbdaded6f1778407e50
+RcsContext.cpp TILE_OFF_MATCH=a7c4e1cc02af2377a0b7c44d50d57b2cb3dc787b7f6a5cbe4e7e82f9079896a3 TILE_ON_MISMATCH=5773f5951da9074eeb09894949a5f87dea39cc19ef331e35d96e78ca2061d26b
+PROFILE_154 N150_DESKTOP_TILE_FILE=absent NativeTileDefaults=absent NativeVp9Probe=absent
+SERVICE_INPUTS 9/9 DIRECT_HEADERS 3/3 MANIFEST_MATCH 32/32
+native-components/BUILD.txt HARDWARE=UNTESTED
+native-components/BUILD.txt TARGET_PROGRAMS_EXECUTED=0
+native-desktop/console-status.txt NATIVE_CONSOLE_OBJECT=PASS KERNEL_LINK=PASS ACTIVE_PUBLISHER=NOT_TESTED HW=NOT_RUN
+native-mesa/result.txt IRIS_LOAD=NOT_RUN
+native-mesa/result.txt IRIS_HW=NOT_RUN
+native-direct/inputs.txt TARGET_PROGRAMS_EXECUTED=0
+native-direct/inputs.txt VCS=UNTESTED
+native-direct/inputs.txt GPU_IMPORT=UNTESTED
+ZIP SHA256 CRC OK 7330932 d77a4a4cff24a882610f608bf5c4c2edc3e7e40ac87bb985a00d1f608b7a85d9
+IRIS_44 173/173 OK
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN
+TL18_VERIFIED_COMPOSITOR=STAGED files=32 SETTINGS_WRITTEN=0 GPU=NOT_RUN
+DESKTOP_MATCH 32/32
+before
+allocation_failure_cases=4 old_contents_LOST
+denied_write_lock=OLD_MUTATION
+rotation_success_and_mode_controls=PASS GPU=NOT_RUN PANEL=NOT_RUN
+after
+allocation_failure_cases=4 old_contents_preserved
+denied_write_lock=refused
+rotation_success_and_mode_controls=PASS GPU=NOT_RUN PANEL=NOT_RUN
+PUBLISHED closing=1 clone_result=B_OK bind=B_NOT_ALLOWED online=0
+PUBLISHED live=0 clone_result=B_OK bind=B_NOT_ALLOWED online=0
+ONLINE other_team=1 clone_result=B_OK bind=B_NOT_ALLOWED original_team_kept=1
+HOST_BIND cases=6 mixed_status=3 hardware=NOT_RUN
+HOST_RETURN unconfirmed finish=OK generation=1 shared=0 republish=B_BUSY cursor=1 new_spans=0 panel=MODEL GPU=NOT_RUN
+HOST_RETURN confirmed finish=OK generation=1 shared=0 republish=B_BUSY cursor=1 new_spans=0 panel=MODEL GPU=NOT_RUN
+peer=1 REGIONS=DEFERRED submitted=0 completed=9 issued=0 client=false EXEC=BUSY tamper=refused
+peer=2 REGIONS=DEFERRED submitted=0 completed=9 issued=0 client=false EXEC=BUSY tamper=refused
+DEFER_GATE=PASS owner=MODEL preconditions=ASSUMED media_claim=SOURCE_ONLY GPU=NOT_RUN
+server16-storage-renew-draw-1 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 6, 8) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-storage-renew-draw-17 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 6, 8) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-storage-renew-texture-1 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (6, 6, 8) initial= 24 new= []
+server16-storage-renew-texture-17 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (6, 6, 8) initial= 24 new= []
+server16-cold-renew-draw-1 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 5, 7) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-cold-renew-draw-17 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 5, 7) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-cold-renew-texture-1 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (5, 5, 7) initial= 24 new= []
+server16-cold-renew-texture-17 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (5, 5, 7) initial= 24 new= []
+seed=1 texture=0 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=0 seq=2 modeled_linear=0 modeled_tiled=0
+seed=1 texture=1 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=1 seq=2 modeled_linear=0 modeled_tiled=0
+seed=17 texture=0 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=0 seq=18 modeled_linear=0 modeled_tiled=0
+seed=17 texture=1 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=1 seq=18 modeled_linear=0 modeled_tiled=0
+FIRST_ACCEPTED=4/4 SECOND_REFUSED=4/4 CPU_PREDICATES_ONLY=1 GPU=NOT_RUN
+input_pages=2048 image_bytes=8384512 batch=4096 snapshot=yes
+input_pages=2048 image_bytes=8388608 batch=4096 snapshot=no
+input_pages=2048 image_bytes=9216000 batch=4096 snapshot=no
+input_pages=2250 image_bytes=9216000 batch=4096 snapshot=no
+input_pages=2251 image_bytes=9216000 batch=4096 snapshot=yes
+PASS expected RAM-only VM limits. Synthetic BOs, no panel trace, GPU=NOT_RUN.
+PROFILE desktop154=off desktop_session=on verified_external_blobs=4 tile_files=22
+HOST_TILE_DEFAULTS=PASS bytes=64512 Haiku=NOT_BUILT GPU=NOT_RUN
+PROFILE_PREDICATE tiles=0 masks=2048 accepted=7 AVC=1 HEVC=1 VP9=0 AV1=0 GPU=NOT_RUN
+PROFILE_PREDICATE tiles=1 masks=2048 accepted=31 AVC=1 HEVC=1 VP9=1 AV1=0 GPU=NOT_RUN
+PATCH=APPLY_OK SYNTAX=PASS PROFILE_GUARD=2/2 CHANGES_REFUSED=4/4 HOST_FIXTURE=1 NATIVE_REBUILD=NOT_RUN
+PASS 32 measured subsets, bounded team args, AVC/HEVC/VP9 family selection, AVP closed
+PASS AVC 128x80 IDR/P/P 46080 bytes FFmpeg CPU NV12 ec03c13e99dc262ff59ba015bedf09f29b02c1d4f945a7c3394138a4a077fcdb
+PASS HEVC IPP bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS HEVC IPP bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+PASS VP9 key+inter+inter bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS VP9 key+inter+inter bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+PASS AV1 key+inter+inter bits=8 bytes=46080 all pixels CPU only, VCS=NOT_RUN
+PASS AV1 key+inter+inter bits=10 bytes=92160 all pixels CPU only, VCS=NOT_RUN
+AV_CLOSE_WATCHDOG_HOST=PASS joined=1 blocked=7 helper_error=1 unstarted=1 deadline=ABSOLUTE host_wait=SHORTENED native_ports=NOT_RUN GPU=NOT_RUN
+AV_SESSION_HOST=PASS model_frames=400 negative=12 tamper_rejected=8 decoded_label_tests=1200 clock=MOCK media=MOCK closed=1 GPU=NOT_RUN
+AV_SESSION_CLOSE_HOST=PASS timeout=1 interrupt_expired=1 spawn_fail=1 resume_fail=1 worker_fail=1 unstarted_panel=1 interrupt_recovered=1 native_ports=MOCK GPU=NOT_RUN
+AV24_HOST=PASS model_labels=1440 rate_mismatches_rejected=3 CPU_ONLY=1
+AV_MISSING_VLD_WORKER=BLOCKED decode=NONE
+AV_MINUTE_HOST=PASS model_rates=24,30,60 altered_logs=17 negative=18 logical_reads=2 output_hz=44100 missed_run=2 late_run=3 gap_us=500000 clock=MOCK cpu=MOCK media=MOCK closed=1 GPU=NOT_RUN
+AV_REPLAY_HOST=PASS fps=24,30,60 edge_skips=5 repeat_gap=1 drift_us=-5000 clock_delta_us=5995 missing_edge_drift=UNKNOWN altered_returns=4 CRC=OK GPU=NOT_RUN
+server16-storage-renew-draw-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-draw-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+HISTORY=4/4 CHANGES_REFUSED=52/52 WRITER6=NOT_SUBMITTED GPU=NOT_RUN
+server16-uncompressed-draw-1 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-draw-17 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-texture-1 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-uncompressed-texture-17 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-cold-renew-draw-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-draw-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-texture-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-cold-renew-texture-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-storage-renew-draw-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-draw-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-texture-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-storage-renew-texture-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+RO_HASHES=3542 PRIMARY_HASHES=420 INDEPENDENT_CALLS=1 GPU=NOT_RUN RETIREMENT=NOT_RUN IDENTITY_AND_FIRST_READER_PIXELS=MODEL
+MUTATIONS_REFUSED=282/282 COLD_SAME_WRITER=4/4 COLD_READER_REFUSED=4/4
+PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN
+PASS Iris shared two contexts 35 submits, three ordered waits, 62 invalid sequences, GPU=NOT_RUN
+PASS RCS file 36272 bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, bounded drain, release retry, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN
+PASS Iris VM snapshots, fresh serial, stale ticket and replay refused, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN
+PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN
+PASS Iris separate storage, 4x5 additional RAM jobs, 8 mixed readers refused, GPU=NOT_RUN
+PASS Iris D24 3984+360 bytes, 13+4 BOs, Y0 color, depth and PBO 2x16384, mutations refused, RAM only GPU=NOT_RUN
+PASS Iris 2192+360-byte layers and setup, 14+4 BOs, independent 2x16384 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris 3032+360-byte triangle and setup, 14+4 BOs, independent 2x1024 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN
+PASS Iris render slot 0 request 3, 2464 bytes, 12 BOs, 1316 pages, 7 post-sync fields, refused before LOAD, GPU=NOT_RUN
+PASS Iris repeat metadata, 5 snapshots, 3 standalone short batches refused, 138 word edits, 39 data edits, 18 sync faults, captured commands with synthetic objects, GPU=NOT_RUN
+PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN
+PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN
+PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN
+PASS Iris after fixed draw, descriptor tags 2..5, epoch/STOP/exhaustion/replay refused, GPU=NOT_RUN
+PASS Iris desktop 34 pinned pages, 4 RAM jobs, 2 missing programs refused, 108 PTEs restored, GPU=NOT_RUN
+PASS Iris queue four RAM submissions, 55 retained faults, 12 refused, CSB STOP unbind, 6144 words, GPU=NOT_RUN
+PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes
+PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, CPU fixture
+PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN
+PASS bound Iris fine fence and eviction both required before copyback, fixture only
+PASS Iris first pre-LOAD cancellation, full scrub, stale epoch, prior ticket, DMA drift, GPU=NOT_RUN
+PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN
+PASS restricted GEM snapshot 8192 word mutations, 17 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN
+REPLAY_154=PASS LIMITS_REPRODUCED=1 NATIVE_EXECUTION=0 GPU=NOT_RUN

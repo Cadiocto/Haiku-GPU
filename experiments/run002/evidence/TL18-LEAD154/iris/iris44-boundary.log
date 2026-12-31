@@ -1,0 +1,17 @@
+server16-storage-renew-draw-1 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 6, 8) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-storage-renew-draw-17 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 6, 8) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-storage-renew-texture-1 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (6, 6, 8) initial= 24 new= []
+server16-storage-renew-texture-17 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (6, 6, 8) initial= 24 new= []
+server16-cold-renew-draw-1 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 5, 7) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-cold-renew-draw-17 pairs=16 writerOut_readerIn_readerOut= (7, 5, 7) (7, 5, 7) initial= 24 new= [(12, 43), (20, 52), (28, 61)]
+server16-cold-renew-texture-1 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (5, 5, 7) initial= 24 new= []
+server16-cold-renew-texture-17 pairs=16 writerOut_readerIn_readerOut= (5, 5, 7) (5, 5, 7) initial= 24 new= []
+seed=1 texture=0 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=0 seq=2 modeled_linear=0 modeled_tiled=0
+seed=1 texture=1 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=1 seq=2 modeled_linear=0 modeled_tiled=0
+seed=17 texture=0 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=0 seq=18 modeled_linear=0 modeled_tiled=0
+seed=17 texture=1 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=1 seq=18 modeled_linear=0 modeled_tiled=0
+FIRST_ACCEPTED=4/4 SECOND_REFUSED=4/4 CPU_PREDICATES_ONLY=1 GPU=NOT_RUN

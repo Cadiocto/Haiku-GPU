@@ -1,0 +1,106 @@
+PASS independent client oracle linear=68 tiled_roundtrip=64 stale_refused=72 corrupt_refused=70 receipts=1/6 GPU=NOT_RUN
+UNSUPPORTED stage=egl-symbol-eglBindAPI
+PASS isolated GL dispatch and incomplete EGL rejected
+UNSUPPORTED stage=egl-load
+PASS adapter=llvmpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=252.42 cpu_pct=107.39 p95_us=53614 p99_us=54139 over_16667us=2 repeated=0
+PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=90.41 cpu_pct=100.01 p95_us=16155 p99_us=17029 over_16667us=1 repeated=0
+PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048
+SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048
+PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+PASS llvmpipe refused as Iris for draw, compute and textures, rc=77
+EXCHANGE_TARGET mode=normal outcome=PASS GPU=NOT_RUN
+llvmpipe after normal rc=0
+EXCHANGE_TARGET mode=rebind outcome=REFUSED GPU=NOT_RUN
+llvmpipe after rebind rc=0
+EXCHANGE_TARGET mode=detach-before outcome=REFUSED GPU=NOT_RUN
+llvmpipe after detach-before rc=0
+EXCHANGE_TARGET mode=detach-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after detach-after rc=0
+EXCHANGE_TARGET mode=replace outcome=REFUSED GPU=NOT_RUN
+llvmpipe after replace rc=0
+EXCHANGE_TARGET mode=timeout outcome=PASS GPU=NOT_RUN
+llvmpipe after timeout rc=0
+EXCHANGE_TARGET mode=foreign-binding outcome=PASS GPU=NOT_RUN
+llvmpipe after foreign-binding rc=0
+EXCHANGE_TARGET mode=resize-before outcome=REFUSED GPU=NOT_RUN
+llvmpipe after resize-before rc=0
+EXCHANGE_TARGET mode=resize-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after resize-after rc=0
+EXCHANGE_TARGET mode=format-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after format-after rc=0
+EXCHANGE_TARGET mode=draw-none outcome=REFUSED GPU=NOT_RUN
+llvmpipe after draw-none rc=0
+EXCHANGE_TARGET mode=width-only outcome=REFUSED GPU=NOT_RUN
+llvmpipe after width-only rc=0
+EXCHANGE_TARGET mode=height-only outcome=REFUSED GPU=NOT_RUN
+llvmpipe after height-only rc=0
+EXCHANGE_TARGET mode=read-resize outcome=REFUSED GPU=NOT_RUN
+llvmpipe after read-resize rc=0
+EXCHANGE_TARGET mode=normal outcome=PASS GPU=NOT_RUN
+softpipe after normal rc=0
+EXCHANGE_TARGET mode=rebind outcome=REFUSED GPU=NOT_RUN
+softpipe after rebind rc=0
+EXCHANGE_TARGET mode=detach-before outcome=REFUSED GPU=NOT_RUN
+softpipe after detach-before rc=0
+EXCHANGE_TARGET mode=detach-after outcome=REFUSED GPU=NOT_RUN
+softpipe after detach-after rc=0
+EXCHANGE_TARGET mode=replace outcome=REFUSED GPU=NOT_RUN
+softpipe after replace rc=0
+EXCHANGE_TARGET mode=timeout outcome=PASS GPU=NOT_RUN
+softpipe after timeout rc=0
+EXCHANGE_TARGET mode=foreign-binding outcome=PASS GPU=NOT_RUN
+softpipe after foreign-binding rc=0
+EXCHANGE_TARGET mode=resize-before outcome=REFUSED GPU=NOT_RUN
+softpipe after resize-before rc=0
+EXCHANGE_TARGET mode=resize-after outcome=REFUSED GPU=NOT_RUN
+softpipe after resize-after rc=0
+EXCHANGE_TARGET mode=format-after outcome=REFUSED GPU=NOT_RUN
+softpipe after format-after rc=0
+EXCHANGE_TARGET mode=draw-none outcome=REFUSED GPU=NOT_RUN
+softpipe after draw-none rc=0
+EXCHANGE_TARGET mode=width-only outcome=REFUSED GPU=NOT_RUN
+softpipe after width-only rc=0
+EXCHANGE_TARGET mode=height-only outcome=REFUSED GPU=NOT_RUN
+softpipe after height-only rc=0
+EXCHANGE_TARGET mode=read-resize outcome=REFUSED GPU=NOT_RUN
+softpipe after read-resize rc=0
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after format rc=0
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after format rc=0

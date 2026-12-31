@@ -1,0 +1,29 @@
+--- a/experiments/run002/integration/build-desktop.sh
++++ b/experiments/run002/integration/build-desktop.sh
+@@ -46,7 +46,17 @@
+ python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
+ python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
+ TL18_PROFILE=1 python3 -B "$run/app_server/stage-desktop-run.py" "$os" "$out/desktop.sha256"
++# Qualify the same service profile as a [desktop session] Live.
++# This includes the pinned VA declarations and Mesa entropy tables.
++# It does not publish any runtime permission or enable AVP.
++export N150_NATIVE_MESA=1
+ python3 -B "$run/boot/stage-live-service.py" "$os" "$out/service.sha256" --desktop
++service=src/add-ons/kernel/generic/n150_offscreen_review
++grep -Fxq '#define N150_DESKTOP_TILE_FILE 1' "$os/$service/NativeRenderService.cpp"
++for input in NativeTileDefaults.cpp media/NativeVp9Probe.h media/TileWire.h; do
++    grep -Fqx "$(cd "$os" && sha256sum "$service/$input")" "$out/service.sha256"
++done
++printf 'DESKTOP_TILE_INPUTS=PASS GPU=NOT_RUN\n'
+ python3 -B "$run/boot/stage-rcs-grant.py" "$os"
+ python3 -B "$run/media/stage-vcs-grant.py" "$os"
+ # Compile the private ABI and both owners as one relocatable object.
+@@ -71,7 +81,7 @@
+ targets=(intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract
+     n150_offscreen_review '<driver>n150_render' app_server n150_desktop_run n150_private_controls.o)
+ jam -n "${targets[@]}" >desktop-units.log 2>&1 || { tail -100 desktop-units.log; exit 1; }
+-for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine RcsContext RcsStage NativeRcsGgtt PinnedRcsMemory NativeRcsWindow NativeRenderDriver NativeRenderService N150PrivateService N150PrivateFile N150PrivateOwners; do
++for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsEngine NativeTileDefaults RcsContext RcsStage NativeRcsGgtt PinnedRcsMemory NativeRcsWindow NativeRenderDriver NativeRenderService N150PrivateService N150PrivateFile N150PrivateOwners; do
+     grep -Fq "$unit.cpp" desktop-units.log || { echo "missing unit $unit"; exit 1; }
+ done
+ jam -j4 "${targets[@]}"

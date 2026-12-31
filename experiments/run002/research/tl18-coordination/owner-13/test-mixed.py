@@ -66,7 +66,17 @@ assert b['vd0']['serial'] == b['parked_serial'] == 19 and b['samples'] == 8
 assert b['read_frames_us'] == {'p50': 103, 'p95': 107, 'p99': 107} and b['late'] == 0
 assert review(player('cpu', 33333), kernel, kernel, 73, 4, 0)['late'] == 0
 assert review(player('cpu', 33334), kernel, kernel, 73, 4, 0)['late'] == 1
-assert review(va, kernel, kernel+[r.replace('csb=8194', 'csb=2') for r in new], 73, 4, 0) == b
+assert review(va, kernel, kernel+[r.replace('csb=8194', 'csb=2') for r in new]+[bcs(128)], 73, 4, 0) == b
+assert b['bcs_snapshot']['extension_delta'] == dict(seq=28, fills=28, copies=0, regions=28)
+assert b['bcs_snapshot']['observations_after_return'] == 1
+assert b['bcs_snapshot']['gpu_overlap'] == 'NOT_MEASURED'
+assert b['max_sync_gap_us'] == 34001
+assert a['bcs_snapshot']['after_return_delta'] is None
+before = review(va, kernel, kernel + [bcs(115)] + new + [bcs(128)], 73, 4, 0)['bcs_snapshot']
+assert before['observations_before_media'] == before['observations_after_return'] == 1
+assert before['observed_before_media_delta']['seq'] == 15 and before['after_return_delta']['seq'] == 13
+zero = review(va, kernel, kernel+new, 73, 4, 0)['bcs_snapshot']
+assert zero['extension_delta']['seq'] == zero['observations_before_media'] == zero['observations_after_return'] == 0
 count = 0
 
 

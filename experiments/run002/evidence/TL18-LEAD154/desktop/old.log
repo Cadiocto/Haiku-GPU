@@ -1,0 +1,2 @@
+FAIL qualification_epoch: old completion must not drive controls after rotation
+baseline_exit=1

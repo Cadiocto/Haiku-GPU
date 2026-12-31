@@ -257,6 +257,7 @@ struct Stamp {
 	Clock read,decoded,move,due,sync,checked,second,done;
 	uint64_t hash;
 };
+enum class CloseResult { Clean, Exposed, Unresolved, TimedOut };
 struct Session {
 	Surface<DesktopView> desktop;
 	Surface<MovieView> movie;
@@ -358,6 +359,39 @@ struct Session {
 		return ok;
 	}
 
+	// LockWithTimeout bounds acquiring a window lock, not Quit() or the
+	// app_server work performed during destruction. Keep both windows and
+	// this stack alive on an uncertain teardown; the disposable suite
+	// process terminates without running their destructors in that case.
+	CloseResult close() {
+		// An unstarted BWindow still has its constructor-thread lock. Never
+		// transfer it to a cleanup thread that cannot own that lock.
+		if ((movie.panel && !movie.running) || (desktop.panel && !desktop.running))
+			return CloseResult::Unresolved;
+		const Clock begin=system_time();
+		constexpr Clock budget=4000000;
+		if (begin<0 || begin>INT64_MAX-budget) return CloseResult::Unresolved;
+		const Clock end=begin+budget;
+		const thread_id task=spawn_thread(closeEntry,"N150 mixed close",B_NORMAL_PRIORITY,this);
+		if (task<B_OK || resume_thread(task)!=B_OK) return CloseResult::Unresolved;
+		status_t status=B_ERROR,rc;
+		do rc=wait_for_thread_etc(task,B_ABSOLUTE_TIMEOUT,end,&status);
+		while (rc==B_INTERRUPTED && system_time()<end);
+		if (rc==B_TIMED_OUT || rc==B_INTERRUPTED) return CloseResult::TimedOut;
+		if (rc!=B_OK || status<0 || status>1) return CloseResult::Unresolved;
+		return status ? CloseResult::Exposed:CloseResult::Clean;
+	}
+
+	static int32 closeEntry(void* context) {
+		auto& session=*static_cast<Session*>(context);
+		const bool videoClosed=session.movie.close();
+		const bool deskClosed=session.desktop.close();
+		// Only the cleanup thread evaluates its pointers. A false result
+		// may mean exposure (already closed) or a failed lock (still live).
+		if (session.movie.panel || session.desktop.panel) return B_ERROR;
+		return videoClosed && deskClosed ? 0:1;
+	}
+
 	int run(bool copy) {
 		start=system_time();
 		if (start<0 || start>INT64_MAX-2*timeout) return 1;
@@ -366,11 +400,17 @@ struct Session {
 		const bool ok=desktop.open(rect({0,120,960,640}),"N150 Desktop",deadline)
 			&& movie.open(rect({1216,320,width,height}),"N150 H.264",deadline)
 			&& system_time()<deadline && stream();
-		const bool videoClosed=movie.close(),deskClosed=desktop.close();
+		const CloseResult closed=close();
+		if (closed==CloseResult::Unresolved || closed==CloseResult::TimedOut) {
+			fprintf(stderr,"N150_PLAYER_BLOCKED phase=close frames=%u closed=0 timeout=%u\n",
+				count,unsigned(closed==CloseResult::TimedOut));
+			fflush(stderr);
+			_exit(1);
+		}
 		const auto end=system_time();
-		if (!ok || !videoClosed || !deskClosed || end>=deadline || end<stamps[frames-1].done) {
-			fprintf(stderr,"N150_PLAYER_BLOCKED phase=%s frames=%u closed=%u timeout=%u\n",
-				phase,count,unsigned(videoClosed && deskClosed),unsigned(end>=deadline));
+		if (!ok || closed==CloseResult::Exposed || end>=deadline || end<stamps[frames-1].done) {
+			fprintf(stderr,"N150_PLAYER_BLOCKED phase=%s frames=%u closed=1 timeout=%u\n",
+				phase,count,unsigned(end>=deadline));
 			return 1;
 		}
 		for (unsigned i=0;i<frames;++i) {

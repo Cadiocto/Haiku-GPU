@@ -80,7 +80,9 @@ def player(rows):
                 video_rgb=294912, desktop_rgb=4915200, observed_only=True,
                 begin_us=begin, end_us=end, duration_us=end-begin, scanout='UNMEASURED',
                 read_frames_us=ranks(reads), sync_delay_us=ranks(offsets),
-                video_readback_us=ranks(checks), sync_gap_us=ranks([b-a for a, b in zip(syncs, syncs[1:])]))
+                video_readback_us=ranks(checks), sync_gap_us=ranks([b-a for a, b in zip(syncs, syncs[1:])]),
+                max_read_frames_us=max(reads), max_sync_delay_us=max(offsets),
+                max_readback_us=max(checks), max_sync_gap_us=max(b-a for a, b in zip(syncs, syncs[1:])))
 
 
 def pictures(turn, gen, file_id, start, stop, proof):
@@ -149,6 +151,9 @@ def review_mixed(rows, kernel, extended, gen, client, status):
     result = player(rows)
     fresh = []
     previous = (0, 0, 0, 0)
+    baseline = previous
+    before_media = previous
+    samples_before = samples_after = 0
     require(any(s.startswith('N150_BCS_WORK ') for s in kernel), 'missing original BCS owner')
     for i, row in enumerate(extended):
         if 'N150_BCS_WORK' in row:
@@ -160,6 +165,13 @@ def review_mixed(rows, kernel, extended, gen, client, status):
                     'BCS sequence or counters reversed')
             require(not fresh or fresh[-1].startswith('N150_MEDIA_RETURN '), 'BCS during VD0 handoff')
             previous = counters
+            if i < len(kernel):
+                baseline = before_media = counters
+            elif not fresh:
+                before_media = counters
+                samples_before += 1
+            else:
+                samples_after += 1
         elif i >= len(kernel):
             if any(tag in row for tag in VD0):
                 fresh.append(row)
@@ -175,6 +187,22 @@ def review_mixed(rows, kernel, extended, gen, client, status):
                             or row.startswith('app_server N150_WINDOW_BLT'+binding),
                             'display binding mismatch')
     result.update(gen=gen, client=client)
+    # BCS_WORK is an untimestamped cumulative receipt sampled between two
+    # immutable kernel logs. Pre- and post-turn deltas are observations of
+    # the snapshot extension, not independently timed work or attribution
+    # to this player's 16 operations. No concurrent GPU claim is made.
+    fields = ('seq', 'fills', 'copies', 'regions')
+    def counters(values):
+        return dict(zip(fields, values))
+    def delta(start, end):
+        return counters(tuple(b-a for a, b in zip(start, end)))
+    result['bcs_snapshot'] = dict(scope='UNTIMESTAMPED_CUMULATIVE_RECEIPTS',
+        baseline=counters(baseline), final=counters(previous),
+        extension_delta=delta(baseline, previous),
+        observations_before_media=samples_before, observations_after_return=samples_after,
+        observed_before_media_delta=delta(baseline, before_media) if fresh else None,
+        after_return_delta=delta(before_media, previous) if fresh else None,
+        gpu_overlap='NOT_MEASURED', player_attribution='NOT_MEASURED')
     if result['request'] == 'cpu':
         require(not fresh, 'fresh VD0 activity during CPU run')
     else:

@@ -593,7 +593,8 @@ bool FrameClient::qualify(uint32_t op)
 	auto& t=fTraffic;
 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
 		|| !t.source || !t.destination || t.source==t.destination
-		|| fAwaitPeerFrame || !t.completed || t.completed==UINT64_MAX
+		|| fAwaitPeerFrame || !fCompletedDesktop || fCompletedDesktop!=fDesktop
+		|| !t.completed || t.completed==UINT64_MAX
 		|| t.completed!=t.submitted) return false;
 	n150_frame_command cmd{};
 	cmd.version=N150_FRAME_VERSION;
@@ -744,7 +745,11 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 #ifdef N150_DESKTOP_QUALIFY
 	// Only the selected experimental image polls the owner's explicit
 	// request. No new fd or independent role, never wait on an IPC port.
-	if (!fAwaitPeerFrame && t.completed && nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
+	// A rotation/remap may enter with the previous frame receipt. Do not
+	// consume a peer or FINISH request until the new geometry has itself
+	// completed, even after a pre-transfer DEFERRED reply updated fDesktop.
+	if (!fAwaitPeerFrame && t.completed && fCompletedDesktop==generation
+		&& nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
 		fNextCheck=nowUs+100000;
 		n150_qualification::service(*this);
 		if (fStopped) return false;
@@ -995,6 +1000,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
 		t.windowPixels+=download/4;
 	}
 	t.completed=cmd.completed;
+	fCompletedDesktop=generation;
 	++t.verified;
 	fAwaitPeerFrame=false;
 	--t.rejected;

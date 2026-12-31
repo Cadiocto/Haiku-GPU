@@ -127,6 +127,12 @@ if [[ ${2:-} == --headers-ffmpeg6 ]]; then
     done
     exit 0
 fi
+# The v1 copyback must preserve the exact visible chroma-aligned crop.
+if [[ $1 == --private-ffmpeg6 ]]; then
+    N150_DIRECT_FFMPEG6="$private" bash "$testdir/check-visible-crop.sh" "$sdk"
+else
+    bash "$testdir/check-visible-crop.sh" "$sdk"
+fi
 # Use matching headers and libraries for both the private 6.1 and host
 # 7.1 runs. The header-only path above never starts a subprocess.
 "${CXX:-g++}" "${flags[@]}" -no-pie -DN150_TEST_STREAM_PROGRAM="\"$work/reply\"" \

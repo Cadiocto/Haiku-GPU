@@ -113,6 +113,9 @@ private:
 	int64_t fRetry=0;
 	uint8_t* fScratch=nullptr;
 	uint64_t fDesktop=0;
+	// fDesktop identifies a prepared binding, including a deferred batch.
+	// Only completed, byte-checked work can advance its qualification epoch.
+	uint64_t fCompletedDesktop=0;
 	uintptr_t fLogical=0,fFront=0;
 	unsigned fRotation=0;
 	uint32_t fPitch=0;

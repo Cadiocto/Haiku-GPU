@@ -1,0 +1,187 @@
+diff --git a/experiments/run002/media/Run002StreamWorker.h b/experiments/run002/media/Run002StreamWorker.h
+index 82df855..ab06a92 100644
+--- a/experiments/run002/media/Run002StreamWorker.h
++++ b/experiments/run002/media/Run002StreamWorker.h
+@@ -22,6 +22,39 @@ inline Connection copyMode(const char* arg)
+ 	if (arg && !strcmp(arg,"--copy-vp9-10")) return Connection::CopyVp9_10;
+ 	return Connection::General;
+ }
++// Copyback v1 transmits exact visible bytes. FFmpeg's default cropping
++// rounds crop_left down to retain SIMD alignment and resets the crop
++// fields, which silently changes the geometry. Only this byte-copy
++// protocol uses unaligned cropping; no filter or decoder receives the
++// adjusted pointers. 4:2:0 origins must remain chroma-aligned.
++inline bool visibleCrop(AVFrame* frame)
++{
++	if (!frame || (frame->format!=AV_PIX_FMT_NV12 && frame->format!=AV_PIX_FMT_P010LE)
++		|| frame->width<1 || frame->height<1 || !Run002CpuPlanes(frame)
++		|| frame->crop_left>=size_t(frame->width)
++		|| frame->crop_right>=size_t(frame->width)-frame->crop_left
++		|| frame->crop_top>=size_t(frame->height)
++		|| frame->crop_bottom>=size_t(frame->height)-frame->crop_top
++		|| ((frame->crop_left|frame->crop_top)&1)) return false;
++	const unsigned width=frame->width-frame->crop_left-frame->crop_right;
++	const unsigned height=frame->height-frame->crop_top-frame->crop_bottom;
++	if (!sizeOk(width,height)) return false;
++	const unsigned bytes=frame->format==AV_PIX_FMT_P010LE ? 2:1;
++	uint8_t* expected[2];
++	int pitch[2];
++	for (unsigned i=0;i<2;++i) {
++		pitch[i]=frame->linesize[i];
++		// Run002CpuPlanes checked the full plane extent, and the even
++		// origin is strictly inside it. These offsets cannot leave it.
++		expected[i]=frame->data[i]+(frame->crop_top>>i)*size_t(pitch[i])+frame->crop_left*bytes;
++	}
++	return av_frame_apply_cropping(frame,AV_FRAME_CROP_UNALIGNED)>=0
++		&& frame->width==int(width) && frame->height==int(height)
++		&& !frame->crop_left && !frame->crop_right && !frame->crop_top && !frame->crop_bottom
++		&& frame->data[0]==expected[0] && frame->data[1]==expected[1]
++		&& frame->linesize[0]==pitch[0] && frame->linesize[1]==pitch[1]
++		&& Run002CpuPlanes(frame);
++}
+ class Decoder {
+ public:
+ 	Decoder()=default;
+@@ -467,9 +500,8 @@ private:
+ 		if (r.abi==copyVersion) {
+ 			if (!readCopy(*pool,r)) return AVERROR(EIO);
+ 		} else {
+-			if (Run002EnsureCpuFrame(frame,pool->sw_format)<0
+-				|| av_frame_apply_cropping(frame,0)<0 || !Run002CpuPlanes(frame)
+-				|| !sizeOk(frame->width,frame->height)) return AVERROR(EIO);
++			if (Run002EnsureCpuFrame(frame,pool->sw_format)<0 || !visibleCrop(frame))
++				return AVERROR(EIO);
+ 			r.width=frame->width;
+ 			r.height=frame->height;
+ 			r.depth=frame->format==AV_PIX_FMT_NV12 ? 8 : 10;
+diff --git a/tests/run002-stream/check-visible-crop.sh b/tests/run002-stream/check-visible-crop.sh
+new file mode 100755
+index 0000000..8c5565c
+--- /dev/null
++++ b/tests/run002-stream/check-visible-crop.sh
+@@ -0,0 +1,27 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# Uses the selected host FFmpeg headers and matching runtime. Native CI can
++# use the private FFmpeg 6.1 SDK/static libs with N150_DIRECT_FFMPEG6.
++set -euo pipefail
++export LC_ALL=C
++sdk=$(realpath -e "${1:?FFmpeg SDK}")
++tests=$(cd "$(dirname "$0")" && pwd -P)
++here=$(cd "$tests/../../experiments/run002/media" && pwd -P)
++libs=(-l:libavutil.so.59)
++if [[ -n ${N150_DIRECT_FFMPEG6:-} ]]; then
++    private=$(realpath -e "$N150_DIRECT_FFMPEG6")
++    sdk=$private/build
++    libs=("$sdk/libavutil/libavutil.a" "$private/libva.so.2" -Wl,-rpath,"$private" -lm -pthread -ldl)
++else
++    grep -Eq '^#define LIBAVUTIL_VERSION_MAJOR[[:space:]]+59$' "$sdk/libavutil/version.h"
++fi
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++# Extract the exact production helper, not a second crop implementation.
++sed -n '/^inline bool visibleCrop(AVFrame\* frame)/,/^}/p' "$here/Run002StreamWorker.h" > "$work/visible-crop.inc"
++grep -q '^inline bool visibleCrop' "$work/visible-crop.inc"
++grep -q 'Run002EnsureCpuFrame(frame,pool->sw_format)<0 || !visibleCrop(frame)' "$here/Run002StreamWorker.h"
++"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined \
++    -fno-sanitize-recover=all -I"$here" -I"$work" -isystem "$sdk" "$tests/visible-crop.cpp" \
++    "${libs[@]}" -o "$work/visible-crop"
++"$work/visible-crop"
+diff --git a/tests/run002-stream/check.sh b/tests/run002-stream/check.sh
+index 9c9f92f..65dd1c9 100755
+--- a/tests/run002-stream/check.sh
++++ b/tests/run002-stream/check.sh
+@@ -127,6 +127,12 @@ if [[ ${2:-} == --headers-ffmpeg6 ]]; then
+     done
+     exit 0
+ fi
++# The v1 copyback must preserve the exact visible chroma-aligned crop.
++if [[ $1 == --private-ffmpeg6 ]]; then
++    N150_DIRECT_FFMPEG6="$private" bash "$testdir/check-visible-crop.sh" "$sdk"
++else
++    bash "$testdir/check-visible-crop.sh" "$sdk"
++fi
+ # Use matching headers and libraries for both the private 6.1 and host
+ # 7.1 runs. The header-only path above never starts a subprocess.
+ "${CXX:-g++}" "${flags[@]}" -no-pie -DN150_TEST_STREAM_PROGRAM="\"$work/reply\"" \
+diff --git a/tests/run002-stream/visible-crop.cpp b/tests/run002-stream/visible-crop.cpp
+new file mode 100644
+index 0000000..3b6e760
+--- /dev/null
++++ b/tests/run002-stream/visible-crop.cpp
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: MIT
++// No VADisplay or decoder: use real FFmpeg-owned CPU planes, as v1 does
++// after its verified transfer, and independently compare sent bytes.
++#include "Run002CpuFrame.h"
++#include "Run002StreamWire.h"
++#include <cassert>
++#include <cstdio>
++#include <vector>
++namespace n150_stream {
++#include "visible-crop.inc"
++}
++struct Crop {
++    unsigned w,h,left,top,right,bottom;
++};
++static unsigned value(unsigned x,unsigned y,unsigned plane) {
++    return (x*29+y*17+plane*71)&255;
++}
++static AVFrame* make(const Crop& c,int format) {
++    auto* f=av_frame_alloc();assert(f);
++    f->format=format;f->width=c.w;f->height=c.h;
++    assert(!av_frame_get_buffer(f,32));
++    const unsigned bytes=format==AV_PIX_FMT_P010LE ? 2:1;
++    for (unsigned p=0;p<2;++p) {
++        for (unsigned y=0;y<c.h>>p;++y)
++            for (unsigned x=0;x<c.w*bytes;++x)
++                f->data[p][y*f->linesize[p]+x]=value(x,y,p);
++    }
++    f->crop_left=c.left;f->crop_top=c.top;f->crop_right=c.right;f->crop_bottom=c.bottom;
++    f->colorspace=AVCOL_SPC_BT709;f->color_range=AVCOL_RANGE_MPEG;f->pts=123000;
++    return f;
++}
++static void positive(const Crop& c,int format,unsigned& baselineWrong,uint64_t& bytesRead) {
++    AVFrame* f=make(c,format);
++    AVFrame* old=av_frame_clone(f);assert(old);
++    const unsigned width=c.w-c.left-c.right,height=c.h-c.top-c.bottom;
++    const unsigned bytes=format==AV_PIX_FMT_P010LE ? 2:1;
++    const int legacy=av_frame_apply_cropping(old,0);
++    if (legacy<0 || old->width!=int(width) || old->height!=int(height)
++        || old->data[0]!=f->data[0]+c.top*f->linesize[0]+c.left*bytes)
++        ++baselineWrong;
++    av_frame_free(&old);
++    assert(n150_stream::visibleCrop(f));
++    assert(f->width==int(width) && f->height==int(height));
++    assert(f->colorspace==AVCOL_SPC_BT709 && f->color_range==AVCOL_RANGE_MPEG && f->pts==123000);
++    for (unsigned p=0;p<2;++p) {
++        std::vector<uint8_t> read;
++        assert(n150_stream::transferPlane(f->data[p],f->linesize[p],width*bytes,height>>p,
++            [&](uint8_t* plane,size_t n){ read.insert(read.end(),plane,plane+n);return true; }));
++        assert(read.size()==width*bytes*(height>>p));
++        for (unsigned y=0;y<height>>p;++y)
++            for (unsigned x=0;x<width*bytes;++x)
++                assert(read[y*width*bytes+x]==value(x+c.left*bytes,y+(c.top>>p),p));
++        bytesRead+=read.size();
++    }
++    av_frame_free(&f);
++}
++int main() {
++    unsigned wrong=0,passed=0,rejected=0;uint64_t total=0;
++    for (int format : {AV_PIX_FMT_NV12, AV_PIX_FMT_P010LE}) {
++        for (const Crop c : {Crop{1920,1088,0,0,0,8},Crop{1920,1088,2,2,6,6},
++            Crop{128,80,6,4,10,8},Crop{128,80,32,8,0,0},Crop{128,80,0,0,0,0}}) {
++            positive(c,format,wrong,total);++passed;
++        }
++        for (const Crop c : {Crop{128,80,1,0,1,0},Crop{128,80,0,1,0,1},
++            Crop{128,80,128,0,0,0},Crop{128,80,0,0,129,0},Crop{128,80,0,0,1,0},
++            Crop{128,80,112,0,2,0},Crop{128,80,0,0,0,80}}) {
++            AVFrame* f=make(c,format); auto* first=f->data[0];
++            assert(!n150_stream::visibleCrop(f) && first==f->data[0] && f->width==int(c.w));
++            av_frame_free(&f);++rejected;
++        }
++    }
++    assert(wrong>=4);
++    printf("VISIBLE_CROP=PASS exact=%u baseline_wrong=%u refused=%u compared_bytes=%llu CPU_PLANES=1 GPU=NOT_RUN\n",
++        passed,wrong,rejected,(unsigned long long)total);
++}

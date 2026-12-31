@@ -2,6 +2,7 @@
 """Compile the desktop stage in an independent copy of the M2 control."""
 from pathlib import Path
 import runpy
+from hashlib import sha256
 from os import environ
 import shutil
 import subprocess
@@ -110,6 +111,31 @@ with tempfile.TemporaryDirectory() as work:
         for role in ('MEDIA_FILE', 'IRIS_PORT', 'LIVE_PORTS'):
             assert path.read_text().count('#define N150_DESKTOP_'+role+' 1')==1
     assert (mod/'Jamfile').read_text().count('NativeFrameArena.cpp')==1
+    # Qualify the actual flat desktop stage, not just the list of profiles.
+    controls_profile = runpy.run_path(str(base/'integration/stage-private-controls.py'))
+    tile = controls_profile['TILES']
+    assert all(('#define N150_DESKTOP_TILE_FILE 1' in path.read_text()) == tile
+               for path in mod.glob('*.cpp'))
+    assert (mod/'Jamfile').read_text().count('NativeTileDefaults.cpp') == int(tile)
+    if tile:
+        tile_inputs = runpy.run_path(str(base/'integration/stage-tile-headers.py'))['headers']()
+        assert len(tile_inputs) == 22
+        ledger = set(output.read_text().splitlines())
+        for name, body in tile_inputs.items():
+            path = mod/name
+            # The actual Live stage adds the common service defines only
+            # to translation units; headers must match byte for byte.
+            expected = body if not name.endswith('.cpp') else (
+                '#define N150_DESKTOP_SESSION 1\n#define N150_DESKTOP_RCS 1\n'
+                '#define N150_DESKTOP_VCS 1\n#define N150_DESKTOP_IRIS 1\n'
+                + controls_profile['LIVE'] + body)
+            assert path.read_text() == expected, name
+            digest = sha256(path.read_bytes()).hexdigest()
+            assert f'{digest}  {path.relative_to(os)}' in ledger, name
+        print('DESKTOP_TILE_STAGE=PASS SOURCE_FILES=22 JAM=1 GPU=NOT_RUN')
+    else:
+        assert not (mod/'NativeTileDefaults.cpp').exists()
+        assert not (mod/'media/NativeVp9Probe.h').exists()
     assert (panel/'NativeRenderService.h').read_bytes()==(mod/'NativeRenderService.h').read_bytes()
     if environ.get('N150_PINNED_KERNEL'):
         run('bash',root/'tests/run002-tl18/check-pinned-kernel.sh',mod,environ['N150_PINNED_KERNEL'])

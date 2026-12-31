@@ -1,0 +1,422 @@
+diff --git a/experiments/run002/integration/N150PlayerWindow.h b/experiments/run002/integration/N150PlayerWindow.h
+index 5d07074..6d096b0 100644
+--- a/experiments/run002/integration/N150PlayerWindow.h
++++ b/experiments/run002/integration/N150PlayerWindow.h
+@@ -257,6 +257,7 @@ struct Stamp {
+ 	Clock read,decoded,move,due,sync,checked,second,done;
+ 	uint64_t hash;
+ };
++enum class CloseResult { Clean, Exposed, Unresolved, TimedOut };
+ struct Session {
+ 	Surface<DesktopView> desktop;
+ 	Surface<MovieView> movie;
+@@ -358,6 +359,39 @@ struct Session {
+ 		return ok;
+ 	}
+ 
++	// LockWithTimeout bounds acquiring a window lock, not Quit() or the
++	// app_server work performed during destruction. Keep both windows and
++	// this stack alive on an uncertain teardown; the disposable suite
++	// process terminates without running their destructors in that case.
++	CloseResult close() {
++		// An unstarted BWindow still has its constructor-thread lock. Never
++		// transfer it to a cleanup thread that cannot own that lock.
++		if ((movie.panel && !movie.running) || (desktop.panel && !desktop.running))
++			return CloseResult::Unresolved;
++		const Clock begin=system_time();
++		constexpr Clock budget=4000000;
++		if (begin<0 || begin>INT64_MAX-budget) return CloseResult::Unresolved;
++		const Clock end=begin+budget;
++		const thread_id task=spawn_thread(closeEntry,"N150 mixed close",B_NORMAL_PRIORITY,this);
++		if (task<B_OK || resume_thread(task)!=B_OK) return CloseResult::Unresolved;
++		status_t status=B_ERROR,rc;
++		do rc=wait_for_thread_etc(task,B_ABSOLUTE_TIMEOUT,end,&status);
++		while (rc==B_INTERRUPTED && system_time()<end);
++		if (rc==B_TIMED_OUT || rc==B_INTERRUPTED) return CloseResult::TimedOut;
++		if (rc!=B_OK || status<0 || status>1) return CloseResult::Unresolved;
++		return status ? CloseResult::Exposed:CloseResult::Clean;
++	}
++
++	static int32 closeEntry(void* context) {
++		auto& session=*static_cast<Session*>(context);
++		const bool videoClosed=session.movie.close();
++		const bool deskClosed=session.desktop.close();
++		// Only the cleanup thread evaluates its pointers. A false result
++		// may mean exposure (already closed) or a failed lock (still live).
++		if (session.movie.panel || session.desktop.panel) return B_ERROR;
++		return videoClosed && deskClosed ? 0:1;
++	}
++
+ 	int run(bool copy) {
+ 		start=system_time();
+ 		if (start<0 || start>INT64_MAX-2*timeout) return 1;
+@@ -366,11 +400,17 @@ struct Session {
+ 		const bool ok=desktop.open(rect({0,120,960,640}),"N150 Desktop",deadline)
+ 			&& movie.open(rect({1216,320,width,height}),"N150 H.264",deadline)
+ 			&& system_time()<deadline && stream();
+-		const bool videoClosed=movie.close(),deskClosed=desktop.close();
++		const CloseResult closed=close();
++		if (closed==CloseResult::Unresolved || closed==CloseResult::TimedOut) {
++			fprintf(stderr,"N150_PLAYER_BLOCKED phase=close frames=%u closed=0 timeout=%u\n",
++				count,unsigned(closed==CloseResult::TimedOut));
++			fflush(stderr);
++			_exit(1);
++		}
+ 		const auto end=system_time();
+-		if (!ok || !videoClosed || !deskClosed || end>=deadline || end<stamps[frames-1].done) {
+-			fprintf(stderr,"N150_PLAYER_BLOCKED phase=%s frames=%u closed=%u timeout=%u\n",
+-				phase,count,unsigned(videoClosed && deskClosed),unsigned(end>=deadline));
++		if (!ok || closed==CloseResult::Exposed || end>=deadline || end<stamps[frames-1].done) {
++			fprintf(stderr,"N150_PLAYER_BLOCKED phase=%s frames=%u closed=1 timeout=%u\n",
++				phase,count,unsigned(end>=deadline));
+ 			return 1;
+ 		}
+ 		for (unsigned i=0;i<frames;++i) {
+diff --git a/experiments/run002/research/tl18-coordination/owner-13/mixed.py b/experiments/run002/research/tl18-coordination/owner-13/mixed.py
+index f99ff62..4c73435 100644
+--- a/experiments/run002/research/tl18-coordination/owner-13/mixed.py
++++ b/experiments/run002/research/tl18-coordination/owner-13/mixed.py
+@@ -80,7 +80,9 @@ def player(rows):
+                 video_rgb=294912, desktop_rgb=4915200, observed_only=True,
+                 begin_us=begin, end_us=end, duration_us=end-begin, scanout='UNMEASURED',
+                 read_frames_us=ranks(reads), sync_delay_us=ranks(offsets),
+-                video_readback_us=ranks(checks), sync_gap_us=ranks([b-a for a, b in zip(syncs, syncs[1:])]))
++                video_readback_us=ranks(checks), sync_gap_us=ranks([b-a for a, b in zip(syncs, syncs[1:])]),
++                max_read_frames_us=max(reads), max_sync_delay_us=max(offsets),
++                max_readback_us=max(checks), max_sync_gap_us=max(b-a for a, b in zip(syncs, syncs[1:])))
+ 
+ 
+ def pictures(turn, gen, file_id, start, stop, proof):
+@@ -149,6 +151,9 @@ def review_mixed(rows, kernel, extended, gen, client, status):
+     result = player(rows)
+     fresh = []
+     previous = (0, 0, 0, 0)
++    baseline = previous
++    before_media = previous
++    samples_before = samples_after = 0
+     require(any(s.startswith('N150_BCS_WORK ') for s in kernel), 'missing original BCS owner')
+     for i, row in enumerate(extended):
+         if 'N150_BCS_WORK' in row:
+@@ -160,6 +165,13 @@ def review_mixed(rows, kernel, extended, gen, client, status):
+                     'BCS sequence or counters reversed')
+             require(not fresh or fresh[-1].startswith('N150_MEDIA_RETURN '), 'BCS during VD0 handoff')
+             previous = counters
++            if i < len(kernel):
++                baseline = before_media = counters
++            elif not fresh:
++                before_media = counters
++                samples_before += 1
++            else:
++                samples_after += 1
+         elif i >= len(kernel):
+             if any(tag in row for tag in VD0):
+                 fresh.append(row)
+@@ -175,6 +187,22 @@ def review_mixed(rows, kernel, extended, gen, client, status):
+                             or row.startswith('app_server N150_WINDOW_BLT'+binding),
+                             'display binding mismatch')
+     result.update(gen=gen, client=client)
++    # BCS_WORK is an untimestamped cumulative receipt sampled between two
++    # immutable kernel logs. Pre- and post-turn deltas are observations of
++    # the snapshot extension, not independently timed work or attribution
++    # to this player's 16 operations. No concurrent GPU claim is made.
++    fields = ('seq', 'fills', 'copies', 'regions')
++    def counters(values):
++        return dict(zip(fields, values))
++    def delta(start, end):
++        return counters(tuple(b-a for a, b in zip(start, end)))
++    result['bcs_snapshot'] = dict(scope='UNTIMESTAMPED_CUMULATIVE_RECEIPTS',
++        baseline=counters(baseline), final=counters(previous),
++        extension_delta=delta(baseline, previous),
++        observations_before_media=samples_before, observations_after_return=samples_after,
++        observed_before_media_delta=delta(baseline, before_media) if fresh else None,
++        after_return_delta=delta(before_media, previous) if fresh else None,
++        gpu_overlap='NOT_MEASURED', player_attribution='NOT_MEASURED')
+     if result['request'] == 'cpu':
+         require(not fresh, 'fresh VD0 activity during CPU run')
+     else:
+diff --git a/experiments/run002/research/tl18-coordination/owner-13/test-mixed.py b/experiments/run002/research/tl18-coordination/owner-13/test-mixed.py
+index e5d7d36..72fbc28 100644
+--- a/experiments/run002/research/tl18-coordination/owner-13/test-mixed.py
++++ b/experiments/run002/research/tl18-coordination/owner-13/test-mixed.py
+@@ -66,7 +66,17 @@ assert b['vd0']['serial'] == b['parked_serial'] == 19 and b['samples'] == 8
+ assert b['read_frames_us'] == {'p50': 103, 'p95': 107, 'p99': 107} and b['late'] == 0
+ assert review(player('cpu', 33333), kernel, kernel, 73, 4, 0)['late'] == 0
+ assert review(player('cpu', 33334), kernel, kernel, 73, 4, 0)['late'] == 1
+-assert review(va, kernel, kernel+[r.replace('csb=8194', 'csb=2') for r in new], 73, 4, 0) == b
++assert review(va, kernel, kernel+[r.replace('csb=8194', 'csb=2') for r in new]+[bcs(128)], 73, 4, 0) == b
++assert b['bcs_snapshot']['extension_delta'] == dict(seq=28, fills=28, copies=0, regions=28)
++assert b['bcs_snapshot']['observations_after_return'] == 1
++assert b['bcs_snapshot']['gpu_overlap'] == 'NOT_MEASURED'
++assert b['max_sync_gap_us'] == 34001
++assert a['bcs_snapshot']['after_return_delta'] is None
++before = review(va, kernel, kernel + [bcs(115)] + new + [bcs(128)], 73, 4, 0)['bcs_snapshot']
++assert before['observations_before_media'] == before['observations_after_return'] == 1
++assert before['observed_before_media_delta']['seq'] == 15 and before['after_return_delta']['seq'] == 13
++zero = review(va, kernel, kernel+new, 73, 4, 0)['bcs_snapshot']
++assert zero['extension_delta']['seq'] == zero['observations_before_media'] == zero['observations_after_return'] == 0
+ count = 0
+ 
+ 
+diff --git a/tests/run002-desktop-load/test-window-timeline.py b/tests/run002-desktop-load/test-window-timeline.py
+index 1ae8853..4ec4355 100644
+--- a/tests/run002-desktop-load/test-window-timeline.py
++++ b/tests/run002-desktop-load/test-window-timeline.py
+@@ -36,9 +36,18 @@ def analyze(events):
+ 
+ stats = analyze(samples)
+ assert stats['verified'] == 16 and stats['covered_by_kernel_sequence'] == 8 and stats['cpu_selected'] == 0
++assert stats['cpu_selected_ops_fraction'] == stats['cpu_selected_pixels_fraction'] == 0
++assert stats['dispatch_max_us'] == 10 and stats['cpu_utilization'] == 'NOT_MEASURED_BY_ROUTE'
+ busy = [replace(e, verified=0, cpu=1, deferred=1, seq=7) for e in samples]
+ stats = analyze(busy)
+ assert stats['verified'] == stats['covered_by_kernel_sequence'] == 0 and stats['cpu_selected'] == stats['deferred'] == 16
++assert stats['cpu_selected_ops_fraction'] == stats['cpu_selected_pixels_fraction'] == 1
++mixed_stats = api['summarize'](samples[:1] + busy[1:], 8)
++assert mixed_stats['cpu_selected_ops_fraction'] == 15/16
++assert mixed_stats['cpu_selected_pixels'] == sum(e.pixels for e in busy[1:])
++assert mixed_stats['cpu_selected_pixels_fraction'] == mixed_stats['cpu_selected_pixels']/mixed_stats['route_pixels']
++empty = api['summarize']([], 0)
++assert empty['cpu_selected_ops_fraction'] is empty['cpu_selected_pixels_fraction'] is empty['dispatch_max_us'] is None
+ pacing = [f'app_server TL18 frame_pacing at_us={t} main_cpu_us=200 n=120 mode_us=16667 '
+           'wake_us=40/60/80 gap95_us=100 over=0 long_gaps=0 retrace=75 timeout=45 other=0'
+           for t in (1000, 2000, 3000, 4000)]
+diff --git a/tests/run002-desktop-load/window-timeline.py b/tests/run002-desktop-load/window-timeline.py
+index af83b37..a03279e 100644
+--- a/tests/run002-desktop-load/window-timeline.py
++++ b/tests/run002-desktop-load/window-timeline.py
+@@ -65,10 +65,21 @@ def events(rows, owner):
+ 
+ 
+ def summarize(batch, covered):
++    pixels = sum(e.pixels for e in batch)
++    cpu = sum(e.cpu for e in batch)
++    cpu_pixels = sum(e.pixels for e in batch if e.cpu)
++    costs = [e.end-e.start for e in batch]
+     return dict(samples=len(batch), verified=sum(e.verified for e in batch),
+                 covered_by_kernel_sequence=sum(e.verified and e.seq <= covered for e in batch),
+-                cpu_selected=sum(e.cpu for e in batch), deferred=sum(e.deferred for e in batch),
+-                dispatch_us=mixed['ranks']([e.end-e.start for e in batch]) if batch else None)
++                cpu_selected=cpu, deferred=sum(e.deferred for e in batch),
++                route_pixels=pixels, cpu_selected_pixels=cpu_pixels,
++                cpu_selected_ops_fraction=cpu/len(batch) if batch else None,
++                cpu_selected_pixels_fraction=cpu_pixels/pixels if pixels else None,
++                # Route selection is not measured CPU utilization: even
++                # verified engine operations retain CPU housekeeping.
++                cpu_utilization='NOT_MEASURED_BY_ROUTE',
++                dispatch_us=mixed['ranks'](costs) if costs else None,
++                dispatch_max_us=max(costs) if costs else None)
+ 
+ 
+ def pacing(rows, begin, end):
+diff --git a/tests/run002-tl18-desktop/check-player-window.py b/tests/run002-tl18-desktop/check-player-window.py
+index 1db45dc..d04532b 100644
+--- a/tests/run002-tl18-desktop/check-player-window.py
++++ b/tests/run002-tl18-desktop/check-player-window.py
+@@ -14,42 +14,45 @@ root = tests.parents[1]/'experiments/run002'
+ up = Path(sys.argv[1]).resolve()
+ app = Path(sys.argv[2]).resolve()/'src/apps/mediaplayer'
+ h = up/'headers'
++model_only = '--model-only' in sys.argv[3:]
++assert all(arg == '--model-only' for arg in sys.argv[3:])
+ assert (app/'N150PlayerWindow.h').read_bytes() == (root/'integration/N150PlayerWindow.h').read_bytes()
+ assert (app/'N150DesktopRun.h').read_bytes() == (root/'app_server/N150DesktopRun.h').read_bytes()
+ assert (app/'MainApp.cpp').read_text().count('n150_player::run(argv[2])') == 1
+ with tempfile.TemporaryDirectory() as work:
+     temp = Path(work)
+     cxx = [os.environ.get('CXX', 'g++'), '-Wall', '-Wextra', '-Werror', '-O2', '-std=gnu++17']
+-    (temp/'types.h').write_text('#include <stdint.h>\n#include <stddef.h>\n#include <sys/types.h>\n'
+-        '#include <config/types.h>\ntypedef __haiku_addr_t addr_t;\n')
+-    dirs = [h, h/'os', *(h/'os').glob('*'), h/'private/interface', h/'private/shared',
+-            h/'os/add-ons/graphics', app, *app.glob('*'), *(app/'media_node_framework').glob('*')]
+-    # Host byte-order intrinsic substitutes only for Haiku's libc macro.
+-    units = ('MainApp.cpp', 'supplier/MediaTrackVideoSupplier.cpp', 'supplier/ProxyVideoSupplier.cpp',
+-             'VideoView.cpp', 'media_node_framework/video/VideoTarget.cpp')
+-    objects = []
+-    for unit in units:
+-        objects.append(temp/(Path(unit).stem+'.o'))
+-        sp.run([*cxx, '-Wno-unused-parameter', '-Wno-multichar', '-D__HAIKU__', '-include', temp/'types.h',
+-                '-D__swap_int32=__builtin_bswap32', *['-isystem'+str(d) for d in dirs if d.is_dir()],
+-                '-c', app/unit, '-o', objects[-1]], check=True)
+-    symbols = sp.check_output(['nm', '-uC', temp/'MainApp.o'], text=True)
+-    for symbol in ('MediaTrackVideoSupplier::MediaTrackVideoSupplier(', 'ProxyVideoSupplier::SetSupplier(',
+-                   'VideoView::SetBitmap(', 'BMediaFile::ReleaseTrack(', 'BScreen::ReadBitmap(',
+-                   'BView::CopyBits(', 'BView::FillRegion(', 'BView::Sync('):
+-        assert symbol in symbols, symbol
+-    # Link the actual local C++ calls across these translation units.
+-    sp.run([cxx[0], '-r', *objects, '-o', temp/'joined.o'], check=True)
+-    joined = sp.check_output(['nm', '-C', temp/'joined.o'], text=True)
+-    for symbol in (' T ProxyVideoSupplier::FillBuffer(', ' T MediaTrackVideoSupplier::ReadFrame(',
+-                   ' T n150ObserveRead(', ' T n150_player_copy_v1'):
+-        assert symbol in joined, symbol
+-    symbols = sp.check_output(['nm', '-uC', temp/'joined.o'], text=True)
+-    for symbol in ('n150ObserveRead(', 'MediaTrackVideoSupplier::MediaTrackVideoSupplier(',
+-                   'ProxyVideoSupplier::SetSupplier(', 'VideoView::SetBitmap('):
+-        assert symbol not in symbols, symbol
+-    for symbol in ('BMediaTrack::ReadFrames(', 'BMediaTrack::DecodedFormat(', 'BView::DrawBitmapAsync('):
+-        assert symbol in symbols, symbol
++    if not model_only:
++        (temp/'types.h').write_text('#include <stdint.h>\n#include <stddef.h>\n#include <sys/types.h>\n'
++            '#include <config/types.h>\ntypedef __haiku_addr_t addr_t;\n')
++        dirs = [h, h/'os', *(h/'os').glob('*'), h/'private/interface', h/'private/shared',
++                h/'os/add-ons/graphics', app, *app.glob('*'), *(app/'media_node_framework').glob('*')]
++        # Host byte-order intrinsic substitutes only for Haiku's libc macro.
++        units = ('MainApp.cpp', 'supplier/MediaTrackVideoSupplier.cpp', 'supplier/ProxyVideoSupplier.cpp',
++                 'VideoView.cpp', 'media_node_framework/video/VideoTarget.cpp')
++        objects = []
++        for unit in units:
++            objects.append(temp/(Path(unit).stem+'.o'))
++            sp.run([*cxx, '-Wno-unused-parameter', '-Wno-multichar', '-D__HAIKU__', '-include', temp/'types.h',
++                    '-D__swap_int32=__builtin_bswap32', *['-isystem'+str(d) for d in dirs if d.is_dir()],
++                    '-c', app/unit, '-o', objects[-1]], check=True)
++        symbols = sp.check_output(['nm', '-uC', temp/'MainApp.o'], text=True)
++        for symbol in ('MediaTrackVideoSupplier::MediaTrackVideoSupplier(', 'ProxyVideoSupplier::SetSupplier(',
++                       'VideoView::SetBitmap(', 'BMediaFile::ReleaseTrack(', 'BScreen::ReadBitmap(',
++                       'BView::CopyBits(', 'BView::FillRegion(', 'BView::Sync('):
++            assert symbol in symbols, symbol
++        # Link the actual local C++ calls across these translation units.
++        sp.run([cxx[0], '-r', *objects, '-o', temp/'joined.o'], check=True)
++        joined = sp.check_output(['nm', '-C', temp/'joined.o'], text=True)
++        for symbol in (' T ProxyVideoSupplier::FillBuffer(', ' T MediaTrackVideoSupplier::ReadFrame(',
++                       ' T n150ObserveRead(', ' T n150_player_copy_v1'):
++            assert symbol in joined, symbol
++        symbols = sp.check_output(['nm', '-uC', temp/'joined.o'], text=True)
++        for symbol in ('n150ObserveRead(', 'MediaTrackVideoSupplier::MediaTrackVideoSupplier(',
++                       'ProxyVideoSupplier::SetSupplier(', 'VideoView::SetBitmap('):
++            assert symbol not in symbols, symbol
++        for symbol in ('BMediaTrack::ReadFrames(', 'BMediaTrack::DecodedFormat(', 'BView::DrawBitmapAsync('):
++            assert symbol in symbols, symbol
+     headers = ('Application Bitmap Entry MediaFile MediaRoster MediaTrack OS Region Screen View Window '
+                'MediaTrackVideoSupplier ProxyVideoSupplier VideoView')
+     for name in headers.split():
+@@ -63,7 +66,7 @@ with tempfile.TemporaryDirectory() as work:
+             i = source.index('status_t\n'+unit+'::'+name+'(')
+             print(source[i:source.index('\n}\n\n', i)+2], file=stream)
+     tool = temp/'player'
+-    sp.run([*cxx, '-no-pie', '-fsanitize='+os.environ.get('SANITIZE', 'undefined'),
++    sp.run([*cxx, '-pthread', '-no-pie', '-fsanitize='+os.environ.get('SANITIZE', 'undefined'),
+             '-fno-sanitize-recover=all', '-I'+work, '-I'+str(app),
+             '-I'+str(app/'media_node_framework/video'), tests/'player-window.cpp',
+             '-o', tool], check=True)
+@@ -87,6 +90,10 @@ with tempfile.TemporaryDirectory() as work:
+         assert result.returncode == rc, (mode, fault, result.returncode, result.stderr)
+         if rc:
+             assert not result.stdout
++            if fault.startswith('close-'):
++                assert b'phase=close' in result.stderr and b'closed=0' in result.stderr
++                if fault == 'close-hang':
++                    assert b'blocked_quit=1 owner_live=1' in result.stderr and b'timeout=1' in result.stderr
+             return
+         lines = result.stdout.decode().splitlines()
+         assert len(lines) == 9 and all('PASS' not in row for row in lines)
+@@ -108,6 +115,11 @@ with tempfile.TemporaryDirectory() as work:
+     for failure in copy_faults:
+         invoke('avc-copy', failure, 1)
+     invoke(fault='late')
++    invoke(fault='close-interrupt')
++    for failure in ('close-spawn', 'close-resume', 'close-unstarted', 'close-lock', 'close-hang'):
++        invoke(fault=failure, rc=1)
++    print('MIXED_CLOSE_HOST=PASS joined=1 interrupted=1 unresolved=5 blocked_quit=1 '
++          'owner_retained=1 native_ports=MOCK GPU=NOT_RUN')
+     invoke('other', rc=2)
+     invoke(rc=1, data=raw[:256*144*4]*8)
+     faults = ('portrait roster path tracks format timeout pts shape count blank size decode stale-scroll '
+@@ -115,5 +127,5 @@ with tempfile.TemporaryDirectory() as work:
+               'overlay dropped single position-drift').split()
+     for name in faults:
+         invoke(fault=name, rc=1)
+-    print(f'PASS private player host headers + model windows=2 frames=8 moves=16 '
++    print(f'PASS private player host headers={int(not model_only)} model windows=2 frames=8 moves=16 '
+           f'negative={len(faults)+len(copy_faults)+2} decode=CPU TARGET=NOT_RUN GPU=NOT_RUN')
+diff --git a/tests/run002-tl18-desktop/player-window.cpp b/tests/run002-tl18-desktop/player-window.cpp
+index 5b8d38e..b4fd15a 100644
+--- a/tests/run002-tl18-desktop/player-window.cpp
++++ b/tests/run002-tl18-desktop/player-window.cpp
+@@ -8,6 +8,10 @@
+ #include <cstring>
+ #include <vector>
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <thread>
++#include <unistd.h>
+ #define N150_DIRECT_PRODUCER 1
+ #include "N150DirectSlot.h"
+ using uint8=uint8_t;
+@@ -17,17 +21,53 @@ using Clock=int64_t;
+ using bigtime_t=Clock;
+ using int64=Clock;
+ using status_t=int;
++using int32=int32_t;
++using thread_id=int;
+ enum { B_NO_MEMORY=-10, B_NO_INIT=-9, B_BAD_VALUE=-8, B_TIMED_OUT=-7 };
+ enum { B_OK=0, B_ERROR=-1, B_INTERRUPTED=-2, B_LAST_BUFFER_ERROR=-3,
+ 	B_RGB32=1, B_MEDIA_RAW_VIDEO, B_MEDIA_FILE_NO_READ_AHEAD, B_FOLLOW_NONE, B_WILL_DRAW,
+ 	B_TRANSPARENT_COLOR, B_OP_COPY, B_NO_BORDER_WINDOW_LOOK, B_NORMAL_WINDOW_FEEL,
+-	B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS };
++	B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS,
++	B_NORMAL_PRIORITY, B_ABSOLUTE_TIMEOUT };
+ static Clock now=200000;
+ static unsigned locks=0,panels=0,moves=0,released=0,reads=0,checks=0;
+ static const char* fault;
+ static bool bad(const char* type) { return !strcmp(type,fault); }
+ static Clock system_time() { return now; }
+ static int snooze(Clock us) { assert(!locks); now+=us; return 0; }
++// Host thread and accelerated timeout model for the exact combined
++// Session cleanup. The blocked Quit never returns before the watchdog.
++static std::thread cleanup;
++static std::atomic<bool> inQuit{false};
++static int32(*closeTask)(void*)=nullptr;
++static void* closeContext=nullptr;
++static status_t closeStatus=B_ERROR;
++static unsigned closeWaits=0;
++[[maybe_unused]] static thread_id spawn_thread(int32(*fn)(void*),const char* name,int priority,void* context) {
++	assert(!strcmp(name,"N150 mixed close") && priority==B_NORMAL_PRIORITY && !cleanup.joinable());
++	if (bad("close-spawn")) return B_ERROR;
++	closeTask=fn;closeContext=context;return 71;
++}
++[[maybe_unused]] static status_t resume_thread(thread_id task) {
++	assert(task==71 && closeTask && closeContext);
++	if (bad("close-resume")) return B_ERROR;
++	cleanup=std::thread([]{closeStatus=closeTask(closeContext);});
++	return B_OK;
++}
++[[maybe_unused]] static status_t wait_for_thread_etc(thread_id task,int flags,Clock deadline,status_t* result) {
++	assert(task==71 && flags==B_ABSOLUTE_TIMEOUT && deadline-now<=4000000 && deadline>now);
++	if (bad("close-interrupt") && !closeWaits++) return B_INTERRUPTED;
++	if (bad("close-hang")) {
++		for (unsigned n=0;n<100 && !inQuit.load();++n)
++			std::this_thread::sleep_for(std::chrono::milliseconds(1));
++		assert(inQuit.load());
++		fprintf(stderr,"MIXED_CLOSE_MODEL blocked_quit=1 owner_live=1\n");
++		return B_TIMED_OUT;
++	}
++	cleanup.join();
++	*result=closeStatus;
++	return B_OK;
++}
+ 
+ struct BRect {
+ 	int x=0,y=0,r=0,b=0;
+@@ -107,13 +147,20 @@ struct BWindow {
+ 	BRect Frame() const { return frame; }
+ 	BRect Bounds() const { return {0,0,frame.IntegerWidth(),frame.IntegerHeight()}; }
+ 	void AddChild(BView* child) { view=child; view->window=this; }
+-	int Run() { return 1; }
++	int Run() { return bad("close-unstarted") ? B_ERROR:1; }
+ 	int LockWithTimeout(int) {
+ 		if (bad("lock") && reads==2 && moves==2) { fault="failed-lock"; return -1; }
++		if (bad("close-lock") && reads==9) return B_TIMED_OUT;
+ 		assert(!locks); ++locks; return 0;
+ 	}
+ 	void Unlock() { assert(locks==1); --locks; }
+-	void Quit() { Unlock(); delete this; }
++	void Quit() {
++		if (bad("close-hang")) {
++			inQuit.store(true);
++			std::this_thread::sleep_for(std::chrono::seconds(30));
++		}
++		Unlock(); delete this;
++	}
+ 	void Show() { visible=true; view->Draw(Bounds()); }
+ 	bool IsHidden() const { return !visible || (reads>1 && bad("hidden")); }
+ 	void MoveTo(int x,int y) {

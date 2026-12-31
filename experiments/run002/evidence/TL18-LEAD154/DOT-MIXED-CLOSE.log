@@ -1,0 +1,2 @@
+MIXED_CLOSE_HOST=PASS joined=1 interrupted=1 unresolved=5 blocked_quit=1 owner_retained=1 native_ports=MOCK GPU=NOT_RUN
+PASS private player host headers=0 model windows=2 frames=8 moves=16 negative=38 decode=CPU TARGET=NOT_RUN GPU=NOT_RUN

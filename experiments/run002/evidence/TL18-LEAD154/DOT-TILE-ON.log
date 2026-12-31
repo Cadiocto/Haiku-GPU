@@ -1,0 +1,47 @@
+BCS0_IMAGE_MEMBERSHIP=PASS
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+82bda1b62c8f69adad0966324cf480ef766710abda0a5fa166db3b8c6a30f478  src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+9f1b8f51507d55523b96499458f39704e6fce38ab257e441b983b8dc0da460d7  src/apps/mediaplayer/media_node_framework/NodeManager.h
+459b146c04488c26662af3354fd8e90c8c357dc2a669139984dd10ae82deac5e  src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+ccd2544401902213cfa163742544b9318c936c0809902ec6611a5e54f192b40e  src/apps/mediaplayer/media_node_framework/video/VideoConsumer.cpp
+94d30605c2d70c916e75fe0c5eebec9c1edf7a5d61e7f47bb52bb627359ae154  src/apps/mediaplayer/media_node_framework/video/VideoConsumer.h
+ec9c8d9b01b5e3c8c36389d434826c1fc0612b255b97795c015f059b8655bf88  src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+ff9f4ccc07878f633abf86bb74901b38e9b6c99bf472c7bf17337b9ce467ce03  src/apps/mediaplayer/media_node_framework/video/Run002PresentWindow.h
+c8e536484e69424d21446b2e71624e997c9416354493c65f673185cd42c710da  src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.cpp
+37385d103f7650c0db156c97e55cd58de5748b43a93d44348da06105ca0d6ea8  src/add-ons/media/plugins/ffmpeg/AVCodecDecoder.h
+a38ad72590c5d70187d7aa4880ca7459e729184c827d44d357a17d25e03ee7fe  src/add-ons/media/plugins/ffmpeg/Run002CpuFrame.h
+8f67ed355adbd5e044dcbe0477dd69628e87ae3f0c9cd8c94ee89cdd96becd1a  src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+a891b04e1c1657c20fa9cb154d5a3b6b84f390b3e5d0ecc79799dde3da80aa41  src/add-ons/media/plugins/ffmpeg/Run002StreamWire.h
+7caf270934a0442e6bc203ab89338222fc7941c12a864041424698d73cb02fe0  src/add-ons/media/plugins/ffmpeg/Run002TimeWindow.h
+379edcfa2ce3d24fe5b8e3e307a5de5acfbe9eba6dbe31823ba50addfc8f2e3e  src/add-ons/media/plugins/ffmpeg/Run002Vaapi.h
+417ff78eed4bae0662d50628b32c0e4e65cce06050736b4b9aaafdbc433fc90f  src/add-ons/media/plugins/ffmpeg/Run002VideoConvert.h
+a910e43a4bde9f5ce1ca4faccf461074d3ba425a9c275259886f43449b2c03bc  src/add-ons/media/plugins/ffmpeg/Run002VideoPump.h
+642a7813a8aecb86a37981de725416722b46e5c451da8d50b2bcf8b2ea62a658  src/add-ons/media/plugins/ffmpeg/Run002YuvDisplay.h
+60121206f7c432cd151d98de216cc4ca1231c774d538072bb5cce640f42abb8f  src/add-ons/media/plugins/ffmpeg/gmmlib/LinearSurface.h
+TL17_LIVE_MEDIA=MediaPlayer+MediaKit+ffmpeg6 CPU path, no VCS provider
+BCS0_BOOT_PROFILE=TL17_M2_BATCH4
+BCS0_TRACE_BUILD=0123456789abcdef0123456789abcdef01234567
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN
+TL18_VERIFIED_COMPOSITOR=STAGED files=32 SETTINGS_WRITTEN=0 GPU=NOT_RUN
+LIVE_RENDER=desktop owner v8, service v7, media_port/v1, Iris owner, authorization required, frame ABI v1, GPU=NOT_RUN
+  Machine:                           Advanced Micro Devices X86-64
+PRIVATE_CONTROLS=PASS RELOCATABLE=1 INSTALL=0 OPEN=0 GPU=NOT_RUN
+/tmp/tmpmw77uxlj/desktop/src/add-ons/kernel/generic/n150_offscreen_review/RcsContext.cpp:72:6:bool n150_copy::{anonymous}::contextImage(const n150_copy::RcsContextProfile&, n150_copy::GgttSpan, n150_copy::GgttSpan, uint64_t, const n150_copy::DmaPage (&)[17], uint64_t, bool)	1312	static
+/tmp/tmpmw77uxlj/desktop/src/add-ons/kernel/generic/n150_offscreen_review/NativeTranslatedDma.cpp:380:16:n150_copy::DmaLeaseResult n150_copy::NativeTranslatedDma::acquire()	1280	dynamic,bounded
+/tmp/tmpmw77uxlj/desktop/src/add-ons/kernel/generic/n150_offscreen_review/PinnedRcsMemory.cpp:69:9:int32_t n150_copy::PinnedRcsMemory::stageImage(n150_copy::DmaOwner, const n150_copy::CopyMemoryPolicy&, unsigned int, unsigned int, uint32_t, uint32_t, void*)	992	dynamic,bounded
+/tmp/tmpmw77uxlj/desktop/src/add-ons/kernel/generic/n150_offscreen_review/LargeBlt.h:104:13:bool n150_copy::packFrame(const FrameList&, FramePackets&)	880	dynamic,bounded
+/tmp/tmpmw77uxlj/desktop/src/add-ons/kernel/generic/n150_offscreen_review/FrameRing.cpp:33:6:bool n150_copy::FrameRing::stage(uint64_t, uint32_t, const n150_copy::FrameList&, uint32_t*, size_t, n150_copy::RingTails&, n150_copy::FrameKey&)	816	static
+LIVE_PORTS=PASS v7_bytes=120 media_v1_bytes=48 FILE_POLICY=EXTERNAL GPU=NOT_RUN
+PASS desktop ELF v1 ledger registered, start_once=NULL, report present, v7/VCS/M2 retained
+PLATFORM_REGISTRY=PASS SLOTS=4,5,6 REGISTERED=3 DELEGATION=NOT_TESTED
+PASS Linux flat staging, render driver, render stack frame=632 chain=1296
+DESKTOP_TILE_STAGE=PASS SOURCE_FILES=22 JAM=1 GPU=NOT_RUN
+PRIVATE_INPUTS 192 OBJECT_ONLY INSTALL=0 DEVICE=0
+PASS desktop profile staging and mock compilation, manual command only, eight drifts and two duplicates rejected
+PASS Linux flat staging, render driver, render stack frame=344 chain=1280
+PASS desktop manifest preserved, media inputs staged, duplicate and two drifts refused
+LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback
+PASS single service, one binding, stale client, four shared headers and duplicates refused

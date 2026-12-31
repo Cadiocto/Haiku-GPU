@@ -1,0 +1,8 @@
+llvmpipe base texture PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+llvmpipe base panel PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+llvmpipe fixed texture FAIL texture pixels EGL=0x3000 GL=0
+llvmpipe fixed panel FAIL panel pixels EGL=0x3000 GL=0
+softpipe base texture PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+softpipe base panel PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+softpipe fixed texture FAIL texture pixels EGL=0x3000 GL=0
+softpipe fixed panel FAIL panel pixels EGL=0x3000 GL=0

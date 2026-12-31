@@ -26,6 +26,9 @@ program = section('GLuint program()', 'bool match(')
 setup = section('\tconst auto display=eglGetPlatformDisplay(', '\tif (!loadGl()')
 triangle = section('void triangle(unsigned seq)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'
 draw = section('\tGLuint sink=0,pbo=0;', '\t\tuse(reader);')
+# The live client excludes setup submissions from each frame receipt.
+# The no-op observer cannot query actual completion; omit that one block.
+draw = draw[:draw.index('\t\t// Resize and buffer updates')] + draw[draw.index('\t\tglClear(GL_COLOR_BUFFER_BIT);',draw.index('\t\t// Resize and buffer updates')):]
 texture_program = section('struct TextureStats {', 'void blend(unsigned seq)')
 blend = section('void blend(unsigned seq)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'
 depth = section('void depthScene(unsigned first)', '\tconst auto wait=glClientWaitSync(ready,0,')+'}\n'

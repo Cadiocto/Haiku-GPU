@@ -90,6 +90,10 @@ python3 -B "$repo/tests/run002-stream/check-terminal-lifecycle.py" "$stage" \
 # Guard the exact isolated suite's bounded terminal close before compiling.
 python3 -B "$repo/tests/run002-tl18-desktop/check-av-close-watchdog.py" \
     "$stage/$player/N150AVPlayback.h" | tee "$out/suite-close-watchdog.log"
+# Test the exact staged mixed-window cleanup without running target programs.
+python3 -B "$repo/tests/run002-tl18-desktop/check-player-window.py" "$os" "$stage" --model-only \
+    | tee "$out/mixed-close-host.log"
+grep -q '^MIXED_CLOSE_HOST=PASS .* GPU=NOT_RUN$' "$out/mixed-close-host.log"
 inventory "$stage" >"$out/DIRECT-SOURCES.sha256"
 verify_sources() {
 	inventory "$os" | cmp "$out/original-sources.sha256" -

@@ -789,6 +789,78 @@ void depthScene(unsigned first)
 }
 
 
+// Independent expectation for the readback. Do not compare against the
+// uploaded mutable arrays: an incorrect host upload could otherwise agree
+// with its own expected image. Work from the frame serial and pixel position.
+bool matchTexture(const uint8_t* pixels,unsigned seq)
+{
+	if (!pixels || seq<1 || seq>32) return false;
+	for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
+		const unsigned i=x/4,j=y/4;
+		unsigned u=i,v=j;
+		switch (seq%4) {
+			case 1: u=j; v=31-i; break;
+			case 2: u=31-i; v=31-j; break;
+			case 3: u=31-j; v=i; break;
+		}
+		const unsigned bg[3]={(7*seq+3*(x/2))%256,
+			(13*(y/2)+5*seq)%256,(11*(x/2)+17*(y/2)+19*seq)%256};
+		const unsigned fg[3]={(7*seq+3*u+51)%256,
+			(13*v+5*seq+73)%256,(11*u+17*v+19*seq+97)%256};
+		const unsigned alpha=85*((u+v+seq)%4);
+		const auto* actual=pixels+4*(128*y+x);
+		if (actual[3]!=255) return false;
+		for (unsigned c=0;c<3;++c)
+			if (actual[c]!=(bg[c]*(255-alpha)+fg[c]*alpha+127)/255)
+				return false;
+	}
+	return true;
+}
+
+// Evaluate the physical output in readback order without using the
+// mutable desktop/Y/UV uploads as the reference. The foreground strip
+// keeps its desktop RGB; P010 retains its extra precision until clamp.
+bool matchPanel(const uint8_t* pixels,unsigned first,bool ten)
+{
+	if (!pixels || (first!=1 && first!=17)) return false;
+	const bool right=first==1;
+	const int scale=ten?4:1,alpha=ten?149:255;
+	const auto sample=[=](int offset) -> int {
+		return (17*offset+offset/7+offset/239+13*int(first)+int(ten))%(256*scale);
+	};
+	for (int row=0;row<1920;++row) for (int col=0;col<1200;++col) {
+		const int x=right?1919-row:row,y=right?1199-col:col;
+		const int desktop[3]={(7*x+y)%256,(13*y)%256,(x+3*y)%256};
+		const auto* actual=pixels+4*(1200*row+col);
+		if (actual[3]!=255) return false;
+		if (y<168 || y>=1032 || x<192 || x>=1728 || (x>=789 && x<1043)) {
+			for (unsigned c=0;c<3;++c) if (actual[c]!=desktop[c]) return false;
+			continue;
+		}
+		const int u=(x-192)/6,v=(y-168)/6;
+		const int level=76309*(sample(v*256+u)-16*scale);
+		const int offset=256*144+(v/2)*256+(u&~1);
+		const int cb=sample(offset)-128*scale,cr=sample(offset+1)-128*scale;
+		const int channel[3]={level+cr*(right?117489:104597),
+			level-cb*(right?13975:25675)-cr*(right?34925:53279),
+			level+cb*(right?138438:132201)};
+		for (unsigned c=0;c<3;++c) {
+			const int value=(channel[c]+32768*scale)/(65536*scale);
+			const int clipped=value<0?0:value>255?255:value;
+			if (actual[c]!=(clipped*alpha+desktop[c]*(255-alpha)+127)/255) return false;
+		}
+	}
+	return true;
+}
+
+// A frame must contain completed requests beyond the immediate pre-draw
+// sample. A setup/resize completion since the previous frame is not enough.
+bool freshFrameReceipt(const RcsReceipt& before,const RcsReceipt& after)
+{
+	return before.valid() && after.valid() && before.openGeneration==after.openGeneration
+		&& after.submitted==after.completed && after.completed>before.submitted;
+}
+
 using ReadReceipt=uint32_t (*)(void*,uint32_t);
 
 template<class Use>
@@ -873,26 +945,9 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 		readFrame(exchange,t,128,128,[&](const uint8_t* data) {
 			check(!stats.count || std::memcmp(data,stats.prior,sizeof(stats.prior)),
 				"repeated texture frame");
-			for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
-				unsigned u=x/4,v=y/4;
-				for (unsigned i=0;i<seq%4;++i) {
-					const auto next=31-u;
-					u=v;
-					v=next;
-				}
-				const auto& front=fg[v][u];
-				const auto& back=bg[y/2][x/2];
-				for (unsigned c=0;c<4;++c) {
-					const unsigned expected=c==3?255:
-						(back[c]*(255-front[3])+front[c]*front[3]+127)/255;
-					const unsigned actual=data[4*(128*y+x)+c];
-					if (actual!=expected) {
-						std::fprintf(stderr,"frame=%u x=%u y=%u channel=%u expected=%u actual=%u\n",
-							seq,x,y,c,expected,actual);
-						check(false,"texture pixel");
-					}
-				}
-			}
+			check(matchTexture(data,seq),"texture pixels");
+			// Refuse a match for the preceding serial as well.
+			if (seq>first) check(!matchTexture(data,seq-1),"stale texture frame");
 			std::memcpy(stats.prior,data,sizeof(stats.prior));
 			checked+=128*128;
 		});
@@ -901,8 +956,7 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 		RcsReceipt receipt{};
 		if (!software) {
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
-				&& receipt.openGeneration==before.openGeneration && receipt.completed>before.submitted
-				&& receipt.submitted==receipt.completed && hardware.accept(receipt),
+				&& freshFrameReceipt(before,receipt) && hardware.accept(receipt),
 				"no fresh completion for texture frame");
 		}
 		stats.record(start,cpuStart);
@@ -1019,37 +1073,16 @@ void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned fir
 		check(image.publish(t),"panel producer fence");
 		use(reader);
 		readFrame(image,t,width,height,[&](const uint8_t* result) {
-			for (int y=0;y<width;++y) for (int x=0;x<height;++x) {
-				const auto* desktop=bg+4*(y*height+x);
-				const int row=right?height-1-x:x,column=right?width-1-y:y;
-				const auto* pixel=result+row*4800+column*4;
-				if (y<168 || y>=1032 || x<192 || x>=1728 || (x>=789 && x<1043)) {
-					check(!std::memcmp(pixel,desktop,4),"panel occlusion");
-					continue;
-				}
-				const int u=(x-192)/6,v=(y-168)/6;
-				const int level=76309*(source(v*256+u)-16*scale);
-				const int uv=samples+(v/2)*256+(u&~1);
-				const int cb=source(uv)-128*scale,cr=source(uv+1)-128*scale;
-				const int channel[3]={level+cr*(right?117489:104597),
-					level-cb*(right?13975:25675)-cr*(right?34925:53279),
-					level+cb*(right?138438:132201)};
-				for (int i=0;i<3;++i) {
-					const int value=(channel[i]+32768*scale)/(65536*scale);
-					const int clipped=value<0?0:value>255?255:value;
-					const int expected=(clipped*alpha+desktop[i]*(255-alpha)+127)/255;
-					check(pixel[i]==expected,"panel SDR pixel");
-				}
-				check(pixel[3]==255,"panel opacity");
-			}
+			check(matchPanel(result,first,ten),"panel pixels");
+			check(!matchPanel(result,first,!ten)
+				&& !matchPanel(result,first==1?17:1,ten),"stale panel frame");
 			checked+=width*height;
 		});
 		use(writer);
 		check(image.reclaim(t),"panel consumer fence");
 		if (query) {
 			check(adapter(false) && query(&after,sizeof(after))==1
-				&& after.openGeneration==before.openGeneration && after.completed>before.submitted
-				&& after.submitted==after.completed && hardware.accept(after),"panel RCS completion");
+				&& freshFrameReceipt(before,after) && hardware.accept(after),"panel RCS completion");
 			std::printf("IRIS_RCS_TEXTURE=%u completed=%llu submitted=%llu pixels=2304000 new_requests=%llu\n",
 				(right?17u:35u)+ten,(unsigned long long)after.completed,(unsigned long long)after.submitted,
 				(unsigned long long)(after.submitted-before.submitted));
@@ -1220,6 +1253,12 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 			vertices[j*2+k]=corners[(seq+j)%4][k]/64.f-1.f;
 		check(glUnmapBuffer(GL_ARRAY_BUFFER)==GL_TRUE,"VBO unmap");
 		glUniform1i(frame,seq);
+		// Resize and buffer updates can themselves submit work. Do not
+		// count them as the following frame's fresh RCS completion.
+		RcsReceipt before{};
+		if (!software)
+			check(adapter(false) && query(&before,sizeof(before))==1 && before.valid(),
+				"draw RCS baseline");
 		glClear(GL_COLOR_BUFFER_BIT);
 		glDrawArrays(GL_TRIANGLES,0,3);
 		Ticket t{};
@@ -1233,7 +1272,7 @@ bool cycle(bool software,bool dispatch,unsigned first,RcsFrames& hardware,unsign
 		check(exchange.reclaim(t),"texture return");
 		if (!software) {
 			check(adapter(false) && query(&receipt,sizeof(receipt))==1
-				&& receipt.submitted==receipt.completed && hardware.accept(receipt),
+				&& freshFrameReceipt(before,receipt) && hardware.accept(receipt),
 				"no fresh completion for frame");
 			check(std::printf("IRIS_RCS_FRAME=%u completed=%llu submitted=%llu pixels=%d\n",
 				seq,(unsigned long long)receipt.completed,(unsigned long long)receipt.submitted,width*height)>0
@@ -1331,4 +1370,5 @@ int main(int argc,char** argv)
 		std::printf("PASS adapter=%s cycles=2 contexts=4 frames=32 exact_pixels=%u resizes=6 "
 			"stale_refused=32 rcs_receipts=%s scanout=NOT_RUN\n",renderer,checked,sw?"NOT_RUN":"32");
 	}
+	return 0;
 }

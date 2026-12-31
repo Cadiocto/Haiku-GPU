@@ -1,0 +1,285 @@
+diff --git a/experiments/run002/app_server/N150FrameClient.cpp b/experiments/run002/app_server/N150FrameClient.cpp
+index f4a62fc..0915850 100644
+--- a/experiments/run002/app_server/N150FrameClient.cpp
++++ b/experiments/run002/app_server/N150FrameClient.cpp
+@@ -593,7 +593,8 @@ bool FrameClient::qualify(uint32_t op)
+ 	auto& t=fTraffic;
+ 	if (!bit || (fQualified&bit) || fStopped || fFd<0 || !t.generation || !t.client
+ 		|| !t.source || !t.destination || t.source==t.destination
+-		|| fAwaitPeerFrame || !t.completed || t.completed==UINT64_MAX
++		|| fAwaitPeerFrame || !fCompletedDesktop || fCompletedDesktop!=fDesktop
++		|| !t.completed || t.completed==UINT64_MAX
+ 		|| t.completed!=t.submitted) return false;
+ 	n150_frame_command cmd{};
+ 	cmd.version=N150_FRAME_VERSION;
+@@ -744,7 +745,11 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
+ #ifdef N150_DESKTOP_QUALIFY
+ 	// Only the selected experimental image polls the owner's explicit
+ 	// request. No new fd or independent role, never wait on an IPC port.
+-	if (!fAwaitPeerFrame && t.completed && nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
++	// A rotation/remap may enter with the previous frame receipt. Do not
++	// consume a peer or FINISH request until the new geometry has itself
++	// completed, even after a pre-transfer DEFERRED reply updated fDesktop.
++	if (!fAwaitPeerFrame && t.completed && fCompletedDesktop==generation
++		&& nowUs>=fNextCheck && nowUs<INT64_MAX-100000) {
+ 		fNextCheck=nowUs+100000;
+ 		n150_qualification::service(*this);
+ 		if (fStopped) return false;
+@@ -995,6 +1000,7 @@ bool FrameClient::submit(const DesktopQueue& queue,Surface logical,Surface front
+ 		t.windowPixels+=download/4;
+ 	}
+ 	t.completed=cmd.completed;
++	fCompletedDesktop=generation;
+ 	++t.verified;
+ 	fAwaitPeerFrame=false;
+ 	--t.rejected;
+diff --git a/experiments/run002/app_server/N150FrameClient.h b/experiments/run002/app_server/N150FrameClient.h
+index e3f21df..e43a384 100644
+--- a/experiments/run002/app_server/N150FrameClient.h
++++ b/experiments/run002/app_server/N150FrameClient.h
+@@ -113,6 +113,9 @@ private:
+ 	int64_t fRetry=0;
+ 	uint8_t* fScratch=nullptr;
+ 	uint64_t fDesktop=0;
++	// fDesktop identifies a prepared binding, including a deferred batch.
++	// Only completed, byte-checked work can advance its qualification epoch.
++	uint64_t fCompletedDesktop=0;
+ 	uintptr_t fLogical=0,fFront=0;
+ 	unsigned fRotation=0;
+ 	uint32_t fPitch=0;
+diff --git a/tests/run002-verified-compositor/check-qualification-epoch.sh b/tests/run002-verified-compositor/check-qualification-epoch.sh
+new file mode 100755
+index 0000000..260783b
+--- /dev/null
++++ b/tests/run002-verified-compositor/check-qualification-epoch.sh
+@@ -0,0 +1,20 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++export LC_ALL=C
++here=$(cd "$(dirname "$0")" && pwd)
++repo=$(cd "$here/../.." && pwd)
++app=$repo/experiments/run002/app_server
++render=$repo/experiments/run002/render
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++touch "$work/"{fs_info.h,image.h}
++printf '#include "ports-kit.h"\nconstexpr int B_OK=0;\ninline int64_t system_time() { return porttest::tick; }\n' >"$work/OS.h"
++flags=(-std=c++17 -Wall -Wextra -Werror -O2 -DN150_DESKTOP_QUALIFY=1
++    -I"$work" -I"$here/../run002-tl18-desktop" -I"$app" -I"$render" -no-pie)
++if [[ ${SANITIZE:-} ]]; then
++    flags+=(-fsanitize="$SANITIZE" -fno-sanitize-recover=all -fno-omit-frame-pointer)
++fi
++"${CXX:-g++}" "${flags[@]}" "$here/qualification-epoch.cpp" "$app/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
++    -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/check"
++"$work/check"
+diff --git a/tests/run002-verified-compositor/check.sh b/tests/run002-verified-compositor/check.sh
+index dd6636a..c3c8176 100644
+--- a/tests/run002-verified-compositor/check.sh
++++ b/tests/run002-verified-compositor/check.sh
+@@ -4,6 +4,7 @@
+ set -euo pipefail
+ export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 TL18_PROFILE=0 TL18_LATE_ROTATION=0
+ here=$(cd "$(dirname "$0")" && pwd)
++bash "$here/check-qualification-epoch.sh"
+ desk="$here/../run002-tl18-desktop"
+ load="$here/../run002-desktop-load"
+ os=$(cd "${1:?full RenkuOS checkout 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d}" && pwd)
+diff --git a/tests/run002-verified-compositor/qualification-epoch.cpp b/tests/run002-verified-compositor/qualification-epoch.cpp
+new file mode 100644
+index 0000000..b6748b7
+--- /dev/null
++++ b/tests/run002-verified-compositor/qualification-epoch.cpp
+@@ -0,0 +1,192 @@
++// SPDX-License-Identifier: MIT
++// Production FrameClient, real qualification service, isolated RAM and ports.
++// Nothing in this executable can open a GPU device.
++#include "N150FrameClient.h"
++#include "RenderAbi.h"
++#include "N150Qualification.h"
++#include <cstdarg>
++#include <cstdio>
++#include <cstdlib>
++#include <fcntl.h>
++#include <vector>
++
++using namespace n150_render;
++using namespace n150_qualification;
++namespace {
++bool opened=false,defer=false,lose=false;
++unsigned opens=0,closes=0,seq=0,controls=0;
++uint64_t lastControl=0;
++uint32_t expectedOp=0;
++constexpr int fd=97;
++constexpr unsigned w=N150_FRAME_WIDTH,h=N150_FRAME_HEIGHT;
++constexpr size_t bytes=N150_FRAME_BYTES;
++void check(bool ok,const char* what)
++{
++	if (!ok) {
++		fprintf(stderr,"FAIL qualification_epoch: %s\n",what);
++		std::exit(1);
++	}
++}
++struct Images {
++	std::vector<uint32_t> back=std::vector<uint32_t>(bytes/4,0x11773355);
++	std::vector<uint32_t> front=std::vector<uint32_t>(bytes/4,0xff012345);
++	Surface logical() { return {reinterpret_cast<uint8_t*>(back.data()),bytes,w,h,w*4}; }
++	Surface panel() { return {reinterpret_cast<uint8_t*>(front.data()),bytes,h,w,h*4}; }
++};
++void reset()
++{
++	check(!opened,"previous descriptor closed");
++	opens=closes=seq=controls=0;
++	defer=lose=false;
++	lastControl=0;
++	porttest::tick=1000;
++	porttest::invalid=0;
++	porttest::self=11;
++}
++bool paint(FrameClient& client,const DesktopQueue& queue,Images& i,unsigned angle,
++	uint64_t epoch,unsigned color)
++{
++	const n150_frame_rect rect={1,1,1,1,0,0,color,N150_FRAME_FILL};
++	porttest::self=21;
++	porttest::tick+=200000;
++	return client.submit(queue,i.logical(),i.panel(),angle,epoch,&rect,1,porttest::tick);
++}
++void turn(uint32_t op,bool afterDefer,bool lost,bool reverse)
++{
++	reset();
++	expectedOp=op;
++	Images i;
++	DesktopQueue queue;
++	const unsigned first=reverse?270:90;
++	const unsigned turned=360-first;
++	{
++		FrameClient client;
++		check(paint(client,queue,i,first,1,1),"first frame");
++		check(seq==1 && client.traffic().verified==1,"first completion");
++		Command command;
++		Response response{};
++		porttest::self=11;
++		check(command.start(op),"create request");
++		defer=afterDefer;
++		lose=lost && !afterDefer;
++		const bool done=paint(client,queue,i,turned,2,2);
++		// In the old client a control is issued here with completed=1.
++		// A FINISH may even stop the fd before the newly rotated frame.
++		check(!controls,"old completion must not drive controls after rotation");
++		porttest::self=11;
++		check(command.poll(response)==0,"request still pending until new completion");
++		check(done==(!defer && !lose),"first new generation result");
++		if (afterDefer) {
++			check(seq==1 && client.traffic().deferred==1,"deferred epoch has no completion");
++			check(!client.qualify(op) && !controls,"direct request cannot use deferred epoch");
++			defer=false;
++			lose=lost;
++			const bool retry=paint(client,queue,i,turned,2,3);
++			check(!controls,"deferred geometry still lacks a completed frame");
++			check(retry==!lose,"deferred retry result");
++		}
++		if (lost) {
++			check(client.traffic().failed==1 && closes==1,"loss closes descriptor");
++			lose=false;
++			check(!paint(client,queue,i,turned,2,4) && !controls && opens==1,
++				"lost generation cannot replay control or reopen");
++			porttest::self=11;
++			check(command.poll(response)==0,"lost epoch yields no receipt");
++		} else {
++			check(seq==2 && client.traffic().verified==2,"new frame completed and checked");
++			const bool next=paint(client,queue,i,turned,2,4);
++			check(controls==1 && lastControl==2,"current completed epoch drives single control");
++			porttest::self=11;
++			check(command.poll(response)==1 && response.ok && response.completed==2,
++				"one matching receipt");
++			check(next==(op!=N150_FRAME_FINISH),"FINISH terminates before another frame");
++			check(command.poll(response)==-1 && !response.ok,"no duplicate receipt");
++			check(seq==unsigned(op==N150_FRAME_FINISH?2:3),"only permitted frames complete");
++		}
++	}
++	check(opens==1 && closes==1,"one descriptor lifetime");
++}
++
++void sameEpoch()
++{
++	reset();
++	expectedOp=N150_FRAME_RCS_DRAW;
++	Images i;
++	DesktopQueue queue;
++	FrameClient client;
++	check(paint(client,queue,i,90,1,1),"first same epoch frame");
++	Command command;
++	Response response{};
++	porttest::self=11;
++	check(command.start(expectedOp),"same-epoch request");
++	check(paint(client,queue,i,90,1,2),"same epoch control and next frame");
++	check(controls==1 && lastControl==1 && seq==2,"already-completed epoch services unchanged");
++	porttest::self=11;
++	check(command.poll(response)==1 && response.ok && response.completed==1,"same epoch receipt");
++}
++}
++extern "C" int __wrap_open(const char* name,int mode,...)
++{
++	check(!opened && mode==O_RDWR && !strcmp(name,RENKU_N150_RENDER_DEVICE),"wrapped open");
++	++opens;
++	opened=true;
++	return fd;
++}
++extern "C" int __wrap_close(int file)
++{
++	check(opened && file==fd,"wrapped close");
++	++closes;
++	opened=false;
++	return 0;
++}
++extern "C" int __wrap_ioctl(int file,unsigned long code,...)
++{
++	check(opened && file==fd && code==N150_FRAME_CONTROL,"wrapped ioctl");
++	va_list args;
++	va_start(args,code);
++	auto& cmd=*va_arg(args,n150_frame_command*);
++	check(va_arg(args,size_t)==sizeof(cmd),"ioctl size");
++	va_end(args);
++	if (cmd.operation==N150_FRAME_ACQUIRE) {
++		check(!seq,"initial acquisition");
++		cmd.generation=7;
++		cmd.client=3;
++		cmd.source=17;
++		cmd.destination=18;
++		return 0;
++	}
++	check(cmd.generation==7 && cmd.client==3 && cmd.source==17 && cmd.destination==18
++		&& cmd.completed==seq,"identity and completion");
++	if (cmd.operation==expectedOp) {
++		check(!cmd.submitted && !cmd.count && !cmd.input && !cmd.output && !cmd.verified,
++			"existing qualification command format");
++		++controls;
++		lastControl=cmd.completed;
++		cmd.verified=1;
++		return 0;
++	}
++	check(cmd.operation==N150_FRAME_REGIONS && cmd.submitted==seq+1 && cmd.count==1,
++		"existing region request");
++	if (defer) {
++		cmd.operation=N150_FRAME_DEFERRED;
++		cmd.submitted=0;
++		return 0;
++	}
++	if (lose) return -1;
++	const auto& r=cmd.rect[0];
++	check(r.op==N150_FRAME_FILL && r.w==1 && r.h==1,"synthetic fill only");
++	auto* out=reinterpret_cast<uint32_t*>(cmd.output);
++	out[r.y*w+r.x]=r.color;
++	cmd.completed=++seq;
++	cmd.verified=1;
++	return 0;
++}
++int main()
++{
++	for (auto op:{N150_FRAME_RCS_DRAW,N150_FRAME_FINISH})
++		for (bool reverse:{false,true})
++			for (bool deferred:{false,true})
++				for (bool lost:{false,true}) turn(op,deferred,lost,reverse);
++	sameEpoch();
++	puts("PASS qualification epoch: 16 rotation/defer/loss cases, 1 same epoch; wrapped ports and ioctl, GPU=NOT_RUN");
++}

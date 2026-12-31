@@ -8,6 +8,10 @@
 #include <cstring>
 #include <vector>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include <unistd.h>
 #define N150_DIRECT_PRODUCER 1
 #include "N150DirectSlot.h"
 using uint8=uint8_t;
@@ -17,17 +21,53 @@ using Clock=int64_t;
 using bigtime_t=Clock;
 using int64=Clock;
 using status_t=int;
+using int32=int32_t;
+using thread_id=int;
 enum { B_NO_MEMORY=-10, B_NO_INIT=-9, B_BAD_VALUE=-8, B_TIMED_OUT=-7 };
 enum { B_OK=0, B_ERROR=-1, B_INTERRUPTED=-2, B_LAST_BUFFER_ERROR=-3,
 	B_RGB32=1, B_MEDIA_RAW_VIDEO, B_MEDIA_FILE_NO_READ_AHEAD, B_FOLLOW_NONE, B_WILL_DRAW,
 	B_TRANSPARENT_COLOR, B_OP_COPY, B_NO_BORDER_WINDOW_LOOK, B_NORMAL_WINDOW_FEEL,
-	B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS };
+	B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS,
+	B_NORMAL_PRIORITY, B_ABSOLUTE_TIMEOUT };
 static Clock now=200000;
 static unsigned locks=0,panels=0,moves=0,released=0,reads=0,checks=0;
 static const char* fault;
 static bool bad(const char* type) { return !strcmp(type,fault); }
 static Clock system_time() { return now; }
 static int snooze(Clock us) { assert(!locks); now+=us; return 0; }
+// Host thread and accelerated timeout model for the exact combined
+// Session cleanup. The blocked Quit never returns before the watchdog.
+static std::thread cleanup;
+static std::atomic<bool> inQuit{false};
+static int32(*closeTask)(void*)=nullptr;
+static void* closeContext=nullptr;
+static status_t closeStatus=B_ERROR;
+static unsigned closeWaits=0;
+[[maybe_unused]] static thread_id spawn_thread(int32(*fn)(void*),const char* name,int priority,void* context) {
+	assert(!strcmp(name,"N150 mixed close") && priority==B_NORMAL_PRIORITY && !cleanup.joinable());
+	if (bad("close-spawn")) return B_ERROR;
+	closeTask=fn;closeContext=context;return 71;
+}
+[[maybe_unused]] static status_t resume_thread(thread_id task) {
+	assert(task==71 && closeTask && closeContext);
+	if (bad("close-resume")) return B_ERROR;
+	cleanup=std::thread([]{closeStatus=closeTask(closeContext);});
+	return B_OK;
+}
+[[maybe_unused]] static status_t wait_for_thread_etc(thread_id task,int flags,Clock deadline,status_t* result) {
+	assert(task==71 && flags==B_ABSOLUTE_TIMEOUT && deadline-now<=4000000 && deadline>now);
+	if (bad("close-interrupt") && !closeWaits++) return B_INTERRUPTED;
+	if (bad("close-hang")) {
+		for (unsigned n=0;n<100 && !inQuit.load();++n)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		assert(inQuit.load());
+		fprintf(stderr,"MIXED_CLOSE_MODEL blocked_quit=1 owner_live=1\n");
+		return B_TIMED_OUT;
+	}
+	cleanup.join();
+	*result=closeStatus;
+	return B_OK;
+}
 
 struct BRect {
 	int x=0,y=0,r=0,b=0;
@@ -107,13 +147,20 @@ struct BWindow {
 	BRect Frame() const { return frame; }
 	BRect Bounds() const { return {0,0,frame.IntegerWidth(),frame.IntegerHeight()}; }
 	void AddChild(BView* child) { view=child; view->window=this; }
-	int Run() { return 1; }
+	int Run() { return bad("close-unstarted") ? B_ERROR:1; }
 	int LockWithTimeout(int) {
 		if (bad("lock") && reads==2 && moves==2) { fault="failed-lock"; return -1; }
+		if (bad("close-lock") && reads==9) return B_TIMED_OUT;
 		assert(!locks); ++locks; return 0;
 	}
 	void Unlock() { assert(locks==1); --locks; }
-	void Quit() { Unlock(); delete this; }
+	void Quit() {
+		if (bad("close-hang")) {
+			inQuit.store(true);
+			std::this_thread::sleep_for(std::chrono::seconds(30));
+		}
+		Unlock(); delete this;
+	}
 	void Show() { visible=true; view->Draw(Bounds()); }
 	bool IsHidden() const { return !visible || (reads>1 && bad("hidden")); }
 	void MoveTo(int x,int y) {

@@ -65,10 +65,21 @@ def events(rows, owner):
 
 
 def summarize(batch, covered):
+    pixels = sum(e.pixels for e in batch)
+    cpu = sum(e.cpu for e in batch)
+    cpu_pixels = sum(e.pixels for e in batch if e.cpu)
+    costs = [e.end-e.start for e in batch]
     return dict(samples=len(batch), verified=sum(e.verified for e in batch),
                 covered_by_kernel_sequence=sum(e.verified and e.seq <= covered for e in batch),
-                cpu_selected=sum(e.cpu for e in batch), deferred=sum(e.deferred for e in batch),
-                dispatch_us=mixed['ranks']([e.end-e.start for e in batch]) if batch else None)
+                cpu_selected=cpu, deferred=sum(e.deferred for e in batch),
+                route_pixels=pixels, cpu_selected_pixels=cpu_pixels,
+                cpu_selected_ops_fraction=cpu/len(batch) if batch else None,
+                cpu_selected_pixels_fraction=cpu_pixels/pixels if pixels else None,
+                # Route selection is not measured CPU utilization: even
+                # verified engine operations retain CPU housekeeping.
+                cpu_utilization='NOT_MEASURED_BY_ROUTE',
+                dispatch_us=mixed['ranks'](costs) if costs else None,
+                dispatch_max_us=max(costs) if costs else None)
 
 
 def pacing(rows, begin, end):

@@ -36,9 +36,18 @@ def analyze(events):
 
 stats = analyze(samples)
 assert stats['verified'] == 16 and stats['covered_by_kernel_sequence'] == 8 and stats['cpu_selected'] == 0
+assert stats['cpu_selected_ops_fraction'] == stats['cpu_selected_pixels_fraction'] == 0
+assert stats['dispatch_max_us'] == 10 and stats['cpu_utilization'] == 'NOT_MEASURED_BY_ROUTE'
 busy = [replace(e, verified=0, cpu=1, deferred=1, seq=7) for e in samples]
 stats = analyze(busy)
 assert stats['verified'] == stats['covered_by_kernel_sequence'] == 0 and stats['cpu_selected'] == stats['deferred'] == 16
+assert stats['cpu_selected_ops_fraction'] == stats['cpu_selected_pixels_fraction'] == 1
+mixed_stats = api['summarize'](samples[:1] + busy[1:], 8)
+assert mixed_stats['cpu_selected_ops_fraction'] == 15/16
+assert mixed_stats['cpu_selected_pixels'] == sum(e.pixels for e in busy[1:])
+assert mixed_stats['cpu_selected_pixels_fraction'] == mixed_stats['cpu_selected_pixels']/mixed_stats['route_pixels']
+empty = api['summarize']([], 0)
+assert empty['cpu_selected_ops_fraction'] is empty['cpu_selected_pixels_fraction'] is empty['dispatch_max_us'] is None
 pacing = [f'app_server TL18 frame_pacing at_us={t} main_cpu_us=200 n=120 mode_us=16667 '
           'wake_us=40/60/80 gap95_us=100 over=0 long_gaps=0 retrace=75 timeout=45 other=0'
           for t in (1000, 2000, 3000, 4000)]

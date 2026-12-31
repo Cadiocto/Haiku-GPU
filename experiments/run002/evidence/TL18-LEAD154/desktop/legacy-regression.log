@@ -1,0 +1,72 @@
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+TL18 MODEL transports, synthetic ioctl and pixels. Physical device NOT_RUN.
+TL18_DRAW host angle=90 phase=fill gen=71 client=1001 src=331 dst=332 submit=1 complete=1 pixels=15555 draw_us=5387 cpu_rotate_us=24 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=copy gen=71 client=1001 src=331 dst=332 submit=2 complete=2 pixels=15555 draw_us=362 cpu_rotate_us=18 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=batch gen=71 client=1001 src=331 dst=332 submit=3 complete=3 pixels=109926 draw_us=381 cpu_rotate_us=88 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=unique gen=71 client=1001 src=331 dst=332 submit=4 complete=4 pixels=2300881 draw_us=5538 cpu_rotate_us=880 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=reverse gen=71 client=1001 src=331 dst=332 submit=5 complete=5 pixels=2300881 draw_us=5553 cpu_rotate_us=899 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=three_changes gen=71 client=1001 src=331 dst=332 submit=6 complete=6 pixels=2300881 draw_us=5082 cpu_rotate_us=1088 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=up_right gen=71 client=1001 src=331 dst=332 submit=7 complete=7 pixels=2300881 draw_us=6668 cpu_rotate_us=1145 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=90 phase=down_left gen=71 client=1001 src=331 dst=332 submit=8 complete=8 pixels=2300881 draw_us=5691 cpu_rotate_us=786 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=71 client=1001 src=331 dst=332 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=46079840 read_B=46581764 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+app_server TL18 frame_timing sampled=8 total_us=34645 n=8 p50_us=5386 p95_us=6664 p99_us=6664 max_us=6664
+app_server TL18 frame_clock at_us=1 angle=90 requests=8 complete=8
+app_server TL18 frame_layers requests=0 verified=0 pixels=0 gather_B=0 complete=8
+app_server TL18 frame_split batches=0 cpu_rects=0 cpu_opaque_px=0 complete=8
+app_server TL18 frame_reuse keeps=0 kept_px=0 guard_frames=0 guard_B=0 cleared_B=0 complete=8
+app_server TL18 frame_moves batches=0 rects=0 pixels=0 complete=8
+TL18_DRAW host angle=270 phase=fill gen=71 client=1002 src=331 dst=332 submit=1 complete=1 pixels=15555 draw_us=6524 cpu_rotate_us=22 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=copy gen=71 client=1002 src=331 dst=332 submit=2 complete=2 pixels=15555 draw_us=508 cpu_rotate_us=22 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=batch gen=71 client=1002 src=331 dst=332 submit=3 complete=3 pixels=109926 draw_us=452 cpu_rotate_us=175 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=unique gen=71 client=1002 src=331 dst=332 submit=4 complete=4 pixels=2300881 draw_us=5344 cpu_rotate_us=940 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=reverse gen=71 client=1002 src=331 dst=332 submit=5 complete=5 pixels=2300881 draw_us=3956 cpu_rotate_us=803 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=three_changes gen=71 client=1002 src=331 dst=332 submit=6 complete=6 pixels=2300881 draw_us=3829 cpu_rotate_us=677 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=up_right gen=71 client=1002 src=331 dst=332 submit=7 complete=7 pixels=2300881 draw_us=4222 cpu_rotate_us=840 stock=0 cpu_substitute=0 device=NOT_RUN
+TL18_DRAW host angle=270 phase=down_left gen=71 client=1002 src=331 dst=332 submit=8 complete=8 pixels=2300881 draw_us=4039 cpu_rotate_us=797 stock=0 cpu_substitute=0 device=NOT_RUN
+app_server TL16 queue_total ioctl=0 blt=0 verified_px=0 cpu_px=0 failed=0 upload_B=0 read_B=0 reused_B=0 scrolls=0 cached_px=0 cpu_scroll_px=0 dropped_scrolls=0
+app_server TL18 frame_total gen=71 client=1002 src=331 dst=332 submit=8 complete=8 ctl=9 exec=8 verified=8 fill=1 copy=6 batch=1 pixels=11645441 upload_B=46079840 read_B=46581764 commit_B=46581764 requests=8 declined=0 invalid=0 offline=0 failed=0
+app_server TL18 frame_timing sampled=8 total_us=28856 n=8 p50_us=3954 p95_us=6522 p99_us=6522 max_us=6522
+app_server TL18 frame_clock at_us=1 angle=270 requests=8 complete=8
+app_server TL18 frame_layers requests=0 verified=0 pixels=0 gather_B=0 complete=8
+app_server TL18 frame_split batches=0 cpu_rects=0 cpu_opaque_px=0 complete=8
+app_server TL18 frame_reuse keeps=0 kept_px=0 guard_frames=0 guard_B=0 cleared_B=0 complete=8
+app_server TL18 frame_moves batches=0 rects=0 pixels=0 complete=8
+TL18_VIEW opaque FillRect,FillRegion + nine stock dispatch checks PASS
+TL18_LAYERS host angle=90 phase=cold draw_us=6856 cpu_rotate_us=17 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=repeat draw_us=13 cpu_rotate_us=8 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=repeat_again draw_us=10 cpu_rotate_us=7 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=edited draw_us=401 cpu_rotate_us=8 verified=2 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=move draw_us=359 cpu_rotate_us=8 verified=3 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=reverse draw_us=354 cpu_rotate_us=8 verified=4 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=90 phase=alpha draw_us=409 cpu_rotate_us=9 verified=5 alpha_cpu=1 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=cold draw_us=6865 cpu_rotate_us=15 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=repeat draw_us=14 cpu_rotate_us=7 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=repeat_again draw_us=12 cpu_rotate_us=7 verified=1 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=edited draw_us=370 cpu_rotate_us=8 verified=2 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=move draw_us=358 cpu_rotate_us=9 verified=3 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=reverse draw_us=383 cpu_rotate_us=8 verified=4 alpha_cpu=0 GPU=NOT_RUN
+TL18_LAYERS host angle=270 phase=alpha draw_us=407 cpu_rotate_us=8 verified=5 alpha_cpu=1 GPU=NOT_RUN
+PASS Compositor -> frame ioctl: 10 verified frames, 4 exact keeps, 36 BLTs, pitched windows, occlusion, background, alpha CPU, 16 fallback decisions, both rotations, GPU=NOT_RUN
+TL18_FRAGMENTS angle=90 phase=0 verified_px=7380 cpu_opaque_px=480 missing=0 GPU=NOT_RUN
+TL18_FRAGMENTS angle=90 phase=1 verified_px=28800 cpu_opaque_px=10440 missing=0 GPU=NOT_RUN
+TL18_FRAGMENTS angle=90 phase=2 verified_px=4560 cpu_opaque_px=480 missing=0 GPU=NOT_RUN
+TL18_FRAGMENTS angle=270 phase=0 verified_px=7380 cpu_opaque_px=480 missing=0 GPU=NOT_RUN
+TL18_FRAGMENTS angle=270 phase=1 verified_px=28800 cpu_opaque_px=10440 missing=0 GPU=NOT_RUN
+TL18_FRAGMENTS angle=270 phase=2 verified_px=4560 cpu_opaque_px=480 missing=0 GPU=NOT_RUN
+PASS fragmented compositor: 6 verified batches, 96 BLTs, CPU remainder, stock bands, two rotations
+TL18_FRAGMENTS angle=90 phase=0 verified_px=0 cpu_opaque_px=7860 missing=1 GPU=NOT_RUN
+TL18_FRAGMENTS angle=270 phase=0 verified_px=0 cpu_opaque_px=7860 missing=1 GPU=NOT_RUN
+PASS lost fragment readback, original CPU bands retained for both rotations
+PASS deferred overlapping scroll, fresh repaint, no stale output
+PASS exact deferred receipt, same file, new pixels, 3 ambiguous echoes stopped
+PASS padded horizontal/vertical scroll and reverse, padding and panel intact, 5 bad bindings or sources rejected, missing uniform readback rejected
+PASS qualified RCS and VCS require fresh BCS, unchanged layers and DEFERRED
+PASS qualification exact echo, one shot, five damaged or missing receipts
+TL18 MODEL invalid=11 service_retry=3 terminal=14 binding_change=2 stale_after_success=1 partial_commits=0 PASS
+DESKTOP_MOVE_ELF=PASS CALL=FrameClient::submit EXECUTED=0
+FRAME_CLIENT_ELF=c6be3631515118a554f2b5fa814314c82cbcc99f449f63bb190a6dabd89efd8a
+FRAME_CLIENT_STATIC=single,batch,layers,binding,ioctl mode=WRAPPED_MODEL GPU=NOT_RUN
+TL18 native verifier rejects the wrapped model
