@@ -1,0 +1,31 @@
+PASS Mesa 236dab66 Gen120 AUX selector, 24 CPU cases, flush/LRI/poll, GPU=NOT_RUN
+RCS_AUX_PAIR=PASS base=0x4200 request=0x4208 poll=0x4208
+PASS AUX observer, 288 bit edits, 8 missing/order/engine fixtures refused
+PASS staged Iris validation list, 6 cases, private WA write=0, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+HOST_TRACE_MUTATIONS_REJECTED 10
+render ctx=1 objects=5 sync=1 pages=5
+compute ctx=2 objects=5 sync=2 pages=5
+PASS metadata pairs=1 fixture=1 GPU=NOT_VERIFIED
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+N150_REQ compute 2 0 64 0xc1801 5 2 -5
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS mock i915 EIO rejected, original errno retained on full trace sink
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS disposable Iris client stops at unsupported ioctl (1) or EIO (2) before Mesa recovery
+PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected
+IMAGE_STORAGE_PINNED_REPLAY=PASS 6144 allocation flag combinations source_drift_refused=1 GPU=NOT_RUN
+PASS Iris partial screen, 64 cycles, 6 failures, fd 0, no live BOs or managers, GPU=NOT_RUN
+PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS component ELF checks, 12 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0
+PASS guest loader, softpipe and EGLImage output, 14 refusals, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS staged Mesa sync UAPI C=2 CXX=2 HOST_FIXTURE=1 GPU=NOT_RUN
+Traceback (most recent call last):
+  File "/home/runner/work/Haiku-GPU/Haiku-GPU/tests/run002-iris/context-loader.py", line 169, in <module>
+    run('--texture-software', 1, 'frame=32 x=127 y=127 channel=3 expected=255 actual=254', CORRUPT_TEXTURE='1')
+  File "/home/runner/work/Haiku-GPU/Haiku-GPU/tests/run002-iris/context-loader.py", line 148, in run
+    assert p.returncode == rc and marker in p.stdout+p.stderr, (flags, p)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ({'CORRUPT_TEXTURE': '1'}, CompletedProcess(args=[PosixPath('/tmp/tmp.qi0HtQosBR/loader/package/iris-client'), '--texture-software'], returncode=1, stdout='', stderr='FAIL texture pixels EGL=0x3000 GL=0\n'))

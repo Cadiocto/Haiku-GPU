@@ -792,7 +792,7 @@ void depthScene(unsigned first)
 // Independent expectation for the readback. Do not compare against the
 // uploaded mutable arrays: an incorrect host upload could otherwise agree
 // with its own expected image. Work from the frame serial and pixel position.
-bool matchTexture(const uint8_t* pixels,unsigned seq)
+bool matchTexture(const uint8_t* pixels,unsigned seq,bool report=false)
 {
 	if (!pixels || seq<1 || seq>32) return false;
 	for (unsigned y=0;y<128;++y) for (unsigned x=0;x<128;++x) {
@@ -809,10 +809,15 @@ bool matchTexture(const uint8_t* pixels,unsigned seq)
 			(13*v+5*seq+73)%256,(11*u+17*v+19*seq+97)%256};
 		const unsigned alpha=85*((u+v+seq)%4);
 		const auto* actual=pixels+4*(128*y+x);
-		if (actual[3]!=255) return false;
-		for (unsigned c=0;c<3;++c)
-			if (actual[c]!=(bg[c]*(255-alpha)+fg[c]*alpha+127)/255)
+		for (unsigned c=0;c<4;++c) {
+			const unsigned expected=c==3?255:(bg[c]*(255-alpha)+fg[c]*alpha+127)/255;
+			if (actual[c]!=expected) {
+				if (report) std::fprintf(stderr,
+					"frame=%u x=%u y=%u channel=%u expected=%u actual=%u\n",
+					seq,x,y,c,expected,unsigned(actual[c]));
 				return false;
+			}
+		}
 	}
 	return true;
 }
@@ -820,7 +825,7 @@ bool matchTexture(const uint8_t* pixels,unsigned seq)
 // Evaluate the physical output in readback order without using the
 // mutable desktop/Y/UV uploads as the reference. The foreground strip
 // keeps its desktop RGB; P010 retains its extra precision until clamp.
-bool matchPanel(const uint8_t* pixels,unsigned first,bool ten)
+bool matchPanel(const uint8_t* pixels,unsigned first,bool ten,bool report=false)
 {
 	if (!pixels || (first!=1 && first!=17)) return false;
 	const bool right=first==1;
@@ -832,9 +837,16 @@ bool matchPanel(const uint8_t* pixels,unsigned first,bool ten)
 		const int x=right?1919-row:row,y=right?1199-col:col;
 		const int desktop[3]={(7*x+y)%256,(13*y)%256,(x+3*y)%256};
 		const auto* actual=pixels+4*(1200*row+col);
-		if (actual[3]!=255) return false;
+		const auto mismatch=[&](const char* kind,unsigned c,int expected) {
+			if (report) std::fprintf(stderr,
+				"FAIL panel %s pixel first=%u ten=%u x=%d y=%d row=%d col=%d channel=%u expected=%d actual=%u\n",
+				kind,first,unsigned(ten),x,y,row,col,c,expected,unsigned(actual[c]));
+			return false;
+		};
+		if (actual[3]!=255) return mismatch("alpha",3,255);
 		if (y<168 || y>=1032 || x<192 || x>=1728 || (x>=789 && x<1043)) {
-			for (unsigned c=0;c<3;++c) if (actual[c]!=desktop[c]) return false;
+			for (unsigned c=0;c<3;++c)
+				if (actual[c]!=desktop[c]) return mismatch("desktop",c,desktop[c]);
 			continue;
 		}
 		const int u=(x-192)/6,v=(y-168)/6;
@@ -847,7 +859,8 @@ bool matchPanel(const uint8_t* pixels,unsigned first,bool ten)
 		for (unsigned c=0;c<3;++c) {
 			const int value=(channel[c]+32768*scale)/(65536*scale);
 			const int clipped=value<0?0:value>255?255:value;
-			if (actual[c]!=(clipped*alpha+desktop[c]*(255-alpha)+127)/255) return false;
+			const int expected=(clipped*alpha+desktop[c]*(255-alpha)+127)/255;
+			if (actual[c]!=expected) return mismatch("SDR",c,expected);
 		}
 	}
 	return true;
@@ -945,7 +958,7 @@ void drawTextures(EGLContext writer,EGLContext reader,const Use& use,unsigned fi
 		readFrame(exchange,t,128,128,[&](const uint8_t* data) {
 			check(!stats.count || std::memcmp(data,stats.prior,sizeof(stats.prior)),
 				"repeated texture frame");
-			check(matchTexture(data,seq),"texture pixels");
+			check(matchTexture(data,seq,true),"texture pixels");
 			// Refuse a match for the preceding serial as well.
 			if (seq>first) check(!matchTexture(data,seq-1),"stale texture frame");
 			std::memcpy(stats.prior,data,sizeof(stats.prior));
@@ -1073,7 +1086,7 @@ void panelFrames(EGLContext writer,EGLContext reader,const Use& use,unsigned fir
 		check(image.publish(t),"panel producer fence");
 		use(reader);
 		readFrame(image,t,width,height,[&](const uint8_t* result) {
-			check(matchPanel(result,first,ten),"panel pixels");
+			check(matchPanel(result,first,ten,true),"panel pixels");
 			check(!matchPanel(result,first,!ten)
 				&& !matchPanel(result,first==1?17:1,ten),"stale panel frame");
 			checked+=width*height;

@@ -1,0 +1,138 @@
+PASS Mesa 236dab66 Gen120 AUX selector, 24 CPU cases, flush/LRI/poll, GPU=NOT_RUN
+RCS_AUX_PAIR=PASS base=0x4200 request=0x4208 poll=0x4208
+PASS AUX observer, 288 bit edits, 8 missing/order/engine fixtures refused
+PASS staged Iris validation list, 6 cases, private WA write=0, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+HOST_TRACE_MUTATIONS_REJECTED 10
+render ctx=1 objects=5 sync=1 pages=5
+compute ctx=2 objects=5 sync=2 pages=5
+PASS metadata pairs=1 fixture=1 GPU=NOT_VERIFIED
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+N150_REQ compute 2 0 64 0xc1801 5 2 -5
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS mock i915 EIO rejected, original errno retained on full trace sink
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS staged Iris validation list, 6 cases, private WA write=1, GPU=NOT_RUN
+PASS disposable Iris client stops at unsupported ioctl (1) or EIO (2) before Mesa recovery
+PASS Mesa 236dab66 Haiku EGL staged, duplicate rejected
+IMAGE_STORAGE_PINNED_REPLAY=PASS 6144 allocation flag combinations source_drift_refused=1 GPU=NOT_RUN
+PASS Iris partial screen, 64 cycles, 6 failures, fd 0, no live BOs or managers, GPU=NOT_RUN
+PASS native loader control, 2 substituted DSOs, 3 private ABI refusals, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS component ELF checks, 12 refusals, HOST_FIXTURE=1 TARGET_EXECUTION=0
+PASS guest loader, softpipe and EGLImage output, 14 refusals, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS staged Mesa sync UAPI C=2 CXX=2 HOST_FIXTURE=1 GPU=NOT_RUN
+PASS texture reader detects last byte corruption and first repeat on reopen, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS surfaceless GL draw, EGL 1.5 and 1.4 KHR, legacy pbuffer and refusal
+PASS separate EGL processes and relocated client, 30 refusals, HOST_FIXTURE=1 GPU=NOT_RUN
+PASS RCS counter ABI 48 bytes, per-open query test, 32 modeled frames, 5 stale, 6 bad counters, GPU=NOT_RUN
+PASS DEVICE_INFO 44 bytes, current screen only, 16 bad records, missing context/driver/fd, mock ioctls, hardware=0
+PASS private Haiku EGL single open, duplicated fd, 10 refusals and cleanup, GPU=NOT_RUN
+PASS Intel discovery from owned fd, same PCI ID and version limits, GPU=NOT_RUN
+PASS Iris bufmgr repeated opens, duplicates, unknown IDs, 4 unlock paths, GPU=NOT_RUN
+PASS independent client oracle linear=68 tiled_roundtrip=64 stale_refused=72 corrupt_refused=70 receipts=1/6 GPU=NOT_RUN
+UNSUPPORTED stage=egl-symbol-eglBindAPI
+PASS isolated GL dispatch and incomplete EGL rejected
+UNSUPPORTED stage=egl-load
+PASS adapter=llvmpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=235.63 cpu_pct=106.60 p95_us=50740 p99_us=64138 over_16667us=2 repeated=0
+PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 views=32 draws=2 exact_pixels=32768 depth=24 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 triangles=2 exact_pixels=2048 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=2 blends=2 exact_pixels=32768 turns=1,3 stale_refused=2 rcs_receipts=NOT_RUN scanout=NOT_RUN
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+IRIS_TEXTURE_METRICS frames=32 fps=81.48 cpu_pct=100.01 p95_us=16535 p99_us=25720 over_16667us=1 repeated=0
+PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+SSBO_XOR word=1535 value=0x9e377c46 unchanged=3071 guards=2048
+SSBO_XOR word=1535 value=0x9e367c46 unchanged=3071 guards=2048
+PASS adapter=llvmpipe cycles=2 compute=2 checked_words=6144 rcs_receipts=NOT_RUN scanout=NOT_RUN
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+UNSUPPORTED stage=software-renderer
+PASS llvmpipe refused as Iris for draw, compute and textures, rc=77
+EXCHANGE_TARGET mode=normal outcome=PASS GPU=NOT_RUN
+llvmpipe after normal rc=0
+EXCHANGE_TARGET mode=rebind outcome=REFUSED GPU=NOT_RUN
+llvmpipe after rebind rc=0
+EXCHANGE_TARGET mode=detach-before outcome=REFUSED GPU=NOT_RUN
+llvmpipe after detach-before rc=0
+EXCHANGE_TARGET mode=detach-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after detach-after rc=0
+EXCHANGE_TARGET mode=replace outcome=REFUSED GPU=NOT_RUN
+llvmpipe after replace rc=0
+EXCHANGE_TARGET mode=timeout outcome=PASS GPU=NOT_RUN
+llvmpipe after timeout rc=0
+EXCHANGE_TARGET mode=foreign-binding outcome=PASS GPU=NOT_RUN
+llvmpipe after foreign-binding rc=0
+EXCHANGE_TARGET mode=resize-before outcome=REFUSED GPU=NOT_RUN
+llvmpipe after resize-before rc=0
+EXCHANGE_TARGET mode=resize-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after resize-after rc=0
+EXCHANGE_TARGET mode=format-after outcome=REFUSED GPU=NOT_RUN
+llvmpipe after format-after rc=0
+EXCHANGE_TARGET mode=draw-none outcome=REFUSED GPU=NOT_RUN
+llvmpipe after draw-none rc=0
+EXCHANGE_TARGET mode=width-only outcome=REFUSED GPU=NOT_RUN
+llvmpipe after width-only rc=0
+EXCHANGE_TARGET mode=height-only outcome=REFUSED GPU=NOT_RUN
+llvmpipe after height-only rc=0
+EXCHANGE_TARGET mode=read-resize outcome=REFUSED GPU=NOT_RUN
+llvmpipe after read-resize rc=0
+EXCHANGE_TARGET mode=normal outcome=PASS GPU=NOT_RUN
+softpipe after normal rc=0
+EXCHANGE_TARGET mode=rebind outcome=REFUSED GPU=NOT_RUN
+softpipe after rebind rc=0
+EXCHANGE_TARGET mode=detach-before outcome=REFUSED GPU=NOT_RUN
+softpipe after detach-before rc=0
+EXCHANGE_TARGET mode=detach-after outcome=REFUSED GPU=NOT_RUN
+softpipe after detach-after rc=0
+EXCHANGE_TARGET mode=replace outcome=REFUSED GPU=NOT_RUN
+softpipe after replace rc=0
+EXCHANGE_TARGET mode=timeout outcome=PASS GPU=NOT_RUN
+softpipe after timeout rc=0
+EXCHANGE_TARGET mode=foreign-binding outcome=PASS GPU=NOT_RUN
+softpipe after foreign-binding rc=0
+EXCHANGE_TARGET mode=resize-before outcome=REFUSED GPU=NOT_RUN
+softpipe after resize-before rc=0
+EXCHANGE_TARGET mode=resize-after outcome=REFUSED GPU=NOT_RUN
+softpipe after resize-after rc=0
+EXCHANGE_TARGET mode=format-after outcome=REFUSED GPU=NOT_RUN
+softpipe after format-after rc=0
+EXCHANGE_TARGET mode=draw-none outcome=REFUSED GPU=NOT_RUN
+softpipe after draw-none rc=0
+EXCHANGE_TARGET mode=width-only outcome=REFUSED GPU=NOT_RUN
+softpipe after width-only rc=0
+EXCHANGE_TARGET mode=height-only outcome=REFUSED GPU=NOT_RUN
+softpipe after height-only rc=0
+EXCHANGE_TARGET mode=read-resize outcome=REFUSED GPU=NOT_RUN
+softpipe after read-resize rc=0
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+llvmpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+llvmpipe after format rc=0
+EXCHANGE_READER mode=normal outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after normal rc=0
+EXCHANGE_READER mode=foreign-unit outcome=PASS checked=16 GPU=NOT_RUN
+softpipe after foreign-unit rc=0
+EXCHANGE_READER mode=rebind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after rebind rc=0
+EXCHANGE_READER mode=unbind outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after unbind rc=0
+EXCHANGE_READER mode=resize outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after resize rc=0
+EXCHANGE_READER mode=format outcome=REFUSED checked=1 GPU=NOT_RUN
+softpipe after format rc=0
