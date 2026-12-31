@@ -1,0 +1,232 @@
+--- a/experiments/run002/boot/apply-renku-gop.py
++++ b/experiments/run002/boot/apply-renku-gop.py
+@@ -116,6 +116,93 @@
+ 		if (installed != B_OK)
+ 			return installed;
+ 	}''')
++    # A private primitive for the pre-TAKE CPU path. No new syscall, boot
++    # table field or public mapping. The display owner must still supply an
++    # authenticated, serialized ingress and pin a completed private snapshot.
++    s += '''
++#if defined(N150_DESKTOP_SESSION) && !defined(_BOOT_MODE)
++namespace n150_gate {
++struct PassiveCursor {
++    uint64_t publisher, generation, completed;
++    int32_t panel;
++};
++struct PassiveFrame {
++    uint64_t publisher, generation, sequence;
++    unsigned count;
++    struct Rect { unsigned x, y, width, height; } rect[4];
++};
++
++// Console-local only. Both inputs are kernel owned. The caller must hold
++// the cursor exclusively for the publisher lifetime. snapshot is immutable
++// wired kernel RAM distinct from the user clone and every device mapping.
++// It contains already rotated pixels. Do not pass userspace pointers.
++static inline status_t
++publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
++    const void* snapshot, size_t bytes)
++{
++    constexpr unsigned pitch = 4800, width = 1200, height = 1920;
++    const uintptr_t src = reinterpret_cast<uintptr_t>(snapshot);
++    if (!enabled() || gKernelStartup || !are_interrupts_enabled()
++        || !owner.publisher || frame.publisher != owner.publisher
++        || !owner.generation || frame.generation != owner.generation
++        || owner.panel < 0 || !frame.sequence || frame.sequence != owner.completed + 1)
++        return B_NOT_ALLOWED;
++    if (bytes != pitch * height || !src || (src & 4095)
++        || src > UINTPTR_MAX - bytes || IS_USER_ADDRESS(src)
++        || IS_USER_ADDRESS(src + bytes - 1) || !frame.count || frame.count > 4)
++        return B_BAD_VALUE;
++    for (unsigned i = 0; i < frame.count; ++i) {
++        const auto& r = frame.rect[i];
++        if (!r.width || !r.height || r.x >= width || r.y >= height
++            || r.width > width - r.x || r.height > height - r.y)
++            return B_BAD_VALUE;
++    }
++    if (!owner.completed && (frame.count != 1 || frame.rect[0].width != width
++            || frame.rect[0].height != height))
++        return B_BAD_VALUE;
++
++    // Require untouched generation zero. While Writing is set, also
++    // reserve Changing to exclude concurrent share(), TAKE and remap.
++    // Refuse rather than clear any prior grant, revocation or history.
++    if (sample() != 0)
++        return B_BUSY;
++    Writer writer;
++    constexpr uint64_t locked = Writing | Changing;
++    if (!writer.active() || sample() != Writing || !replace(Writing, locked))
++        return B_BUSY;
++    struct EndChange { ~EndChange() { clear(Changing); } } change;
++    const uintptr_t dst = sConsole.frame_buffer;
++    if (!dst || (dst & 4095) || dst > UINTPTR_MAX - bytes
++        || IS_USER_ADDRESS(dst) || IS_USER_ADDRESS(dst + bytes - 1)
++        || (src < dst + bytes && dst < src + bytes)
++        || get(state.gop) < 0 || get(state.gop) != sConsole.area
++        || sBootInfo.area != sConsole.area || get(state.panel) != owner.panel
++        || !exact(sBootInfo.physical_frame_buffer, bytes)
++        || sBootInfo.frame_buffer != dst || sConsole.width != 1200
++        || sConsole.height != 1920 || sConsole.depth != 32
++        || sConsole.bytes_per_pixel != 4 || sConsole.bytes_per_row != 4800)
++        return B_NOT_ALLOWED;
++    for (unsigned i = 0; i < frame.count; ++i) {
++        const auto& r = frame.rect[i];
++        for (unsigned row = 0; row < r.height; ++row) {
++            const unsigned pos = (r.y + row) * pitch + r.x * 4;
++            if (sample() != locked)
++                return B_NOT_ALLOWED;
++            StoreSpan interval;
++            __builtin_memcpy(reinterpret_cast<void*>(dst + pos),
++                reinterpret_cast<const void*>(src + pos), r.width * 4);
++        }
++    }
++    // A revocation racing the copy may leave partial pixels. Never
++    // acknowledge that frame. No rollback or presentation time is implied.
++    if (sample() != locked)
++        return B_NOT_ALLOWED;
++    owner.completed = frame.sequence;
++    return B_OK;
++}
++} // namespace n150_gate
++#endif
++'''
+     # This dedicated map was committed only after strong WC succeeded.
+     # Do not request a second memory-type operation after module startup.
+     return prepend(s, 'frame_buffer_console_init_post_modules',
+--- a/tests/run002-gop/console-host.cpp
++++ b/tests/run002-gop/console-host.cpp
+@@ -69,7 +69,11 @@
+     assert(n150_gate::mapped(true,gop) && n150_gate::mapped(false,panel));
+     service=&n150_gate::sService;
+ #else
++#ifdef N150_DESKTOP_SESSION
++    assert(service==&n150_gate::sService && service->version==4);
++#else
+     assert(service==&n150_gate::sService && service->version==3);
++#endif
+     assert(areas[gop].protection==0x30 && areas[panel].protection==0x10);
+     assert(areas[gop].type==B_WRITE_COMBINING_MEMORY && areas[panel].type==areas[gop].type);
+     assert(VMAddressSpace::Kernel()->map.pages==2*2250);
+@@ -269,6 +273,97 @@
+     assert(gate.map(11,first,&cpu)<0 && service->finish(token)==0);
+ }
+ 
++#ifdef N150_DESKTOP_SESSION
++static void passiveRows(const char* mode)
++{
++    using namespace n150_gate;
++    alignas(4096) static uint8_t image[kLength],expected[kLength];
++    static_assert(kLength==1200*1920*4);
++    for (unsigned i=0;i<kLength;i++) image[i]=uint8_t(i*19u+i/4800u+17u);
++    PassiveCursor cursor{11,41,0,panel};
++    PassiveFrame q{11,41,1,1,{{0,0,1200,1920}}};
++    const int initial=ranges;
++    const auto publish=[&]() { return publishPassiveFrame(cursor,q,image,kLength); };
++    assert(!sample() && !canClone(gop) && !canClone(panel));
++    if (!strcmp(mode,"passive-share")) {
++        assert(service->share(panel)==N150_GATE_OK);
++        const uint64_t prior=sample();
++        assert((prior&Shared) && publish()==B_BUSY && !cursor.completed);
++        assert(prior==sample() && !memcmp(expected,pixels,kLength) && ranges==initial);
++        assert(take()==N150_GATE_ALIAS);
++        puts("PASS shared panel lifetime unchanged, no passive copy, no TAKE");
++        return;
++    }
++    if (!strcmp(mode,"passive-revoke")) {
++        status_t rc=B_OK;
++        std::thread writing([&]{
++            stopAtSpan=true;
++            rc=publish();
++            assert(!irq && !accessDepth);
++        });
++        {
++            std::unique_lock<std::mutex> l(eventLock);
++            changed.wait(l,[]{return blocked;});
++            assert(sample()==(Writing|Changing) && ranges==initial+1);
++            assert(!Writer().active() && !beginChange() && take()==N150_GATE_BUSY);
++            assert(service->share(panel)==N150_GATE_BUSY && !canClone(panel));
++            emergency();
++            released=true;
++            changed.notify_all();
++        }
++        writing.join();
++        assert(rc!=B_OK && !cursor.completed && sample()==Revoked && ranges==initial+1);
++        memcpy(expected,image,4800);
++        assert(!memcmp(expected,pixels,kLength) && publish()!=B_OK && !cursor.completed);
++        puts("PASS revoke after first row, no receipt, nested writer/share/remap/TAKE blocked");
++        return;
++    }
++    assert(publishPassiveFrame(cursor,q,nullptr,kLength)==B_BAD_VALUE);
++    assert(publishPassiveFrame(cursor,q,image,kLength-1)==B_BAD_VALUE);
++    assert(publishPassiveFrame(cursor,q,image+4,kLength)==B_BAD_VALUE);
++    assert(publishPassiveFrame(cursor,q,pixels,kLength)==B_NOT_ALLOWED);
++    assert(publishPassiveFrame(cursor,q,pixels+4096,kLength)==B_NOT_ALLOWED);
++    q.rect[0].width=1199; assert(publish()==B_BAD_VALUE);
++    q.rect[0].width=1200;
++    cursor.panel++; assert(publish()==B_NOT_ALLOWED); cursor.panel--;
++    q.publisher--; assert(publish()==B_NOT_ALLOWED); q.publisher++;
++    q.generation++; assert(publish()==B_NOT_ALLOWED); q.generation--;
++    q.sequence=0; assert(publish()==B_NOT_ALLOWED);
++    q.sequence=2; assert(publish()==B_NOT_ALLOWED); q.sequence=1;
++    q.count=5; assert(publish()==B_BAD_VALUE); q.count=1;
++    { Writer busy; assert(busy.active() && publish()==B_BUSY); }
++    sConsole.bytes_per_row=4796; assert(publish()==B_NOT_ALLOWED); sConsole.bytes_per_row=4800;
++    assert(!cursor.completed && ranges==initial && !sample() && !memcmp(expected,pixels,kLength));
++    assert(publish()==B_OK && cursor.completed==1 && ranges==initial+1920);
++    assert(!memcmp(image,pixels,kLength) && publish()==B_NOT_ALLOWED);
++    memcpy(expected,image,kLength);
++    memset(image,0x93,kLength);
++    q.sequence=2; q.count=4;
++    q.rect[0]={0,0,1,1}; q.rect[1]={1199,1919,1,1};
++    q.rect[2]={61,5,1,1910}; q.rect[3]={30,97,413,1};
++    for (unsigned i=0;i<4;i++) {
++        const auto saved=q.rect[i];
++        q.rect[i].x=UINT32_MAX; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
++        q.rect[i].height=UINT32_MAX; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
++        q.rect[i].width=0; assert(publish()==B_BAD_VALUE); q.rect[i]=saved;
++        assert(cursor.completed==1 && ranges==initial+1920 && !memcmp(expected,pixels,kLength));
++    }
++    for (auto r:q.rect) for (unsigned y=r.y;y<r.y+r.height;y++) {
++        const unsigned pos=y*4800+4*r.x;
++        memcpy(expected+pos,image+pos,r.width*4);
++    }
++    assert(publish()==B_OK && cursor.completed==2 && !memcmp(expected,pixels,kLength));
++    assert(ranges==initial+1920+1913 && !irq && !accessDepth && !sample());
++    q.sequence=3;
++    assert(!canClone(panel) && !canClone(gop) && VMAddressSpace::Kernel()->map.pages==2*2250);
++    hold();
++    assert(publish()==B_BUSY && cursor.completed==2);
++    assert(service->finish(token)==N150_GATE_OK);
++    assert(publish()==B_BUSY && cursor.completed==2 && !memcmp(expected,pixels,kLength));
++    puts("PASS 2304000 pixels + four rectangles, 3833 spans, unchanged ABI, TAKE/CONFIRM/FINISH");
++}
++#endif
++
+ int main(int argc,char** argv)
+ {
+     assert(argc==2);
+@@ -291,6 +386,12 @@
+         std::puts("GOP no-service PASS missing boot item, GOP still fenced");
+         return 0;
+     }
++#ifdef N150_DESKTOP_SESSION
++    if (!strcmp(which,"passive") || !strcmp(which,"passive-revoke") || !strcmp(which,"passive-share")) {
++        passiveRows(which);
++        return 0;
++    }
++#endif
+     if (!strncmp(which,"ggtt-",5)) {
+         ggttScenario(which);
+     } else if (!strcmp(which,"glyph")) {
+--- a/tests/run002-gop/run.sh
++++ b/tests/run002-gop/run.sh
+@@ -47,3 +47,8 @@
+ unsafe revoke 92 mutation
+ build -DBAD_MAP=1
+ unsafe partial-gop 93 mutation
++# Candidate-only local publication helper. No external trigger or device.
++build -DN150_DESKTOP_SESSION
++for mode in passive passive-revoke passive-share; do
++    timeout 15 "$tmp/gop" "$mode"
++done

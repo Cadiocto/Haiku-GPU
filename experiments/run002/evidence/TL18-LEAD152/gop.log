@@ -1,0 +1,68 @@
+GOP input drift 8/8 rejected before writes
+CP37D_GOP src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp 68701f6f7119b91094f63f9b39fc252789f5d38db48a09f8e6a67981f6b4ff78
+CP37D_GOP src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp 1e619a392f821a0dd4b3b03facb1a608bac6755d776f93daa718d757ae4e2519
+CP37D_GOP src/system/kernel/boot_splash.cpp a510241515bad7660165538f8ed189c0119feeba2ed52db98c1b1af023f21639
+CP37D_GOP src/system/kernel/debug/blue_screen.cpp 7f45f29f707bc46a40615527cef4f6328667acbe255bbe26098d2fece1ba3213
+CP37D_GOP src/system/kernel/debug/debug.cpp 913529004b9eff6e2cb973492e0b4a5d61c044917812f406cfb152671ffe23af
+CP37D_GOP src/system/kernel/debug/frame_buffer_console.cpp 67f8a4f8782357b8e4cfd183d30098f554870a3ea1c76bbd22f743de1d1737f2
+CP37D_GOP src/system/kernel/main.cpp 8ff848c2e9834752cd0a21beafaa43d2f0688725c212132abc1940a3b6e6a5ea
+CP37D_GOP src/system/kernel/vm/vm.cpp 13ae9ebf1698fbe5006268c8fdbec5d33b408db6e05a33d50ecaf67feca24575
+CP37D_GOP headers/private/kernel/N150GateCore.h 91bab2b4b12c42d890220d1da8ac925c1b7c6bb714b7ba1433aa5e09072bfc12
+CP37D_GOP headers/private/kernel/N150GateKernel.h 18789e0df8ced23b0f6845888a9ac932e21412ea85a4c3774681aefe9d58328e
+CP37D_GOP headers/private/kernel/ScanoutGate.h 61e113877d0e392bdb917e3ac0202a2635fb85b5213a5c654587c6d96e624f96
+GOP source staging and kernel header identity OK
+GOP package: synthetic matching ELF and 20 negative controls passed
+GOP pinned glyph rc=86 expected=86
+GOP pinned clone rc=87 expected=87
+GOP pinned vector rc=88 expected=88
+GOP pinned kdl rc=89 expected=89
+GOP pinned scalar rc=90 expected=90
+GOP pinned history rc=91 expected=91
+GOP glyph PASS writes=3 spans=1938 waits=0
+GOP clone PASS writes=0 spans=0 waits=0
+GOP vector PASS writes=0 spans=0 waits=0
+GOP scalar PASS writes=0 spans=0 waits=0
+GOP cursor PASS writes=3 spans=4 waits=1
+GOP fill PASS writes=13 spans=14 waits=1
+GOP timeout PASS writes=13 spans=14 waits=100
+GOP stale PASS writes=0 spans=0 waits=0
+GOP kdl PASS writes=0 spans=0 waits=0
+GOP mode PASS writes=0 spans=0 waits=0
+GOP shutdown PASS writes=0 spans=0 waits=0
+GOP no-service PASS missing boot item, GOP still fenced
+GOP history PASS writes=0 spans=0 waits=0
+GOP late PASS writes=0 spans=0 waits=0
+GOP mirror PASS writes=0 spans=0 waits=0
+GOP mirror-late PASS writes=0 spans=0 waits=0
+GOP revoke PASS writes=0 spans=0 waits=0
+GOP partial-gop PASS no incomplete receipt
+GOP partial PASS writes=0 spans=0 waits=0
+GOP physical PASS writes=0 spans=0 waits=0
+GOP ranges PASS writes=0 spans=0 waits=0
+GOP mark-first PASS writes=0 spans=0 waits=0
+GOP mark-last PASS writes=0 spans=0 waits=0
+GOP changed PASS writes=0 spans=0 waits=0
+GOP rebind PASS writes=0 spans=0 waits=0
+GOP exhaust PASS writes=0 spans=0 waits=0
+GOP closing PASS writes=3 spans=4 waits=1
+GOP ggtt-base PASS writes=0 spans=0 waits=0
+GOP ggtt-history PASS writes=0 spans=0 waits=0
+GOP ggtt-before-bind PASS writes=0 spans=0 waits=0
+GOP ggtt-before-permit PASS writes=0 spans=0 waits=0
+GOP ggtt-cap PASS writes=0 spans=0 waits=0
+GOP ggtt-managed PASS writes=0 spans=0 waits=0
+GOP ggtt-failure PASS writes=0 spans=0 waits=0
+GOP ggtt-revoke PASS writes=0 spans=0 waits=0
+GOP ggtt-mark-first PASS writes=0 spans=0 waits=0
+GOP ggtt-mark-last PASS writes=0 spans=0 waits=0
+GOP mutation glyph rc=86 expected=86
+GOP mutation clone rc=87 expected=87
+GOP mutation vector rc=88 expected=88
+GOP mutation kdl rc=89 expected=89
+GOP mutation scalar rc=90 expected=90
+GOP mutation history rc=91 expected=91
+GOP mutation revoke rc=92 expected=92
+GOP mutation partial-gop rc=93 expected=93
+PASS 2304000 pixels + four rectangles, 3833 spans, unchanged ABI, TAKE/CONFIRM/FINISH
+PASS revoke after first row, no receipt, nested writer/share/remap/TAKE blocked
+PASS shared panel lifetime unchanged, no passive copy, no TAKE

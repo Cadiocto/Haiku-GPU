@@ -1,0 +1,12 @@
+SOURCE_HASHES=328+328 MATCH_152_ORIGINAL_LOG=YES_EXCEPT_PID SCENARIOS=29
+151 direct-hevc fake_black=8 proper_refusal=0 clean_EOS=2
+151 copy-avc fake_black=8 proper_refusal=0 clean_EOS=2
+151 copy-hevc fake_black=8 proper_refusal=0 clean_EOS=2
+151 copy-vp9-8 fake_black=8 proper_refusal=0 clean_EOS=2
+151 copy-vp9-10 fake_black=8 proper_refusal=0 clean_EOS=2
+152 direct-hevc fake_black=0 proper_refusal=8 clean_EOS=2
+152 copy-avc fake_black=0 proper_refusal=8 clean_EOS=2
+152 copy-hevc fake_black=0 proper_refusal=8 clean_EOS=2
+152 copy-vp9-8 fake_black=0 proper_refusal=8 clean_EOS=2
+152 copy-vp9-10 fake_black=0 proper_refusal=8 clean_EOS=2
+PASS isolated native-source blocks on Linux, 50 cases per revision, GPU=NOT_RUN

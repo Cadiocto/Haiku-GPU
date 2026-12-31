@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №151–152 · Live HOLD
+
+№151/152 native PASS по 87 сумм. Окно №37/38 HOST PASS по 21, Iris №43 HOST PASS 171. Live SKIPPED. Два патча тимлида проверены на модели и сохранены отдельно. Проверка writer по истории не разрешает исполнение №6. Внутренний вывод RAM до TAKE не реализует маршрут от app_server. Следом сквозные испытания кнопки, возврата владельца, второго кадра и совместного вывода оболочки и видео. RUN002 OPEN.
+
+[Отчёт тимлида](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD152/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD152/01-DOT-RU.md) · [№152](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52939964228)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · нативные №151/152 PASS · Live HOLD
 
 DONE: Native №151 SUCCESS (87 SHA, 1278e824), №152 SUCCESS (87 SHA, 07404c58), окна №37/38 (21 SHA каждое), Iris №43 (171 SHA, 51/51 traces identical). Native staged VideoProducer сверён побайтно с точными private-playback/private-routes overlays, decoder/client совпали с локальным stage, слот с Git. Все ELF64 x86-64. [Единый отчёт, прямые ссылки и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/DOT-NATIVE151-152-RU.md). Ни один нативный target не выполнялся на N150; Live jobs SKIPPED.

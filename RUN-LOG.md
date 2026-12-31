@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №151–152 · Live HOLD
+
+Независимая сверка исходников до 78209f70, native 1278e824/07404c58, окна №37/38 и Iris №43 завершена. 387 записей новых ведомостей, 168 записей №42 и отдельно по 328 исходников Direct сверены. Оба Live job SKIPPED. Команды verify-archives.sh, check-final-direct.sh, check-producer-stop.py, replay.sh на Linux x86-64 с GCC 14.2, UBSan и Python 3.12 дали rc=0. В 40 случаях ошибок №151 выдавала чёрный кадр, №152 отклонила все 40, сохранила 10 штатных окончаний. 51/51 файлов server16 совпали. В текущем коде Iris после пяти завершений отказ на №6. Два изолированных патча и результаты сохранены в experiments/run002/evidence/TL18-LEAD152. Проверка истории четырёх сигналов 4/4, отклонены 52 изменения. Консольная модель RAM вывела 2 304 000 пикселей и четыре прямоугольника. Код драйвера и RC2 в приёмке не изменялись.
+
+[Отчёт тимлида](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD152/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD152/01-DOT-RU.md) · [№152](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52939964228)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · нативные №151/152 PASS · Live HOLD
 
 DONE: Native №151 SUCCESS (87 SHA, 1278e824), №152 SUCCESS (87 SHA, 07404c58), окна №37/38 (21 SHA каждое), Iris №43 (171 SHA, 51/51 traces identical). Native staged VideoProducer сверён побайтно с точными private-playback/private-routes overlays, decoder/client совпали с локальным stage, слот с Git. Все ELF64 x86-64. [Единый отчёт, прямые ссылки и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/DOT-NATIVE151-152-RU.md). Ни один нативный target не выполнялся на N150; Live jobs SKIPPED.

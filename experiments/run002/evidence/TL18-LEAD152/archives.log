@@ -1,0 +1,69 @@
+n151 52937956099 aedff7748f65d4d868bac15d044ccd2b5461ac16cc1f212fbbcd16fef808344a CRC=OK source=1278e824a1a68745fdf67656b9e662c41a011765
+w37 52937956035 e5fc628c8e3637b7f585dc41067c9985dd09c45db04a98081af193da60ee6283 CRC=OK source=1278e824a1a68745fdf67656b9e662c41a011765
+native/native-components/HOST.sha256 10 OK
+native/native-components/OUTPUTS.sha256 9 OK
+native/native-mesa/MESA.sha256 17 OK
+native/native-iris/IRIS.sha256 7 OK
+native/native-direct/DIRECT.sha256 23 OK
+native/native-desktop/desktop-elf.sha256 7 OK
+native/native-desktop/private-object.sha256 1 OK
+native/native-components/media/MEDIA.sha256 6 OK
+native/native-components/media/PLAYER.sha256 3 OK
+native/native-components/media/DECODER.sha256 3 OK
+native/native-components/media/DIRECT-HEADERS.sha256 1 OK
+win/SHA256SUMS 7 OK
+win/clips/SHA256SUMS 14 OK
+a69ab69bd543758ce6fb2020aa7a99f2a843aad73f80e5080bd98fd12ddbe886  worker.h
+ELF 64-bit LSB shared object, x86-64
+34a989469acf26bbdf0efb106cb6fab947d1df0c681123703ea5821cb617efb0  IrisClientApi.h (Iris+Direct)
+4011084a901372b14a6e731829e238f36e764925226757dfda46f18d2b1bee02  RcsGlExchange.h (Iris+Direct)
+336c5084fc289117f2c72a3a9ee739e2d082bda145219c2f73001e3ad19ecf84  src/servers/app/drawing/N150ScreenDamage.cpp
+e29634e91dd72f3578454214fac6e2f43f13c9a6ec7b6577de4ed108e596b0dd  src/servers/app/N150DesktopRun.cpp
+5776f842ae37a2544eaac326b5b312bbfe24f82680877656eff8e80eb40c2ed3  src/servers/app/drawing/N150Qualification.h
+cdd6a72152d52b9091662dfe7605f9121efcc420491bba571d5d3310952330be  src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+IMAGE=EXCLUDED
+HARDWARE=UNTESTED
+TARGET_PROGRAMS_EXECUTED=0
+PASS 7 clips, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+N150DirectSlot.h verified in 3 sources
+n152 52939964228 965c1a8763de85f50158e1ecbd48c35463c1d1bc34df93aded785ae9e30ebf31 CRC=OK source=07404c58f229dfe76e7e6c1f0994fca5d16dfa81
+w38 52939964117 e0ce714b4f166b53f71b3cd98d3455067fce743129a64227f749b108d803c89e CRC=OK source=07404c58f229dfe76e7e6c1f0994fca5d16dfa81
+native/native-components/HOST.sha256 10 OK
+native/native-components/OUTPUTS.sha256 9 OK
+native/native-mesa/MESA.sha256 17 OK
+native/native-iris/IRIS.sha256 7 OK
+native/native-direct/DIRECT.sha256 23 OK
+native/native-desktop/desktop-elf.sha256 7 OK
+native/native-desktop/private-object.sha256 1 OK
+native/native-components/media/MEDIA.sha256 6 OK
+native/native-components/media/PLAYER.sha256 3 OK
+native/native-components/media/DECODER.sha256 3 OK
+native/native-components/media/DIRECT-HEADERS.sha256 1 OK
+win/SHA256SUMS 7 OK
+win/clips/SHA256SUMS 14 OK
+a69ab69bd543758ce6fb2020aa7a99f2a843aad73f80e5080bd98fd12ddbe886  worker.h
+ELF 64-bit LSB shared object, x86-64
+34a989469acf26bbdf0efb106cb6fab947d1df0c681123703ea5821cb617efb0  IrisClientApi.h (Iris+Direct)
+4011084a901372b14a6e731829e238f36e764925226757dfda46f18d2b1bee02  RcsGlExchange.h (Iris+Direct)
+336c5084fc289117f2c72a3a9ee739e2d082bda145219c2f73001e3ad19ecf84  src/servers/app/drawing/N150ScreenDamage.cpp
+e29634e91dd72f3578454214fac6e2f43f13c9a6ec7b6577de4ed108e596b0dd  src/servers/app/N150DesktopRun.cpp
+5776f842ae37a2544eaac326b5b312bbfe24f82680877656eff8e80eb40c2ed3  src/servers/app/drawing/N150Qualification.h
+3917c383aa33bc0df341f874fec2e97c255b6d0f808d1e74344a3006694f3873  src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+IMAGE=EXCLUDED
+HARDWARE=UNTESTED
+TARGET_PROGRAMS_EXECUTED=0
+PASS 7 clips, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+N150DirectSlot.h verified in 3 sources
+b231d26066dda70717bfe2c28de8fb7f522cbdee809f0a4a606df0e8505b8b95  151/native/native-components/media/MediaPlayer
+b231d26066dda70717bfe2c28de8fb7f522cbdee809f0a4a606df0e8505b8b95  152/native/native-components/media/MediaPlayer
+c483f28d079b0c505f29a7063b7d36f81e3c775e4c10a27dfc84e03f1164be21  151/native/native-direct/MediaPlayer
+93da33b4000372af9469d7bd8d901ff9d867e2d557c89a4aa28d82836f77365e  152/native/native-direct/MediaPlayer
+42fde08f7bb6159840c01b7b49023eb79a9081e97119986aef5d311062f51fd1  151/native/native-components/media/ffmpeg-plugin
+42fde08f7bb6159840c01b7b49023eb79a9081e97119986aef5d311062f51fd1  152/native/native-components/media/ffmpeg-plugin
+20a26590848bded7b15ea52ad2a34204fed308057736c0eadd627cad328046a2  151/native/native-direct/ffmpeg-plugin
+6b033d6d891ffffe0eae16b9d1c7296c6049dc6f4e05d5f3cd8af6f69e85d6fe  152/native/native-direct/ffmpeg-plugin
+i42 52914338388 c62384c1d0600860b9cc85793b1731d45ab1531aa0d27e4147abd6338d64a275 CRC=OK source=e9b5f9697b6f3b99b1b887531844c632d2308d5d
+i43 52938395362 944f708528a06bc496a45171cf17e4b293c73e21fb4302902474c2463f5dfae0 CRC=OK source=b2e0e5b4e39eeac331f89c9cc86fcea3a13fca08
+i42/SHA256SUMS 168 OK
+i43/SHA256SUMS 171 OK
+PASS native=174 window=42 Iris43=171 server16=51 identical. GPU=NOT_RUN ISO=NOT_BUILT
