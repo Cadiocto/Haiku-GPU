@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №150 native PASS · Live HOLD
+
+№150 вход 92cf352 native PASS, окно №36 CPU PASS, артефакты скачаны/сверены. 350fcb6 script-only последующий PASS 152 host, не упакован в №150. Следующий шаг — reviewed implementation trusted CPU presentation and explicit activation/return, native Iris resource/repeat validation; без ослабления защиты. Не делать новую нативную сборку неизменённого кода. №148 HOLD, нового Live нет, RUN002 открыт.
+
+[Вход 92cf352](https://github.com/Cadiocto/Haiku-GPU/commit/92cf3520f473ec8bddb990ef7fb2230877f84f25) · [№150](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52928409353) · [отчёт и SHA](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/DOT-NATIVE150-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита индекса отчёта и пассивный отказ suite
 
 В реальном result_index жадный regex мог превратить строку FAIL со словом PASS в причине в VCS0 PASS с ложной меткой. Исправлен разбор первого разделителя, точного build, известных/уникальных меток и LF. 6 пассивных/частичных/stale/replay fixture на реальном shell подтверждают отказ до нагрузки и Release NOT TESTED; положительный явный запуск/нулевой возврат ещё не реализованы. Не менять статус аппаратной приёмки. Полная system-suite 152 сценария PASS (host model, CRC и repeat=73), включая новый parser. №150 уже выполняется, новый CI/Live не запускать.
