@@ -108,6 +108,17 @@ def stage(tree, manifest, late=False):
             subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', window],
                            cwd=scratch, check=True)
             blobs.update(delta)
+            # Keep the existing late rotation admission behavior, but a
+            # failed RAM allocation must not destroy the old back buffer.
+            transaction = here/'desktop-rotation-transaction.patch'
+            rotation_targets = {drawing/'interface/local'/('AccelerantHWInterface.'+ext)
+                                for ext in ('h', 'cpp')}
+            delta = pins(transaction, rotation_targets)
+            for rel in rotation_targets:
+                require(blob(scratch/rel) == delta[rel][0], 'rotation allocation input drift '+str(rel))
+            subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', transaction],
+                           cwd=scratch, check=True)
+            blobs.update(delta)
         for rel in originals:
             require(blob(scratch/rel) == blobs[rel][1], 'final output drift '+str(rel))
             entries[rel] = digest(scratch/rel)

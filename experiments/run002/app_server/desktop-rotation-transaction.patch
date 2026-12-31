@@ -1,0 +1,49 @@
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 2ef661544e408c363a6425b22fe8e65776c7cb9c..785899a70d081408d140acf9027cff1348376243 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -126 +126 @@
+-			status_t			_UpdateBackBuffer();
++			status_t			_UpdateBackBuffer(bool keepOld = false);
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 750fed7d66a9318d9e0bd4ff07b25bdba3bd2f7c..9b00fd9114c3d783d9482e312c001f185d8fd842 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -723,0 +724,2 @@
++		if (!_.IsLocked())
++			return B_BUSY;
+@@ -736 +738 @@
+-		status_t status = _UpdateBackBuffer();
++		status_t status = _UpdateBackBuffer(true);
+@@ -738 +740,3 @@
+-			// The back buffer has been replaced, by a blank one
++			// Failed allocation kept the old RAM drawing buffer. The
++			// attempted change still invalidates acceleration. Do not
++			// allocate again; redraw using the preserved buffer.
+@@ -740 +743,0 @@
+-			_UpdateBackBuffer();
+@@ -815 +818 @@
+-AccelerantHWInterface::_UpdateBackBuffer()
++AccelerantHWInterface::_UpdateBackBuffer(bool keepOld)
+@@ -831,7 +834,4 @@
+-	fBackBuffer.Unset();
+-
+-	fBackBuffer.SetTo(new(nothrow) MallocBuffer(width, height));
+-
+-	status_t status = fBackBuffer.IsSet()
+-		? fBackBuffer->InitCheck() : B_NO_MEMORY;
+-	if (status < B_OK) {
++	// A mode change may already have changed the front geometry. Preserve
++	// its original discard-on-failure behavior; only a rotation (unchanged
++	// front) can safely keep the previous drawing buffer until commit.
++	if (!keepOld)
+@@ -838,0 +839,3 @@
++	ObjectDeleter<RenderingBuffer> replacement(new(nothrow) MallocBuffer(width, height));
++	status_t status = replacement.IsSet() ? replacement->InitCheck() : B_NO_MEMORY;
++	if (status < B_OK)
+@@ -840 +842,0 @@
+-	}
+@@ -842 +844,2 @@
+-	memset(fBackBuffer->Bits(), 255, fBackBuffer->BitsLength());
++	memset(replacement->Bits(), 255, replacement->BitsLength());
++	fBackBuffer.SetTo(replacement.Detach());

@@ -67,6 +67,20 @@ def copy_sources(os_tree, files):
         shutil.copyfile(src, path)
 
 
+def stage_cursor_alpha(os_tree):
+    # The pinned stock cursor blends over an opaque back buffer, but only
+    # initializes RGB before copying full XRGB/RGBA words to the front.
+    # This two-line fix follows desktop-queue and has an exact blob guard.
+    rel = DRAWING / "HWInterface.cpp"
+    def blob():
+        return subprocess.check_output(["git", "hash-object", os_tree / rel], text=True).strip()
+    require(blob() == "3da90dbb1fff49f6b587c58b61c8b2ae1b579808", "cursor input drift")
+    patch = ["git", "apply", "--unidiff-zero", "--whitespace=error-all", SOURCE / "app_server/cursor-alpha.patch"]
+    subprocess.run([*patch, "--check"], cwd=os_tree, check=True)
+    subprocess.run(patch, cwd=os_tree, check=True)
+    require(blob() == "e1d3dc84780a5eda7bd211a9a9d1126a444ba41a", "cursor output drift")
+
+
 def stage(os_tree, output):
     files = sources()
     parent = COMPONENTS.parent / "Jamfile"
@@ -79,6 +93,7 @@ def stage(os_tree, output):
     patch = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/drawing/*"]
     subprocess.run([*patch, "--check", PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
     subprocess.run([*patch, PATCH, DESKTOP_PATCH], cwd=os_tree, check=True)
+    stage_cursor_alpha(os_tree)
     # Instrument the actual initialized compositor and accelerated queue in
     # this checkout only. The sampler patch uses the new drawing interface.
     sampler = ["git", "apply", "--whitespace=error-all", "--include=src/servers/app/Compositor.*",

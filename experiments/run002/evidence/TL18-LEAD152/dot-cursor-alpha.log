@@ -1,0 +1,2 @@
+REPRODUCED actual cursor blend + rotated CPU copy cases=24 pixels=1520 undefined_alpha=1520 GPU=NOT_RUN PANEL=NOT_RUN
+PASS actual cursor blend + rotated CPU copy cases=24 pixels=1520 undefined_alpha=0 GPU=NOT_RUN PANEL=NOT_RUN

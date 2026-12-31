@@ -418,7 +418,37 @@ struct Session {
 		return route.connected(controller,*trace.Get());
 	}
 
+	// This routine belongs exclusively to the isolated --suite-av process.
+	// Some cleanup APIs (target locks, roster disconnect, BLooper::Quit)
+	// wait internally and cannot be made bounded by timing only the join.
+	// Let a separate thread own all cleanup, and join it with one absolute
+	// deadline. The run() caller must _exit without destroying Session or
+	// its callbacks if this returns false while cleanup is still in flight.
 	bool close()
+	{
+		// Before Run(), the creator may still own the panel looper lock.
+		// Do not hand a partially constructed panel to another thread.
+		if (panel && !running) return false;
+		const bigtime_t start=system_time();
+		constexpr bigtime_t kCloseTimeout=10000000;
+		if (start<0 || start>INT64_MAX-kCloseTimeout) return false;
+		const bigtime_t end=start+kCloseTimeout;
+		const thread_id cleanup=spawn_thread(closeEntry,"N150 suite close",
+			B_NORMAL_PRIORITY,this);
+		if (cleanup<B_OK || resume_thread(cleanup)!=B_OK) return false;
+		status_t result=B_ERROR;
+		status_t err;
+		do err=wait_for_thread_etc(cleanup,B_ABSOLUTE_TIMEOUT,end,&result);
+		while (err==B_INTERRUPTED && system_time()<end);
+		return err==B_OK && result==B_OK;
+	}
+
+	static int32 closeEntry(void* context)
+	{
+		return static_cast<Session*>(context)->closeOwned() ? B_OK : B_ERROR;
+	}
+
+	bool closeOwned()
 	{
 		if (controller) {
 			if (!controller->Lock()) return false;

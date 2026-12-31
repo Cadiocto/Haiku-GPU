@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Compile the real optional and stock startup paths with instrumented host fixtures."""
 from pathlib import Path
+import hashlib
 import subprocess
 import os
 import sys
@@ -98,6 +99,14 @@ assert listing.read_bytes() == manifest.read_bytes()
 subprocess.run(['sha256sum', '--quiet', '-c', listing], cwd=profile, check=True)
 print('HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION='+str(int(late)))
 subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
+# The production cursor fix must survive both the explicit optional stage
+# and the automatic TL18 profile, including late/window overlays.
+cursor = Path('src/servers/app/drawing/HWInterface.cpp')
+expected = '2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a'
+for src, hashes in ((tree, manifest), (profile, listing)):
+    assert hashlib.sha256((src/cursor).read_bytes()).hexdigest() == expected
+    assert hashes.read_text().splitlines().count(expected+'  '+str(cursor)) == 1
+print('HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256='+expected)
 reject(flag)
 print(f'HOST_VERIFIED_STAGE=PASS original_files=27 optional_files={32 if late else 30} refused='
       +str(11 if late else 9)+' input_unchanged=1')

@@ -64,6 +64,22 @@ with tempfile.TemporaryDirectory() as work:
             assert "state=RECORDED" not in run.stdout
     print("AV_SESSION_HOST=PASS model_frames=400 negative=12 tamper_rejected=8 decoded_label_tests=1200 "
           "clock=MOCK media=MOCK closed=1 GPU=NOT_RUN")
+    for mode in ("close_timeout", "close_interrupt_timeout", "close_spawn_fail",
+                 "close_resume_fail", "close_worker_fail", "close_panel_unstarted",
+                 "close_interrupt_recover"):
+        run = sp.run([binary, mode], capture_output=True, text=True, timeout=5)
+        recovered = mode == "close_interrupt_recover"
+        assert run.returncode == (0 if recovered else 1), (mode, run.returncode, run.stdout, run.stderr[-512:])
+        assert run.stdout.count("N150_AV_RESULT ") == 1
+        expected = "state=RECORDED phase=complete closed=1" if recovered else "state=ERROR phase=close closed=0"
+        assert expected in run.stdout, (mode, run.stdout)
+        if mode in ("close_timeout", "close_interrupt_timeout"):
+            assert "N150_CLOSE_MODEL quarantine=1" in run.stderr and "owned_graph=1" in run.stderr
+        if not recovered:
+            assert "N150_TIMING_V1_END" not in run.stdout + run.stderr
+    print("AV_SESSION_CLOSE_HOST=PASS timeout=1 interrupt_expired=1 spawn_fail=1 resume_fail=1 "
+          "worker_fail=1 unstarted_panel=1 interrupt_recovered=1 native_ports=MOCK GPU=NOT_RUN")
+    sp.run([sys.executable, "-B", here/"check-av-close-watchdog.py", temp/"N150AVPlayback.h"], check=True)
     minutes = {}
     for mode, fps in (("ok", 24), ("ok", 30), ("ok", 60), ("delay", 30), ("cpu_missing", 30),
                       ("cpu_bad", 30), ("missing", 60), ("muted", 30), ("stale", 60),

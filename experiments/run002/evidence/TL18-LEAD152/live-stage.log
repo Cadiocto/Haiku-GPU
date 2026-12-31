@@ -1,0 +1,13 @@
+Component staging complete. 224 files inventoried.
+TL17_DESKTOP_STAGED 20 render service absent, CPU fallback
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  src/servers/app/drawing/HWInterface.cpp
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  /tmp/tmp.ED8hLvjoKq/os/src/servers/app/drawing/HWInterface.cpp
+TL18_DESKTOP_STAGED 23 frame ABI opt-in, GPU=NOT_RUN
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  src/servers/app/drawing/HWInterface.cpp
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  /tmp/tmp.ED8hLvjoKq/os/src/servers/app/drawing/HWInterface.cpp
+TL18_DESKTOP_RUN=STAGED MANUAL_ONLY DEVICE_OPEN=0 NATIVE_COMPILE=NOT_RUN
+TL18_LATE_ROTATION=STAGED ROTATION_CHANGED=0 PROBE=NOT_RUN
+TL18_VERIFIED_COMPOSITOR=STAGED files=32 SETTINGS_WRITTEN=0 GPU=NOT_RUN
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  src/servers/app/drawing/HWInterface.cpp
+2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a  /tmp/tmp.ED8hLvjoKq/os/src/servers/app/drawing/HWInterface.cpp
+32 /tmp/tmp.ED8hLvjoKq/desktop.sha256

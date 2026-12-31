@@ -1,0 +1,6 @@
+--- a/src/servers/app/drawing/HWInterface.cpp
++++ b/src/servers/app/drawing/HWInterface.cpp
+@@ -724,0 +725 @@
++					d[3] = 255; // blend over an opaque back buffer
+@@ -749,0 +751 @@
++					d[3] = 255; // blend over an opaque back buffer

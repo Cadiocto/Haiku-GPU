@@ -35,7 +35,7 @@ def methods(root):
         "round": part(app/"supplier/ProxyAudioSupplier.cpp",
                       "int64\nProxyAudioSupplier::_AudioFrameForTime(", "int64\nProxyAudioSupplier::_VideoFrameForTime("),
         "open": part(app/"Controller.cpp", "if (InitCheck() != B_OK) {\n\t\t",
-                     "\n}\n\n\nvoid\nController::PlayerActivated"),
+                     "\n}\n"),
     }
 
 

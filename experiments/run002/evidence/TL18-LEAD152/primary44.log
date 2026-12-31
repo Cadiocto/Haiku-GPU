@@ -1,0 +1,14 @@
+server16-uncompressed-draw-1 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-draw-17 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-texture-1 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-uncompressed-texture-17 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-cold-renew-draw-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-draw-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-texture-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-cold-renew-texture-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-storage-renew-draw-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-draw-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-texture-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-storage-renew-texture-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+RO_HASHES=3542 PRIMARY_HASHES=420 INDEPENDENT_CALLS=1 GPU=NOT_RUN RETIREMENT=NOT_RUN IDENTITY_AND_FIRST_READER_PIXELS=MODEL
+MUTATIONS_REFUSED=282/282 COLD_SAME_WRITER=4/4 COLD_READER_REFUSED=4/4

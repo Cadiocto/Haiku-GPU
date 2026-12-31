@@ -15,7 +15,8 @@ using bigtime_t=int64_t;
 using int32=int32_t;
 using uint64=uint64_t;
 using status_t=int;
-enum { B_OK, B_ERROR=-1, B_INTERRUPTED=-2, B_PHYSICAL_OUTPUT=1, B_BUFFER_CONSUMER=2,
+using thread_id=int;
+enum { B_OK, B_ERROR=-1, B_INTERRUPTED=-2, B_TIMED_OUT=-3, B_ABSOLUTE_TIMEOUT=1, B_NORMAL_PRIORITY=10, B_PHYSICAL_OUTPUT=1, B_BUFFER_CONSUMER=2,
     B_TIME_SOURCE=4, B_SYSTEM_MIXER=8, B_MEDIA_RAW_AUDIO=16, B_NO_BORDER_WINDOW_LOOK,
     B_NORMAL_WINDOW_FEEL, B_NOT_RESIZABLE, B_NOT_CLOSABLE, B_NOT_ZOOMABLE, B_AVOID_FOCUS,
     B_FOLLOW_NONE, B_YCbCr422, B_RGB32, B_RGBA32, B_QUIT_REQUESTED };
@@ -218,7 +219,7 @@ struct BWindow {
     virtual ~BWindow() { delete view; --windows; }
     virtual bool QuitRequested() { return false; }
     void AddChild(VideoView* v) { view=v; v->owner=this; }
-    int Run() const { return B_OK; }
+    int Run() const { return mode=="close_panel_unstarted" ? B_ERROR:B_OK; }
     bool Lock() const { return true; }
     void Unlock() {}
     void Show() {}
@@ -246,6 +247,42 @@ struct EventQueue {
     static void DeleteDefault() { --queues; }
 };
 int wait_for_thread(int,status_t* s) { *s=0; return B_OK; }
+// Model the outer qualification watchdog. The actual closeEntry invokes
+// the existing complete closeOwned method against the endpoint doubles.
+static int32 (*cleanupEntry)(void*);
+static void* cleanupContext;
+static bool cleanupStarted,cleanupActive;
+static unsigned cleanupWaits;
+static bigtime_t cleanupEnd;
+thread_id spawn_thread(int32 (*entry)(void*),const char* name,int priority,void* context) {
+    assert(!cleanupEntry && !strcmp(name,"N150 suite close") && priority==B_NORMAL_PRIORITY);
+    if (mode=="close_spawn_fail") return B_ERROR;
+    cleanupEntry=entry;cleanupContext=context;
+    return 17;
+}
+status_t resume_thread(thread_id thread) {
+    assert(thread==17 && cleanupEntry && !cleanupStarted);
+    if (mode=="close_resume_fail") return B_ERROR;
+    cleanupStarted=true;return B_OK;
+}
+status_t wait_for_thread_etc(thread_id thread,uint32_t flags,bigtime_t end,status_t* result) {
+    assert(thread==17 && flags==B_ABSOLUTE_TIMEOUT && cleanupStarted);
+    if (!cleanupWaits++) {cleanupEnd=end;assert(end-now==10000000);}
+    else assert(end==cleanupEnd);
+    if (mode=="close_timeout" || mode=="close_interrupt_timeout") {
+        assert(workers && windows && nodes && refs && queues);
+        now=end;
+        fprintf(stderr,"N150_CLOSE_MODEL quarantine=1 deadline=%lld owned_graph=1\n",(long long)end);
+        return mode=="close_timeout" ? B_TIMED_OUT:B_INTERRUPTED;
+    }
+    if (mode=="close_interrupt_recover" && cleanupWaits==1) {
+        now+=1;return B_INTERRUPTED;
+    }
+    cleanupActive=true;
+    *result=cleanupEntry(cleanupContext);
+    cleanupActive=false;
+    return B_OK;
+}
 struct Controller {
     inline static Controller* active=nullptr;
     N150PlaybackTrace* trace=N150PlaybackTrace::Create();
@@ -255,7 +292,7 @@ struct Controller {
     Controller() { assert(!active); active=this; ++workers; }
     ~Controller() { --workers; active=nullptr; }
     auto PlaybackTrace() { return trace; }
-    bool Lock() { return true; }
+    bool Lock() { return !(cleanupActive && mode=="close_worker_fail"); }
     void Unlock() {}
     void SetVolume(float v) { assert(v==0.25f); }
     void SetVideoTarget(void*) {}

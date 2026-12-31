@@ -36,6 +36,16 @@ struct RenderingBuffer {
     kit = replace(kit, 'struct Lock {', '''struct MallocBuffer : RenderingBuffer {
     MallocBuffer(uint32 w,uint32 h):RenderingBuffer(w,h,w) {}
 };
+// Only MallocBuffer allocations enter this local RAII fixture. The
+// production ObjectDeleter has the same SetTo/Detach ownership contract.
+template<class T> struct ObjectDeleter {
+    MallocBuffer* p;
+    explicit ObjectDeleter(MallocBuffer* v):p(v) {}
+    ~ObjectDeleter() { delete p; }
+    bool IsSet() const { return p!=nullptr; }
+    T* operator->() const { return p; }
+    MallocBuffer* Detach() { auto* v=p; p=nullptr; return v; }
+};
 struct BackSlot {
     RenderingBuffer& ref;
     bool valid=true;
@@ -64,13 +74,13 @@ struct Lock {''')
     BackSlot fBackBuffer{back};
     status_t SetRotation(int32 degrees);
     int32 Rotation() const { return fRotation; }
-    status_t _UpdateBackBuffer();
+    status_t _UpdateBackBuffer(bool keepOld = false);
     void _NotifyFrameBufferChanged() { ++notifications; }
     ServerCursorReference Cursor() { return {}; }
     void SetCursor(void*) { ++cursorUpdates; }''')
     kit = replace(kit, '#include "accelerant.inc"',
                   method(interface, 'bool\nHWInterface::IsValidRotation(')
-                  +method(accel, 'status_t\nAccelerantHWInterface::_UpdateBackBuffer()')
+                  +method(accel, 'status_t\nAccelerantHWInterface::_UpdateBackBuffer(bool keepOld)')
                   +method(accel, 'status_t\nAccelerantHWInterface::SetRotation(')
                   +'#include "accelerant.inc"')
     kit = replace(kit, 'struct Desktop {', '''struct BitmapManager {

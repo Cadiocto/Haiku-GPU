@@ -1,0 +1,135 @@
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=0
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused=9 input_unchanged=1
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+POLICY angle=90 off_stock_saved_safe_mode_no_probe=20
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=0
+app_server: desktop is not composited
+REFUSE angle=90 unqualified=10 init_failed=1
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu stream_lost=1
+COMPOSE angle=90 split=2 cpu_pixels=3634 loss=lost_reply cpu_continues=1 replay=0
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu binding_lost=1
+COMPOSE angle=90 split=2 cpu_pixels=3634 loss=remap cpu_continues=1 replay=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+POLICY angle=270 off_stock_saved_safe_mode_no_probe=20
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_start verified=0 enabled=0
+app_server: desktop is not composited
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=0
+app_server: desktop is not composited
+REFUSE angle=270 unqualified=10 init_failed=1
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu stream_lost=1
+COMPOSE angle=270 split=2 cpu_pixels=3634 loss=lost_reply cpu_continues=1 replay=0
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 compose_start verified=1 enabled=1
+app_server: desktop is composited
+app_server TL18 compose_cpu binding_lost=1
+COMPOSE angle=270 split=2 cpu_pixels=3634 loss=remap cpu_continues=1 replay=0
+HOST_VERIFIED_COMPOSITOR=PASS panel_pixels=5093600 IOCTL=WRAPPED SETTINGS_WRITTEN=0 GPU=NOT_RUN

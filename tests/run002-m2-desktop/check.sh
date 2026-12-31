@@ -20,6 +20,7 @@ python3 -B "$m/emit.py" "$work"
 app=("$base/app_server/"{N150TiledRenderer,N150ScreenDamage}.cpp)
 if [[ -n $pin ]]; then
     python3 -B "$m/pinned.py" "$pin" "$work"
+    python3 -B "$m/check-cursor-alpha.py" "$pin/src/servers/app/drawing/HWInterface.cpp"
     "${cxx[@]}" "$m/pinned.cpp" "${app[@]}" -o "$work/pinned"
     "$work/pinned"
 fi

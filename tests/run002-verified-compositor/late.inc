@@ -167,11 +167,17 @@ void turns(int first,int failure)
 		draw(NoFailure);
 		assert(!t.failed && t.issued==4);
 	} else {
-		// SetRotation rolls back with another buffer after allocation failure.
+		// Allocation failure keeps the last CPU buffer/pixels but still
+		// invalidates the acceleration epoch. No second allocation.
 		failAllocation=1;
 		const auto writes=d.saved;
+		const auto epoch=hw.fDesktopGeneration;
+		const auto* pixels=hw.back.Bits();
+		const auto old=hw.back.data;
 		assert(d.SetScreenRotation(0,other)==B_NO_MEMORY && hw.fRotation==first);
 		assert(!bitmap.paused && !d.suspended && d.saved==writes && !failAllocation);
+		assert(hw.fBackBuffer.IsSet() && hw.back.Bits()==pixels && hw.back.data==old);
+		assert(hw.fDesktopGeneration==epoch+1 && !hw.fPendingDesktop);
 		draw(NoFailure);
 		assert(!t.failed && t.issued==4);
 	}

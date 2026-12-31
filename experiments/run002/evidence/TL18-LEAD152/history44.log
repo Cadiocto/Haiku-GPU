@@ -1,0 +1,5 @@
+server16-storage-renew-draw-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-draw-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+HISTORY=4/4 CHANGES_REFUSED=52/52 WRITER6=NOT_SUBMITTED GPU=NOT_RUN

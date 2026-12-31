@@ -1,0 +1,1 @@
+Window №39 run 52994812175 job 164086161486 SUCCESS; artifact 18341956761 86,319 bytes SHA-256 7efaa0e50d06f88055b9401238b6fd22388c574788c27d2910991130fde21104, CRC+21 sums PASS. Exact source 54a57e8ff46d20db270e6db5cde759ff1d40e654 tree 37e5fc3476f8dbd068a2ac7b56b6b055c5552fa3. CPU Xvfb/fixture only; GPU, actual panel/audio NOT_RUN.

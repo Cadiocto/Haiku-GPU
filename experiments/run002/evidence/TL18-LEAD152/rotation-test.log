@@ -1,0 +1,8 @@
+before
+allocation_failure_cases=4 old_contents_LOST
+denied_write_lock=OLD_MUTATION
+rotation_success_and_mode_controls=PASS GPU=NOT_RUN PANEL=NOT_RUN
+after
+allocation_failure_cases=4 old_contents_preserved
+denied_write_lock=refused
+rotation_success_and_mode_controls=PASS GPU=NOT_RUN PANEL=NOT_RUN
