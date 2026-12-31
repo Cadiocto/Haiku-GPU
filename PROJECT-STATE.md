@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · приёмка №149 · Iris №42 · решения для Dot · Live HOLD
+
+Технический итог №149 и отдельной CPU-проверки №42. Dot получил решения по жизненному циклу экрана и многокадровому Iris. Разработка продолжается. Полноценная активация одним действием ещё требует кода. Исправление идентичности видеокадра подтверждено на модели. На физическом N150 по-прежнему подтверждены только внеэкранные операции BCS0 №114/115. Остаются обычные окна, композиция, GL, аппаратные H.264/HEVC/VP9/AV1 и плавность со звуком. Сохранить RC2. Следующий общий Live после устранения воспроизводимых программных блокеров.
+
+[Решение и поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/README-RU.md) · [Запуск](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/01-ACTIVATION-RU.md) · [Iris](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/02-IRIS-RU.md) · [Команды](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/TESTS-RU.md) · [№42](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52914338388)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · тимлид · после №149 · уточнение стенда Iris
 
 Диагностика двух оставшихся ограничений. Исследовательский стенд Iris дополнен сочетанием нативной политики памяти и обычного noccs,nofc. Отправки на физический GPU не выполнялись. Установленный RC2 не менялся. [Методика](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/STORAGE-RU.md).

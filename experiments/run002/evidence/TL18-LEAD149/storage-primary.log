@@ -1,0 +1,5 @@
+server16-storage-renew-draw-1 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[7]=4096@0x7effcf4000(expected=8192@0x7effcf2000)
+server16-storage-renew-draw-17 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[7]=4096@0x7effcf4000(expected=8192@0x7effcf2000)
+server16-storage-renew-texture-1 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[5]=65536@0x7effcd7000(expected=262144@0x7effc80000) BO[7]=16384@0x7effcd3000(expected=262144@0x7effc40000) BO[8]=4096@0x7effcd2000(expected=8192@0x7effce4000)
+server16-storage-renew-texture-17 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[5]=65536@0x7effcd7000(expected=262144@0x7effc80000) BO[7]=16384@0x7effcd3000(expected=262144@0x7effc40000) BO[8]=4096@0x7effcd2000(expected=8192@0x7effce4000)
+RO_HASHES=1176 PRIMARY_HASHES=140 GPU=NOT_RUN RETIREMENT=NOT_RUN IDENTITY_AND_FIRST_READER_PIXELS=MODEL

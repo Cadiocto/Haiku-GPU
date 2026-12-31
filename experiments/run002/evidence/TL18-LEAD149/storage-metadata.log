@@ -1,0 +1,5 @@
+FILE_TRACE server16-storage-renew-draw-1.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=1600 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-storage-renew-draw-17.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=1600 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-storage-renew-texture-1.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=144 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-storage-renew-texture-17.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=144 METADATA_ONLY=1 GPU=NOT_RUN
+CAPTURED_FILE_REPLAY=PASS traces=4 requests=140 refused=72 malformed=16 MODEL_RETIREMENT=1 COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN

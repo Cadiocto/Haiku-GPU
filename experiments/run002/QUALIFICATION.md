@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · приёмка №149 · Iris №42 · решения для Dot · Live HOLD
+
+Native №149 PASS, Live SKIPPED. Iris №41, окна №35, корпус видео и модель анализа архива PASS. CPU №42 e9b5f969 PASS, артефакт 18309386362 проверен. Новые storage-renew 4 × 35, 72 неверные зависимости, 16 malformed, 1176 входных объектов. Штатный primaryWrites в этих трассах отказывает на №3, экспериментальный эталон первого кадра отказывает на №6. В модели передачи управления подтверждена граница до TAKE с RAM без предварительного clone. Bind проверен с заглушкой, полный сервис, фактическое исполнение на устройстве, scanout и звук NOT_RUN. Разрешена разработка согласованных решений, физический HOLD сохраняется.
+
+[Решение и поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/README-RU.md) · [Запуск](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/01-ACTIVATION-RU.md) · [Iris](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/02-IRIS-RU.md) · [Команды](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/TESTS-RU.md) · [№42](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52914338388)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · тимлид · после №149 · уточнение стенда Iris
 
 №149 компоненты, Iris №41 и окна №35 по SHA приняты. Изменены только настройки CPU capture и материалы проверки. На старой базе проверены 256 условий выделения и сохранение 20 сценариев, новый захват ожидается. Аппаратные статусы без повышения. [Методика](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/STORAGE-RU.md).

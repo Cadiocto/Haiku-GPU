@@ -1,0 +1,41 @@
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=WAIT reason=pending seq=2 target=3 timeout_ns=250000000
+N150_VLD_FAILURE stage=BIND reason=reply rc=0 errno=0 seq=0 target=0
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=65
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=65
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=65 timeout_ns=18446744073709551615
+N150_VLD_FAILURE stage=WAIT reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=SUBMIT reason=ioctl rc=-1 errno=2 seq=1 target=2
+N150_VLD_FAILURE stage=READ reason=reply rc=0 errno=0 seq=1 target=2
+N150_VLD_FAILURE stage=WAIT reason=decode seq=1 target=2 timeout_ns=18446744073709551615
+FRAME_IDENTITY_CASE case=0 rc=0 waits=1 offers=1
+FRAME_IDENTITY_CASE case=1 rc=-5 waits=1 offers=0
+FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+FRAME_IDENTITY_CASE case=3 rc=-5 waits=1 offers=0
+FRAME_IDENTITY_CASE case=4 rc=-5 waits=1 offers=0
+FRAME_IDENTITY_CASE case=5 rc=-1094995529 waits=0 offers=0
+FRAME_IDENTITY_CASE case=6 rc=-5 waits=1 offers=1
+FRAME_IDENTITY_CASE case=7 rc=0 waits=1 offers=1
+PASS renku_iHD DPB controls: 4 codecs, 22 submissions, 30 bad refs + 4 stale binds rejected, 8 blocked writes, P/B retired, VCS=NOT_RUN
+PASS VP9/AV1 VA cleanup after 8 transport losses, no replay, fd owns retirement VCS=NOT_RUN
+PASS renku_iHD controls: BCS-only, mask, geometry, target, oversized slice, busy, stale, lost submit, short read, retired error. VCS=NOT_RUN
+PASS VLD worker rejects reentrant offer/retire, foreign ack, pool drift, invalid crop and frame metadata changes during WAIT/offer/retire; SYNTHETIC=1 VCS=NOT_RUN
+COPYBACK_IDENTITY PASS mutated=0 payload=15360 completion=1 SYNTHETIC=1 VCS=NOT_RUN
+COPYBACK_IDENTITY PASS mutated=1 payload=0 completion=0 SYNTHETIC=1 VCS=NOT_RUN
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=2
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=3
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=4
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=5
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=6
+BASELINE_148_IDENTITY_FAILURE_REPRODUCED case=7
+COPYBACK_IDENTITY BASELINE_WRONG_BYTES mutated=1 payload=15360 completion=0 SYNTHETIC=1 VCS=NOT_RUN

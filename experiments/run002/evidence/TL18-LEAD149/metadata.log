@@ -1,0 +1,9 @@
+FILE_TRACE server16-uncompressed-draw-1.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=1600 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-uncompressed-draw-17.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=1600 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-uncompressed-texture-1.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=2544 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-uncompressed-texture-17.txt requests=35 seq5_reader_bytes=1288 seq6_writer_bytes=2544 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-cold-renew-draw-1.txt requests=35 seq5_reader_bytes=1680 seq6_writer_bytes=2464 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-cold-renew-draw-17.txt requests=35 seq5_reader_bytes=1680 seq6_writer_bytes=2464 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-cold-renew-texture-1.txt requests=35 seq5_reader_bytes=1680 seq6_writer_bytes=1624 METADATA_ONLY=1 GPU=NOT_RUN
+FILE_TRACE server16-cold-renew-texture-17.txt requests=35 seq5_reader_bytes=1680 seq6_writer_bytes=1624 METADATA_ONLY=1 GPU=NOT_RUN
+CAPTURED_FILE_REPLAY=PASS traces=8 requests=280 refused=144 malformed=32 MODEL_RETIREMENT=1 COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN

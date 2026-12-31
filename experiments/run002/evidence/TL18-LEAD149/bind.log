@@ -1,0 +1,7 @@
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=bind-ok ioctl=OK clone_live=1 callback=OK
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=bind-refused ioctl=OK clone_live=1 callback=REFUSED
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=copyout ioctl=ERROR clone_live=0 callback=NONE
+CLONE_ABI_IS_NOT_ACTIVATION=YES SERVICE=STUB PRESENT=NOT_RUN GPU=NOT_RUN

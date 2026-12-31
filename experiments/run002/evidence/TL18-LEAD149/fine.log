@@ -1,0 +1,2 @@
+uncompressed traces=4 requests=140 reader=17/1 writer=16/1 rejected=64 ANALYSIS_ONLY=1 GPU=NOT_RUN
+cold-renew traces=4 requests=140 reader=17/1 writer=16/1 rejected=64 ANALYSIS_ONLY=1 GPU=NOT_RUN

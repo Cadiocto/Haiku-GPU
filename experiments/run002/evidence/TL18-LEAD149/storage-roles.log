@@ -1,0 +1,17 @@
+target BO[7] in RO[5]+160 0x7effcf2000 0x7effcf4000
+draw 1 writer3_same_batch=YES first_RO_diff=BO[5]+161 byte=20->40
+  uncompressed frame1:7->5@h24(12) frame2:7->6@h24(12) frame5:7->6@h26(11) frame13:7->6@h24(12)
+  storage-renew frame1:7->5@h24(12) frame2:7->6@h24(12) frame5:7->6@h43(12) frame9:7->6@h52(12) frame13:7->6@h61(12)
+target BO[7] in RO[5]+160 0x7effcf2000 0x7effcf4000
+draw 17 writer3_same_batch=YES first_RO_diff=BO[5]+161 byte=20->40
+  uncompressed frame1:7->5@h24(12) frame2:7->6@h24(12) frame5:7->6@h26(11) frame13:7->6@h24(12)
+  storage-renew frame1:7->5@h24(12) frame2:7->6@h24(12) frame5:7->6@h43(12) frame9:7->6@h52(12) frame13:7->6@h61(12)
+target BO[5] in RO[6]+160 0x7effc80000 0x7effcd7000
+texture 1 writer3_same_batch=YES first_RO_diff=BO[6]+161 byte=00->70
+  uncompressed frame1:5->5@h24(12) frame2:11->6@h24(15)
+  storage-renew frame1:5->5@h24(12) frame2:6->6@h24(12)
+target BO[5] in RO[6]+160 0x7effc80000 0x7effcd7000
+texture 17 writer3_same_batch=YES first_RO_diff=BO[6]+161 byte=00->70
+  uncompressed frame1:5->5@h24(12) frame2:11->6@h24(15)
+  storage-renew frame1:5->5@h24(12) frame2:6->6@h24(12)
+SCOPE=RO_COMPARISON_AND_SURFACE_METADATA GPU=NOT_RUN

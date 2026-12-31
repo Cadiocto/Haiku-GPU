@@ -1,0 +1,9 @@
+server16-uncompressed-draw-1 RO=286 independent_primaryWrites=11111000000000000000000000000000000
+server16-uncompressed-draw-17 RO=286 independent_primaryWrites=11111000000000000000000000000000000
+server16-uncompressed-texture-1 RO=309 independent_primaryWrites=11111000000000000000000000000000000
+server16-uncompressed-texture-17 RO=309 independent_primaryWrites=11111000000000000000000000000000000
+server16-cold-renew-draw-1 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[7]=4096@0x7effcf4000(expected=8192@0x7effcf2000)
+server16-cold-renew-draw-17 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[7]=4096@0x7effcf4000(expected=8192@0x7effcf2000)
+server16-cold-renew-texture-1 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[5]=65536@0x7effcd7000(expected=262144@0x7effc80000) BO[7]=16384@0x7effcd3000(expected=262144@0x7effc40000) BO[8]=4096@0x7effcd2000(expected=8192@0x7effce4000)
+server16-cold-renew-texture-17 RO=294 independent_primaryWrites=11010000000000000000000000000000000 BO[5]=65536@0x7effcd7000(expected=262144@0x7effc80000) BO[7]=16384@0x7effcd3000(expected=262144@0x7effc40000) BO[8]=4096@0x7effcd2000(expected=8192@0x7effce4000)
+RO_HASHES=2366 PRIMARY_HASHES=280 GPU=NOT_RUN RETIREMENT=NOT_RUN IDENTITY_AND_FIRST_READER_PIXELS=MODEL

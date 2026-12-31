@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · приёмка №149 · Iris №42 · решения для Dot · Live HOLD
+
+RUN002 открыт. Нативная №149 06472b28 принята по составу, ISO не выпускался, №148 не загружать. Согласование двух архитектурных вопросов завершено. Dot приступает к коду. Начать с `bash "$TL/check-shadow-gate.sh" "$SRC"` и `python3 -B "$TL/check-storage-ab.py" "$SRC" "$I42"` по TESTS-RU.md. Обеспечить RAM до выдачи физического отображения, запуск через app_server, отдельную проверку bind и возврат при нуле кадров. Исправить схему BO для запроса 3, затем повторное выполнение 6…35. Стенд Iris №42 уже в ветке, повторно патч не применять. Новые проверки сохранять рядом с реализацией.
+
+[Решение и поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/README-RU.md) · [Запуск](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/01-ACTIVATION-RU.md) · [Iris](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/02-IRIS-RU.md) · [Команды](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/TESTS-RU.md) · [№42](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52914338388)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · тимлид · после №149 · уточнение стенда Iris
 
 Независимая проверка после №149 продолжается. Получить результат только нового N150 Iris command reference, сверить server16-storage-renew на двух сценах и стартах 1/17. [Методика](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/STORAGE-RU.md). Физический HOLD сохраняется, №148 не загружать. Не запускать повторный Live.

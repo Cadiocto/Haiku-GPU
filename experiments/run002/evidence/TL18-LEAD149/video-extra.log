@@ -1,0 +1,14 @@
+height FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+crop_left FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+crop_top FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+crop_bottom FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+range FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+primaries FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+transfer FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+chroma FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+picture_type FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+flags FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+best_effort_timestamp FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+pts FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+duration FRAME_IDENTITY_CASE case=2 rc=-5 waits=1 offers=0
+METADATA_WAIT=PASS cases=13 SYNTHETIC=1 VCS=NOT_RUN

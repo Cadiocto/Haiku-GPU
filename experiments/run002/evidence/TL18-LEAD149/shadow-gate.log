@@ -1,0 +1,9 @@
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=shadow rotated_pixels=16 clone=0 TAKE=OK CONFIRM=OK PICTURE=OK FINISH=OK
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=busy_writer TAKE=WRITER
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=short-clone no_live_clone=1 shared=1 TAKE=ALIAS
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+case=copyout no_live_clone=1 shared=1 TAKE=ALIAS
+SHADOW_BOUNDARY=PASS HOST_RAM_ONLY=1 DEVICE=NOT_RUN SERVICE=NOT_RUN GPU=NOT_RUN

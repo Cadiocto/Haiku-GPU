@@ -1,0 +1,12 @@
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+DESKTOP_BOOT_FIXTURE=KNOWN_LIMIT session=valid auto_gets=1 auto_starts=1 clone_rotation=OK reopen=OK post_share_take=REFUSED post_reopen_take=REFUSED SERVICE_WORK=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+DESKTOP_BOOT_FIXTURE=KNOWN_LIMIT session=sid-missing auto_gets=0 auto_starts=0 clone_rotation=OK reopen=OK post_share_take=REFUSED post_reopen_take=REFUSED SERVICE_WORK=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+DESKTOP_BOOT_FIXTURE=KNOWN_LIMIT session=sid-short auto_gets=0 auto_starts=0 clone_rotation=OK reopen=OK post_share_take=REFUSED post_reopen_take=REFUSED SERVICE_WORK=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+DESKTOP_BOOT_FIXTURE=KNOWN_LIMIT session=sid-zero auto_gets=0 auto_starts=0 clone_rotation=OK reopen=OK post_share_take=REFUSED post_reopen_take=REFUSED SERVICE_WORK=0 GPU=NOT_RUN

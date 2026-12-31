@@ -1,0 +1,22 @@
+native 52900614763 5b50ab7ec3111d72ab0a7e537724b8d5d7e1517da2caabe72a8a566998a1f239 CRC=OK source=06472b28
+i41 52900614766 34e79d6691e34bac7383907ac4cf8fbebc60527a018b2b65b83540019292d1ae CRC=OK source=06472b28
+win 52900614759 084b895efc1b120f243d242f36b23f466183cc817a0b938678ce1db431a221f5 CRC=OK source=06472b28
+native/native-components/HOST.sha256 10 OK
+native/native-components/OUTPUTS.sha256 9 OK
+native/native-mesa/MESA.sha256 17 OK
+native/native-iris/IRIS.sha256 7 OK
+native/native-direct/DIRECT.sha256 23 OK
+native/native-desktop/desktop-elf.sha256 7 OK
+native/native-desktop/private-object.sha256 1 OK
+native/native-components/media/MEDIA.sha256 6 OK
+native/native-components/media/PLAYER.sha256 3 OK
+native/native-components/media/DECODER.sha256 3 OK
+native/native-components/media/DIRECT-HEADERS.sha256 1 OK
+i41/SHA256SUMS 160 OK
+win/SHA256SUMS 7 OK
+win/clips/SHA256SUMS 14 OK
+a69ab69bd543758ce6fb2020aa7a99f2a843aad73f80e5080bd98fd12ddbe886  worker.h
+ELF 64-bit LSB shared object, x86-64
+CAPTURED_FILE_REPLAY=PASS traces=8 requests=280 refused=144 malformed=32 MODEL_RETIREMENT=1 COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN
+PASS 7 clips, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+ARTIFACTS=PASS GPU=NOT_RUN LIVE=NOT_BUILT
