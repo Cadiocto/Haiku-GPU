@@ -1,0 +1,94 @@
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=3110400 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=6220800 close=OK
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=42 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=384 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=43 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=768 close=OK
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=44 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=45 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=46 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=47 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=48 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=49 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=50 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=51 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=9216 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=52 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=53 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=54 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT open=OK codec=HEVC_IP worker=55 output=RAM submit=NOT_RUN
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=4608 close=FAIL
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_STOP sample=0 selected=0 repeated_stop=1
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_LATE sample=1 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=1 selected=1 repeated_stop=0
+DIRECT_LATE sample=2 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=2 selected=1 repeated_stop=0
+DIRECT_LATE sample=3 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=3 selected=1 repeated_stop=0
+DIRECT_LATE sample=4 rc=-5 width=0 height=0 pending=0 frames=3
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=4 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=5 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=FAIL
+DIRECT_STOP sample=6 selected=1 repeated_stop=0
+N150_MEDIAKIT source=private-va frames=0 ram_bytes=0 close=FAIL
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+DIRECT_STOP sample=0 selected=0 repeated_stop=1
+N150_MEDIAKIT source=private-va frames=3 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+HELD_PASS op=stop+launch sample=20 reopened=1 selected_at_end=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=OK
+HELD_PASS op=seek sample=20 reopened=1 selected_at_end=0
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=stop+launch sample=21 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=seek sample=21 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=stop+launch sample=22 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=seek sample=22 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=stop+launch sample=23 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=seek sample=23 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=stop+launch sample=24 reopened=0 selected_at_end=1
+N150_MEDIAKIT source=private-va frames=1 ram_bytes=0 close=FAIL
+HELD_PASS op=seek sample=24 reopened=0 selected_at_end=1
+v1 UINT32_MAX REFUSED, client CPU bytes=0
+COPYBACK bits=8 bytes=3110400 read_calls=71 largest_request=2073600 GPU=NOT_RUN
+COPYBACK bits=10 bytes=6220800 read_calls=169 largest_request=4147200 GPU=NOT_RUN
+PASS v3 3 good then 8 late faults, previous Y+UV intact, no reissue or reopen
+PASS v2 held frame close via stop+launch / seek, new pool 32x32x8 to 48x32x10 and four close faults
+PASS v2 3 good then metadata/Close/exit faults, no false frame or reopen; pre-Open refusal and clean reopen allowed
+PASS v3 NV12/P010, stale serial, wrong ABI, wrong length and truncated completion refused
+PASS v1 payload and allocation checks, NV12/P010, row padding, truncated Y/UV, VA zero to token 2

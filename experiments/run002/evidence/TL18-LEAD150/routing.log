@@ -1,0 +1,17 @@
+angle=90 path=screen rects=1 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=90 path=stripes rects=2 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=90 path=cursor rects=4 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2303937
+angle=90 path=overlap rects=2 direct=0 add=2 bulk=1 flush=1 full=1 pixels=2304000
+angle=90 path=full-union rects=2 direct=0 add=2 bulk=0 flush=1 full=1 pixels=2304000
+angle=90 path=one-pixel-hole rects=2 direct=0 add=2 bulk=0 flush=1 full=0 pixels=2303999
+angle=90 path=direct-limit rects=16 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=90 path=above-limit rects=17 direct=0 add=17 bulk=0 flush=1 full=1 pixels=2304000
+angle=270 path=screen rects=1 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=270 path=stripes rects=2 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=270 path=cursor rects=4 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2303937
+angle=270 path=overlap rects=2 direct=0 add=2 bulk=1 flush=1 full=1 pixels=2304000
+angle=270 path=full-union rects=2 direct=0 add=2 bulk=0 flush=1 full=1 pixels=2304000
+angle=270 path=one-pixel-hole rects=2 direct=0 add=2 bulk=0 flush=1 full=0 pixels=2303999
+angle=270 path=direct-limit rects=16 direct=1 add=0 bulk=0 flush=0 full=0 pixels=2304000
+angle=270 path=above-limit rects=17 direct=0 add=17 bulk=0 flush=1 full=1 pixels=2304000
+PRESENT_COMPLETED=PASS cases=32 exact_bytes=1 single_fence=1 HOST_RAM=1 GPU=NOT_RUN PANEL=NOT_RUN

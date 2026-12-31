@@ -1,0 +1,1 @@
+PASS suite Tracker, CLI, unique signature, concurrent launch, 18 UTF-8 result lines, failed or cancelled child, retained results, real bash and ZIP32 structural/summary checks; 3 result states, 8 broken archives, 3 malformed summaries rejected. GUI=MODEL GPU=NOT_RUN

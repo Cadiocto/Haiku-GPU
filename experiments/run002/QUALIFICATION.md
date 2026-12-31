@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №150 · Live HOLD
+
+Native №150 PASS на 92cf3520, 87/87. Window №36 HOST PASS, 21/21. Исправление разбора статуса 350fcb67 проверено отдельно, 152/152. Три патча тимлида ещё не включены в нативную сборку. RAM-проверка сеанса на предложении — 4×5 заданий, далее отказ №6, восемь несовместимых пар и 282 искажения отклонены в отдельных тестах. GPU NOT_RUN. Для общего Live нужны подтверждённая пассивная загрузка, явное включение, возврат до и после первого кадра, проверка продолжения Iris через действующие компоненты, проверяемые пути рабочего стола и видео. Полная физическая квалификация открыта.
+
+[Приёмка](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/01-DOT-RU.md) · [Тесты](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/TESTS-RU.md) · [№150](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52928409353)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №150 native PASS · Live HOLD
 
 Native №150 (87 SHA) и CPU №36 (7+14 SHA) PASS. Target execution=0, hardware untested; shell parser 350fcb6 152 host scenarios отдельно. Все реальные native source hashes совпадают; hardware/open activation criterion unchanged. GPU=NOT_RUN, scanout=UNMEASURED.

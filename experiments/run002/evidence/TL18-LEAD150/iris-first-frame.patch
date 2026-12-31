@@ -1,0 +1,114 @@
+--- a/experiments/run002/rcs/RcsContext.cpp
++++ b/experiments/run002/rcs/RcsContext.cpp
+@@ -488,6 +488,63 @@
+ 	return true;
+ }
+ 
++// Mesa 236dab66a3, storage-renew, first frame only. Derive a second
++// immutable reference for the four roles at compile time. No submitted
++// bytes or addresses are used to construct either reference.
++struct StorageRole {
++	shared_ref::Object objects[12]{};
++	shared_ref::Line descriptors[5]{};
++	unsigned index;
++	bool valid;
++
++	constexpr StorageRole(const shared_ref::Object (&base)[12],unsigned desc)
++		: index(desc),valid(base[desc].count==(desc==5 ? 4u:5u) && !base[desc].write)
++	{
++		for (unsigned i=0;i<12;++i) objects[i]=base[i];
++		for (unsigned j=0;valid && j<base[desc].count;++j)
++			descriptors[j]=shared_ref::lines[base[desc].first+j];
++		objects[desc].first=0;
++	}
++
++	// Only the address qword of a declared surface may differ. The
++	// format, dimensions, pitch, tile mode, access and padding stay exact.
++	constexpr void surface(unsigned bo,unsigned offset,uint64_t va,unsigned size,
++		unsigned second=0)
++	{
++		auto& obj=objects[bo];
++		unsigned found=0;
++		for (auto& row:descriptors) {
++			if (row.offset+32!=offset && (!second || row.offset+32!=second)) continue;
++			if ((uint64_t(row.words[9])<<32 | row.words[8])!=obj.va) valid=false;
++			row.words[8]=uint32_t(va);
++			row.words[9]=uint32_t(va>>32);
++			++found;
++		}
++		if (found!=(second ? 2u:1u) || obj.count || size>obj.size) valid=false;
++		obj.va=va;
++		obj.size=size;
++	}
++};
++
++struct StorageProfile {
++	StorageRole drawOut{shared_ref::drawWriter,5},drawIn{shared_ref::drawReader,6};
++	StorageRole texOut{shared_ref::textureWriter,6},texIn{shared_ref::textureReader,6};
++
++	constexpr StorageProfile()
++	{
++		drawOut.surface(7,160,0x7effcf4000ULL,4096,224);
++		drawIn.surface(5,224,0x7effcf4000ULL,4096);
++		texOut.surface(5,160,0x7effcd7000ULL,65536);
++		texIn.surface(5,224,0x7effcd7000ULL,65536);
++		texOut.surface(7,224,0x7effcd3000ULL,16384);
++		texOut.surface(8,288,0x7effcd2000ULL,4096);
++	}
++};
++constexpr StorageProfile separateStorage{};
++static_assert(separateStorage.drawOut.valid && separateStorage.drawIn.valid
++	&& separateStorage.texOut.valid && separateStorage.texIn.valid,"check shared reference");
++constexpr unsigned kSeparateStorage=0x200u;
++
+ // Only the first frame in each of two fresh opens. No acceptance on
+ // length alone. Compare all private inputs and preserve the WA-only
+ // exception. The reader already contains its own retired cold prefix.
+@@ -497,8 +554,21 @@
+ 	const bool reader=job.sequence==5;
+ 	if ((!reader && job.sequence!=3) || job.slot || bool(job.previousCookie)!=reader
+ 		|| job.count!=12 || scratchOffset(job.objects[1])!=128) return false;
+-	const bool texture=reader ? job.objects[5].bytes==262144:job.bytes==1624;
+-	const auto* table=reader ? (texture ? textureReader:drawReader)
++	// Select a candidate from the target binding. Still require every
++	// object, descriptor byte and input below. The profile bit is retained
++	// across setup and checked by controlStep's sharedScene equality.
++	const auto matchesTarget=[&](unsigned i,const Object& o) {
++		const auto& b=job.objects[i];
++		return b.gpuVa==o.va && b.bytes==o.size && b.writable==o.write;
++	};
++	const auto& p=separateStorage;
++	const bool texture=reader
++		? (matchesTarget(5,textureReader[5]) || matchesTarget(5,p.texIn.objects[5]))
++		:job.bytes==1624;
++	const auto& role=reader ? (texture ? p.texIn:p.drawIn):(texture ? p.texOut:p.drawOut);
++	const unsigned out=reader || texture ? 5:7;
++	const bool separate=matchesTarget(out,role.objects[out]);
++	const auto* table=separate ? role.objects:reader ? (texture ? textureReader:drawReader)
+ 		:(texture ? textureWriter:drawWriter);
+ 	if (fine!=table[11].va || job.bytes!=(reader ? 1704u:texture ? 1624u:2464u)) return false;
+ 	uint32_t seed=0;
+@@ -515,12 +585,13 @@
+ 		} else if (!reader && texture && (i==7 || i==8)) {
+ 			if (i==7) seed=sharedUpload(b,1,0) ? 1:17;
+ 			if (!sharedUpload(b,seed,i-7)) return false;
+-		} else if (!exactInput(b,target,lines,!reader && !texture && i==3,17,seed))
++		} else if (!exactInput(b,target,separate && i==role.index ? role.descriptors:lines,
++			!reader && !texture && i==3,17,seed))
+ 			return false;
+ 	}
+ 	if (!seed) return false;
+ 	refs.aux=job.objects[10].gpuVa;
+-	refs.shared=seed|(texture ? 0x100u:0u);
++	refs.shared=seed|(texture ? 0x100u:0u)|(separate ? kSeparateStorage:0u);
+ 	scratch=job.objects[1].gpuVa+128;
+ 	return true;
+ }
+@@ -887,6 +958,7 @@
+ 				|| vm.expanded() || fResources.shared) return false;
+ 		} else {
+ 			if (!fResources.shared || !vm.independent(shared_ref::lines,sizeof(shared_ref::lines))
++				|| !vm.independent(&separateStorage,sizeof(separateStorage))
+ 				|| !vm.independent(shared_ref::drawWriter,sizeof(shared_ref::drawWriter))
+ 				|| !vm.independent(shared_ref::textureWriter,sizeof(shared_ref::textureWriter))
+ 				|| !vm.independent(shared_ref::drawReader,sizeof(shared_ref::drawReader))

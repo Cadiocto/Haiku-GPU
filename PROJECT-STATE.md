@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №150 · Live HOLD
+
+Принимаю компоненты №150 и подтверждённые программные исправления. Live в этом запуске пропущен. Предыдущий №148 по-прежнему HOLD. RC2 с поворотом сохранён. Единственное прежнее физическое подтверждение ускорения относится к отдельным внеэкранным операциям BCS0 №114/115. Полноценный рабочий стол на GPU, аппаратный OpenGL, композиция, H.264/HEVC/VP9/AV1 и плавность на панели ждут проверки. В варианте тимлида отдельно воспроизведено завершение первого кадра через код сеанса на RAM. Следом запуск по кнопке с возвратом и многокадровый Iris. Dot остаётся основным интегратором.
+
+[Приёмка](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/01-DOT-RU.md) · [Тесты](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/TESTS-RU.md) · [№150](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52928409353)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №150 native PASS · Live HOLD
 
 Исправления OpenGL/MediaPlayer/CPU-поворота/диалога собраны нативно, окно CPU №36 и полные локальные регрессии PASS. Реальная аппаратная приёмка по-прежнему только offscreen BCS0 №114/115; остальные направления не подтверждены физически. RC2 сохранён, Live HOLD.

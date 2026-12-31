@@ -1,0 +1,27 @@
+native 52928409353 62be34164b5d986695c067525f173d420b631d72bea1df16b158122e5ee7795b CRC=OK source=92cf3520
+win 52928409425 6cdd43bb30c01ba20dad5c22fff6a021fb201a85fd3579af28b43eb04ef1e954 CRC=OK source=92cf3520
+native/native-components/HOST.sha256 10 OK
+native/native-components/OUTPUTS.sha256 9 OK
+native/native-mesa/MESA.sha256 17 OK
+native/native-iris/IRIS.sha256 7 OK
+native/native-direct/DIRECT.sha256 23 OK
+native/native-desktop/desktop-elf.sha256 7 OK
+native/native-desktop/private-object.sha256 1 OK
+native/native-components/media/MEDIA.sha256 6 OK
+native/native-components/media/PLAYER.sha256 3 OK
+native/native-components/media/DECODER.sha256 3 OK
+native/native-components/media/DIRECT-HEADERS.sha256 1 OK
+win/SHA256SUMS 7 OK
+win/clips/SHA256SUMS 14 OK
+a69ab69bd543758ce6fb2020aa7a99f2a843aad73f80e5080bd98fd12ddbe886  worker.h
+ELF 64-bit LSB shared object, x86-64
+cdde00b10b8399858c88473f54f88c2aafd0f72a1e6d3d1e28d14ebf894e6d17  IrisClientApi.h (Iris+Direct)
+49022eb3a536359277bb659f4972039f1198f1702e6f98d5437b3139c9c82193  RcsGlExchange.h (Iris+Direct)
+a3bc170c715458e06b74cc0b920081abeef778845adf090a31bfc9182ae20871  src/servers/app/drawing/N150ScreenDamage.cpp
+e29634e91dd72f3578454214fac6e2f43f13c9a6ec7b6577de4ed108e596b0dd  src/servers/app/N150DesktopRun.cpp
+3e6134c18d32398c7bffe9ae7d0743d71c6637346da3326c39046cac5d4154cc  src/add-ons/media/plugins/ffmpeg/Run002StreamClient.h
+IMAGE=EXCLUDED
+HARDWARE=UNTESTED
+TARGET_PROGRAMS_EXECUTED=0
+PASS 7 clips, 112 CPU frames, 112 GL overlays, 1792 modeled BLTs in 112 LOADs, 224 RAM rotations and 448 held presents
+ARTIFACTS=PASS GPU=NOT_RUN LIVE=NOT_BUILT

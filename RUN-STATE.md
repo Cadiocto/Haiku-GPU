@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №150 · Live HOLD
+
+Контрольная точка Dot [1241ce1f](https://github.com/Cadiocto/Haiku-GPU/commit/1241ce1fc52c1993576ead05a7a6c58782f1d2c3). Компоненты №150 (92cf3520) приняты, №36 CPU PASS. Скрипт [350fcb67](https://github.com/Cadiocto/Haiku-GPU/commit/350fcb67f825e4932f2253b4995dc9e868c5437e) идёт после сборки, 152 сценария повторены. Патчи тимлида находятся только в experiments/run002/evidence/TL18-LEAD150. На их изолированной копии стенд сеанса завершает первый кадр и отклоняет №6 до выдачи ресурсов. Повторить bash replay-iris.sh BASE I42 из этого каталога на чистом срезе №150. Шаги Dot — доступный пользователю рабочий стол в RAM, явный start/bind и доказуемый возврат даже без кадров. Параллельно довести передачу между контекстами Iris через №6 и №7 до 35 заданий. Продолжить BCS0, приложения, композицию и все четыре кодека.
+
+[Приёмка](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/01-DOT-RU.md) · [Тесты](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/TESTS-RU.md) · [№150](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52928409353)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №150 native PASS · Live HOLD
 
 №150 вход 92cf352 native PASS, окно №36 CPU PASS, артефакты скачаны/сверены. 350fcb6 script-only последующий PASS 152 host, не упакован в №150. Следующий шаг — reviewed implementation trusted CPU presentation and explicit activation/return, native Iris resource/repeat validation; без ослабления защиты. Не делать новую нативную сборку неизменённого кода. №148 HOLD, нового Live нет, RUN002 открыт.

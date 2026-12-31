@@ -1,0 +1,13 @@
+llvmpipe case=control publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+llvmpipe case=timeout publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=1 returned=YES
+llvmpipe case=resize-before publish=YES read=YES same_name=YES width=8 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+llvmpipe case=resize-after publish=YES read=YES same_name=YES width=8 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+llvmpipe case=format-after publish=YES read=YES same_name=YES width=16 storage=RGB8 pixel=blue timeout_injected=0 returned=YES
+llvmpipe case=draw-none publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=red timeout_injected=0 returned=YES
+softpipe case=control publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=timeout publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=blue timeout_injected=1 returned=YES
+softpipe case=resize-before publish=YES read=YES same_name=YES width=8 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=resize-after publish=YES read=YES same_name=YES width=8 storage=RGBA8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=format-after publish=YES read=YES same_name=YES width=16 storage=RGB8 pixel=blue timeout_injected=0 returned=YES
+softpipe case=draw-none publish=YES read=YES same_name=YES width=16 storage=RGBA8 pixel=red timeout_injected=0 returned=YES
+OBSERVATION_ONLY=1 DRIVER=SOFTWARE GPU=NOT_RUN

@@ -1,3 +1,11 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №150 · Live HOLD
+
+Независимо проверил код Dot, [исходник №150](https://github.com/Cadiocto/Haiku-GPU/commit/92cf3520f473ec8bddb990ef7fb2230877f84f25) и два следующих коммита до [отчёта Dot](https://github.com/Cadiocto/Haiku-GPU/commit/1241ce1fc52c1993576ead05a7a6c58782f1d2c3). Архивы №150 и №36 скачаны повторно, CRC, SHA, tree, run, 87 и 7+14 сумм, выборочные сравнения исходников и staged Direct прошли. Live job SKIPPED. Команды и отдельные логи собраны в TESTS-RU.md. На Linux x86-64 с GCC 14.2 и UBSan получен rc=0 для verify-150.sh, check-suite.py, suite-system.py на 350fcb67 (152 сценария), дополнительных видео-, GL- и экранных проверок. В 768 парах штатного presentCompleted устойчивого ускорения не установлено.
+
+Новый воспроизводимый опыт с провайдером NativeRcsIrisSession на трассах №42. В исходнике 4/4 серий остановились на №3 после выдачи ресурсов. С отдельным предложением по первому кадру 4/4 дошли до отказа на №6 до выдачи ресурсов, по пять завершений и по одному возврату. replay-iris.sh rc=0, 282 отклонённых изменения и 8 несовместимых пар. Записываемые данные, завершения и устройство моделируются. Три патча опубликованы только для проверки и интеграции Dot. Драйвер, RC2 и CI при приёмке не менялись.
+
+[Приёмка](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/01-DOT-RU.md) · [Тесты](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD150/TESTS-RU.md) · [№150](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52928409353)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №150 native PASS · Live HOLD
 
 Native №150 SUCCESS job 163865001163, Live SKIPPED, CPU №36 SUCCESS. ZIP, 87+7+14 сумм совпали; реальные staged headers Direct/Iris и 2 desktop sources сверены. Full local CPU GL + headers/BView PASS. Поздний shell parser 350fcb6 отдельно проверен 152 host scenarios. Никакой физической приёмки. Не дублировать CI; первичные блокеры RAM/activation и native Iris request3/6 ещё открыты.

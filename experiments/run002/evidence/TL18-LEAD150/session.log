@@ -1,0 +1,4 @@
+server16-storage-renew-draw-1 input_hashes=294 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-draw-17 input_hashes=294 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-1 input_hashes=294 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-17 input_hashes=294 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN

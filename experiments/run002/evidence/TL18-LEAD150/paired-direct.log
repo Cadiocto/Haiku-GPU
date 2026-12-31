@@ -1,0 +1,7 @@
+angle=90 count=1 n=128 p50/p95 before_ns=2149781/3094947 candidate_ns=2185561/3881600
+angle=90 count=2 n=128 p50/p95 before_ns=2095136/3286215 candidate_ns=2191889/3399253
+angle=90 count=4 n=128 p50/p95 before_ns=2562409/6215183 candidate_ns=2602865/4516717
+angle=270 count=1 n=128 p50/p95 before_ns=2550861/4701598 candidate_ns=2491196/4585984
+angle=270 count=2 n=128 p50/p95 before_ns=2315203/4486135 candidate_ns=2408507/6034516
+angle=270 count=4 n=128 p50/p95 before_ns=2358664/5983107 candidate_ns=2388531/5403913
+PRESENT_COMPLETED=PASS HOST_RAM=1 GPU=NOT_RUN PANEL=NOT_RUN
