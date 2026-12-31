@@ -87,6 +87,9 @@ python3 -B "$here/../boot/media/stage-direct-video.py" "$stage" | tee "$out/stag
 python3 -B "$here/../boot/media/stage-direct-app.py" "$stage" | tee -a "$out/staging.log"
 python3 -B "$repo/tests/run002-stream/check-terminal-lifecycle.py" "$stage" \
     | tee "$out/terminal-lifecycle.log"
+# Guard the exact isolated suite's bounded terminal close before compiling.
+python3 -B "$repo/tests/run002-tl18-desktop/check-av-close-watchdog.py" \
+    "$stage/$player/N150AVPlayback.h" | tee "$out/suite-close-watchdog.log"
 inventory "$stage" >"$out/DIRECT-SOURCES.sha256"
 verify_sources() {
 	inventory "$os" | cmp "$out/original-sources.sha256" -

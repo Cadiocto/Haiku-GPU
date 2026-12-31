@@ -37,6 +37,11 @@ test -z "$(git -C "$os" status --porcelain)"
     printf 'PROFILE=N150_DESKTOP_SESSION\nIMAGE=EXCLUDED\nEXECUTION=NOT_RUN\n'
 } >"$out/inputs.txt"
 run=$repo/experiments/run002
+# The actual staged late profile must preserve CPU pixels and fallback
+# on ownership/rotation/allocation errors before native compilation.
+SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --late \
+    | tee "$out/verified-late-host.log"
+grep -q '^HOST_VERIFIED_COMPOSITOR=PASS .* GPU=NOT_RUN$' "$out/verified-late-host.log"
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
