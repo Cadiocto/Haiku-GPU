@@ -900,7 +900,15 @@ def terminal(files, codes, claims, owner):
     require(len(replies) == 1, 'release count')
     seq, elapsed, before = numbers(f'TL18_QUAL op=65542 ok=1 completed={P} elapsed_us={N} '
                                    f'gen={gen} client={client} completed_before={P}', replies[0], 'release')
-    last = lines(files, 'mixed-kernel.log' if 'mixed' in codes else 'kernel.log')
+    # Bind the return to every captured engine phase, not just the
+    # original or mixed-workload log. A diverging HCP/AVC snapshot must
+    # never leave an apparently verified release in the independent report.
+    last = lines(files, 'kernel.log')
+    for name in ('mixed-kernel.log', 'hcp-kernel.log', 'vld-start.log', 'vld-kernel.log'):
+        if name in files:
+            current = lines(files, name)
+            require(current[:len(last)] == last, 'release history changed '+name)
+            last = current
     final = lines(files, 'final.log')
     require(final[:len(last)] == last and len(last) < len(final), 'stale terminal snapshot')
     stop = one(final, 'N150_DESKTOP_END')

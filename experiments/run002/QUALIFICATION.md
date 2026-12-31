@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · повтор приёмки №148 и непротиворечивый возврат
+
+Iris #40: SHA и все записи PASS; Lead148 guard replay 8×35, first profile rejection 6, 1288 vs 1680 B, COMMAND_VALIDATION=NOT_RUN. Return synthetic 4 clean/4 missing refused. Terminal reviewer old accepted 3 divergent snapshots; new refuses 3; 14 archives, 204 negative, 12 boundaries PASS MODEL=1 GPU=NOT_RUN.
+
+[Вход 6fd37ef](https://github.com/Cadiocto/Haiku-GPU/commit/6fd37efd4a01162fc2e6d3bd1f27d03988de9837) · [разбор](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-RETURN-REPLAY-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №148 · ISO PASS · физический HOLD
 
 №148 b76af168. ISO SHA-256 e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad. Манифесты 162, 86 и 7+14, EFI, HPKG, 11 ELF, 36 VA + 5 ссылок, RC2 baseline 3/3 PASS. Модель shutdown 52 сценария, отчёты CI двух QEMU и 13 проб PASS, GPU NOT_RUN. Iris №40 × 8 — при благоприятных предыдущих завершениях изолированный профиль отклоняет запрос 6/35, проверка полных команд этим тестом не выполнялась. Возврат 4 положительных и 4 отрицательных синтетических примера PASS. На физическом N150 ранее подтверждены BCS0 вне экрана №114/115. Окна/композиция, RCS0, AVC I/P, HEVC и VP9 на №148 не проверены. B-кадры и AVP программно не завершены. До открытия теста возможна отправка BCS0. RUN002 OPEN.

@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · повтор приёмки №148 и непротиворечивый возврат
+
+После независимого HOLD #148 повторены 8/8 трасс Iris #40 (35 XREQ, первый изолированный отказ 6) и 4/4 отказа без RETURN. Устранена неоднозначность terminal независимого анализатора: все HCP/AVC кумулятивные снимки должны совпасть до отметки restored. Старый код принимал 3 противоречия; новый отвергает. Полный review-suite 14 архивов, 204 negative PASS.
+
+[Вход 6fd37ef](https://github.com/Cadiocto/Haiku-GPU/commit/6fd37efd4a01162fc2e6d3bd1f27d03988de9837) · [разбор](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/DOT-RETURN-REPLAY-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №148 · ISO PASS · физический HOLD
 
 Тимлид проверил исходники b76af168dd48ec9fbed5582053f9ed7c1940cc90, отчёт и журналы 4cb9b62c90c7ec10fa329555f7feb4b2549ac59b. Linux host, rc=0 для verify-148.py, check-iris-transitions.py, check-clean-return.sh, run002_native_stack.py, его 20 тестов и check-shutdown.py с UBSan. [Команды и входы](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/TESTS-RU.md). После применения SOURCE.patch к f88bcffc совпало 40/40 файлов. Полный ISO из артефакта 18274595994 прочитан и сверён, 323813376 байт, SHA-256 e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad. Два запуска QEMU проверены по отчётам CI. Восемь трасс Iris №40 воспроизвели отказ профиля при смене контекста 5 → 6. В коде есть автоматический BCS0 Fill до ярлыка. Физический запуск отложен. Текущий коммит добавляет отчёт, тесты, доказательства и четыре записи без изменений драйвера.

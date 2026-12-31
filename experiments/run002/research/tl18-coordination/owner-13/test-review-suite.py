@@ -211,6 +211,20 @@ def main(work):
             change('final.log', ' restored=1', ' restored=0', 'Release')
             change('final.log', 'N150_DESKTOP_END gen=73', 'N150_DESKTOP_END gen=74', 'Release')
             change('finish.log', ' client=4 ', ' client=5 ', 'Release')
+            # Diverge only one later phase. Historically terminal()
+            # validated just mixed-kernel.log and could report restoration
+            # even when a later HCP/AVC capture contradicted final.log.
+            for checkpoint in ('hcp-kernel.log','vld-start.log','vld-kernel.log'):
+                changed = work/'diverging-release.zip'
+                rows = baseline[checkpoint].splitlines(True)
+                assert rows and rows[0].strip()
+                rows[0] = rows[0].rstrip('\n')+' stale_snapshot=1\n'
+                with zipfile.ZipFile(changed, 'w') as archive:
+                    for name, data in baseline.items():
+                        archive.writestr(name, ''.join(rows) if name==checkpoint else data)
+                bad = cli(changed, 1)
+                assert 'release' not in bad and 'Release' in bad['rejected'], (checkpoint,bad)
+                rejected += 1
             change('kernel.log', 'slot=0 bytes=2464', 'slot=1 bytes=2464')
             assert checks['VCS0 IP']['vd0']['serial'] == 3 and checks['h264-ip']['vd0']['serial'] == 11
             assert 'RCS0' in checks and 'GL compute' in checks and result['services']['measured']
