@@ -1,0 +1,6 @@
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=0 native_N150_unverified=1
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=0 native_N150_unverified=1
+DESKVIDEO driver=swrast renderer=llvmpipe (LLVM 19.1.7, 256 bits)
+PASS software rejected as Iris

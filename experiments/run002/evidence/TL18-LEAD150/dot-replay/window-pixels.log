@@ -1,0 +1,2 @@
+PASS compact 1080p AVFrame exact: 8 matrices/ranges, odd pitch, reversed planes, crop transitions, short storage, private draw refusals and shader link fallback
+PASS Mesa window NV12/P010, BT.601/709, both ranges, 32 full scalar frames, 40 generic, 4 planar, 10 refusals, link fallback, IRIS=NOT_RUN

@@ -2,6 +2,7 @@
 # Sourced after the unmodified client-wait experiment. glWaitSync orders
 # the writer against the previous reader. No client wait, map or verdict.
 python3 -B "$here/server-series.py" "$src"
+sha256sum SeriesExchange.h server-source.cpp | sed "s/  /  five\//" >>"$out/client-derived-sha256.txt"
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
     server-source.cpp -ldl -o server-source
 for workload in draw texture; do
@@ -27,6 +28,7 @@ rm -f SeriesExchange.h server-source.cpp server-source
 (
     test ! -e /dev/dri && test ! -L /dev/dri || exit 77
     python3 -B "$here/server-series.py" "$src" --sixteen
+    sha256sum SeriesExchange.h server-source.cpp | sed "s/  /  sixteen\//" >>"$out/client-derived-sha256.txt"
     g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
         server-source.cpp -ldl -o server-source
     program=$PWD/server-source

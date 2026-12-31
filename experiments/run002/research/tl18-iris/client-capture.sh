@@ -3,7 +3,12 @@
 # Sourced at the end of capture.sh. Only the pinned control program is exported by capture.sh.
 test ! -e /dev/dri && test ! -L /dev/dri || exit 77
 src="$here/../../rcs"
+# Preserve exact userland state-query inputs and generators for every
+# new CPU-only capture. A historical trace is not proof of a later client.
+(cd "$src" && sha256sum iris-client.cpp IrisClientApi.h RcsGlExchange.h) >"$out/client-input-sha256.txt"
+(cd "$here" && sha256sum client-source.py series-reader.py server-series.py) >"$out/client-generators-sha256.txt"
 python3 -B "$here/client-source.py" client-source.cpp | tee "$out/client-source.txt"
+sha256sum client-source.cpp >"$out/client-derived-sha256.txt"
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
     client-source.cpp -ldl -o client-source
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$src" -Imesa/include "$src/iris-client.cpp" -ldl -o client-control
@@ -161,6 +166,7 @@ python3 -B "$here/shared-reference.py" "$out" mesa/src/intel/genxml | cmp - "$sr
 # A no-op implementation need not support client waits. Report this case
 # independently of the mandatory first-frame observations.
 python3 -B "$here/series-reader.py" generate client-source.cpp series-source.cpp
+sha256sum series-source.cpp >>"$out/client-derived-sha256.txt"
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
     series-source.cpp -ldl -o series-source
 for workload in draw texture; do

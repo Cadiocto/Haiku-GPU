@@ -1,0 +1,27 @@
+TRIAL driver=llvmpipe round=1 before mean_frame_us=3483.3 cpu_frame_us=3473.2 p95_us=47869 p99_us=54840 over16667=2
+TRIAL driver=llvmpipe round=1 after mean_frame_us=3177.1 cpu_frame_us=3137.4 p95_us=42175 p99_us=49416 over16667=2
+TRIAL driver=llvmpipe round=2 after mean_frame_us=3526.3 cpu_frame_us=3506.6 p95_us=47397 p99_us=54202 over16667=2
+TRIAL driver=llvmpipe round=2 before mean_frame_us=3076.2 cpu_frame_us=3067.6 p95_us=42645 p99_us=47234 over16667=2
+TRIAL driver=llvmpipe round=3 before mean_frame_us=3259.2 cpu_frame_us=3240.0 p95_us=43052 p99_us=48515 over16667=2
+TRIAL driver=llvmpipe round=3 after mean_frame_us=3987.9 cpu_frame_us=3832.7 p95_us=54751 p99_us=55284 over16667=2
+TRIAL driver=llvmpipe round=4 after mean_frame_us=5046.7 cpu_frame_us=5017.4 p95_us=70963 p99_us=75908 over16667=2
+TRIAL driver=llvmpipe round=4 before mean_frame_us=3720.5 cpu_frame_us=3696.3 p95_us=46692 p99_us=60051 over16667=2
+TRIAL driver=llvmpipe round=5 before mean_frame_us=4354.5 cpu_frame_us=4330.5 p95_us=56454 p99_us=71035 over16667=2
+TRIAL driver=llvmpipe round=5 after mean_frame_us=4132.4 cpu_frame_us=4115.5 p95_us=49884 p99_us=71479 over16667=2
+MEDIAN driver=llvmpipe before mean_frame_us=3483.3 cpu_frame_us=3473.2 p95_us=46692 p99_us=54840 over16667=2
+MEDIAN driver=llvmpipe after mean_frame_us=3987.9 cpu_frame_us=3832.7 p95_us=49884 p99_us=55284 over16667=2
+PAIRED_MEDIAN driver=llvmpipe mean_frame_us_delta=450.2 cpu_frame_us_delta=439.0 p95_us_delta=4752.0 p99_us_delta=6769.0
+TRIAL driver=softpipe round=1 before mean_frame_us=12599.2 cpu_frame_us=12600.5 p95_us=15738 p99_us=16129 over16667=0
+TRIAL driver=softpipe round=1 after mean_frame_us=11869.4 cpu_frame_us=11869.4 p95_us=16775 p99_us=16934 over16667=4
+TRIAL driver=softpipe round=2 after mean_frame_us=10824.9 cpu_frame_us=10823.8 p95_us=12937 p99_us=14030 over16667=0
+TRIAL driver=softpipe round=2 before mean_frame_us=10831.9 cpu_frame_us=10829.7 p95_us=14834 p99_us=14928 over16667=0
+TRIAL driver=softpipe round=3 before mean_frame_us=11071.7 cpu_frame_us=11072.9 p95_us=12696 p99_us=13083 over16667=0
+TRIAL driver=softpipe round=3 after mean_frame_us=10848.3 cpu_frame_us=10849.4 p95_us=13413 p99_us=13865 over16667=0
+TRIAL driver=softpipe round=4 after mean_frame_us=10265.9 cpu_frame_us=10265.9 p95_us=12671 p99_us=14517 over16667=0
+TRIAL driver=softpipe round=4 before mean_frame_us=10708.9 cpu_frame_us=10708.9 p95_us=12636 p99_us=13021 over16667=0
+TRIAL driver=softpipe round=5 before mean_frame_us=12865.0 cpu_frame_us=12865.0 p95_us=20007 p99_us=20894 over16667=6
+TRIAL driver=softpipe round=5 after mean_frame_us=11540.7 cpu_frame_us=11544.1 p95_us=15686 p99_us=18023 over16667=1
+MEDIAN driver=softpipe before mean_frame_us=11071.7 cpu_frame_us=11072.9 p95_us=14834 p99_us=14928 over16667=0
+MEDIAN driver=softpipe after mean_frame_us=10848.3 cpu_frame_us=10849.4 p95_us=13413 p99_us=14517 over16667=0
+PAIRED_MEDIAN driver=softpipe mean_frame_us_delta=-443.0 cpu_frame_us_delta=-443.0 p95_us_delta=35.0 p99_us_delta=782.0
+HOST_TIMING_ONLY=1 LP_NUM_THREADS=1 TRIALS=20 FRAMES_PER_TRIAL=32 GPU=NOT_RUN SCANOUT=NOT_RUN

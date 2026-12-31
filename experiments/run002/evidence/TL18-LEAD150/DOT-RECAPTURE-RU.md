@@ -1,0 +1,9 @@
+# Актуальный пользовательский Iris после интеграции TL150
+
+Новая основа `1278e824a1a68745fdf67656b9e662c41a011765` (все 40 blobs сверены). Native [№151](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52937956099) и CPU window [№37](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52937956035) уже выполняются. Не запускать вторую production сборку.
+
+№42 получен до дополнительных GL запросов проверки геометрии, формата и draw route. Чтобы не подставлять старую форму команды под новый клиент, запрошен один новый CPU-only capture текущей версии; штатный сценарий не меняет hardware admission или условия PASS. В выходном архиве теперь сохраняются хеши трёх пользовательских исходников, трёх генераторов и фактически сгенерированных файлов для 5 и 16 кадров. Существующие сравнительные проверки и отказ при дрейфе сохранены. До запуска шима проверяется отсутствие /dev/dri. Перед коммитом: bash -n, настоящий client-source.py, series-reader.py generate, server-series.py (5 и 16) и компиляция server-source с закреплёнными Khronos заголовками rc=0. [Входы](DOT-CLIENT-INPUT.txt), [генераторы](DOT-CLIENT-GENERATORS.txt), [derived](DOT-CLIENT-DERIVED.txt).
+
+Второй агент дополнительно завершил полный CPU замер 20 trials / 640 timed frames. llvmpipe попарная медиана +450.2 µs wall, +439 µs CPU; softpipe −443 µs wall/CPU. Противоположные шумные результаты не доказывают замедление на GPU. Изолированная добавка проверки 61.6–84.6 ns на вызов. Дополнительно linked-GL DesktopVideo normal/crop 22 кадра, 50 688 000 RGB пикселей, 166/386 negative; 8 matrices/ranges, 32 full scalar, 40 generic, 4 planar, 10 refusals. [Логи](dot-replay/) GPU/scanout=NOT_RUN.
+
+Новый CPU capture нужен именно для анализа дрейфа, а не для признания завершения. Основные блокеры всё ещё открыты; RC2 и физический статус неизменны. Live HOLD.
