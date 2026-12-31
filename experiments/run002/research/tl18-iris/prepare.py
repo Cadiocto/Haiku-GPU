@@ -118,7 +118,7 @@ code = stage['image_storage'](resource)
 guard = stage['IMAGE_STORAGE_GUARD']
 fixture_guard = guard.replace('#ifdef __HAIKU__\n', '#if 1 /* Linux no-op fixture only */\n')
 fixture_guard = fixture_guard.replace('   if (screen->devinfo->pci_device_id == 0x46d4 &&',
-    '   if (getenv("N150_SEPARATE_IMAGES") &&\n       getenv("N150_COLD_SERIES") &&\n       getenv("N150_SERVER16") &&\n       getenv("INTEL_STUB_GPU_DEVICE_ID") &&\n       screen->devinfo->pci_device_id == 0x46d4 &&')
+    '   if (getenv("N150_SEPARATE_IMAGES") &&\n       (getenv("N150_COLD_SERIES") || getenv("N150_STORAGE_RENEW")) &&\n       getenv("N150_SERVER16") &&\n       getenv("INTEL_STUB_GPU_DEVICE_ID") &&\n       screen->devinfo->pci_device_id == 0x46d4 &&')
 code = once(code, guard, fixture_guard)
 resource.write_text('#include <stdlib.h>\n' + code)
 print('NOOP_SEPARATE_IMAGES=PREPARED')

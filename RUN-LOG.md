@@ -1,3 +1,7 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · тимлид · после №149 · уточнение стенда Iris
+
+№149 `06472b28d42ea3d386df87c30f049f3d2879cc58`, отчёт Dot `e95fa47bcfa86401be671e9fcc50bf0c074c6908`. На Linux проверены оригинальные ZIP и манифесты 87, 160 и 7+14. Изолированная проверка primaryWrites №149 обнаружила расхождение в cold-renew уже в запросе 3. Добавлен отдельный режим storage-renew в research/tl18-iris/{prepare.py,server-series.sh} без reemit и cold prefix, код GPU не тронут. Python check-storage.py с базой 06472b28 и bash -n rc=0, 20 старых + 4 новых конфигурации, 256 вариантов. [Методика](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/STORAGE-RU.md).
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
 
 Нативная сборка №149 PASS (job 163774227151), Live SKIPPED; Iris CPU №41, оконный CPU №35 PASS. Независимая локальная сверка ZIP и 87+160+7 записей; точный worker в native Direct совпадает с текущим исходником. TARGET_PROGRAMS_EXECUTED=0. Ошибок сборки нет. Остаются архитектурные блокеры passive boot и RCS transition; новый Live не выпускаем, нужны проверенные решения жизненного цикла и сохранение действующих защит. RUN002 открыт.

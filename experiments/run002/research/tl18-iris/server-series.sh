@@ -30,9 +30,11 @@ rm -f SeriesExchange.h server-source.cpp server-source
     g++ -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$src" -Imesa/include \
         server-source.cpp -ldl -o server-source
     program=$PWD/server-source
-    for policy in uncompressed reemit cold cold-separated cold-renew; do
+    # Compare Haiku-style image allocation and upload renewal separately
+    # from reemit/cold setup. Server waits are still Linux no-op controls.
+    for policy in uncompressed reemit cold cold-separated cold-renew storage-renew; do
         flags=noccs,nofc
-        if [[ $policy != uncompressed ]]; then flags+=,reemit; fi
+        if [[ $policy != uncompressed && $policy != storage-renew ]]; then flags+=,reemit; fi
         for workload in draw texture; do
             for num in 1 17; do
                 extra=()
@@ -40,6 +42,9 @@ rm -f SeriesExchange.h server-source.cpp server-source
                 if [[ $policy == cold* ]]; then extra+=(N150_COLD_SERIES=1); fi
                 if [[ $policy == cold-* ]]; then extra+=(N150_SEPARATE_IMAGES=1); fi
                 if [[ $policy == cold-renew ]]; then extra+=(N150_RENEW_UPLOADS=1); fi
+                if [[ $policy == storage-renew ]]; then
+                    extra+=(N150_STORAGE_RENEW=1 N150_SEPARATE_IMAGES=1 N150_RENEW_UPLOADS=1)
+                fi
                 stem="server16-$policy-$workload-$num"
                 trace="$out/$stem.txt"
                 (
@@ -52,6 +57,9 @@ rm -f SeriesExchange.h server-source.cpp server-source
                         LD_LIBRARY_PATH="$lib" LIBGL_DRIVERS_PATH="$lib/dri" \
                         INTEL_STUB_GPU_DEVICE_ID=46d4 N150_IRIS_TRACE=1 LD_PRELOAD="$shim" \
                         "$program" "$workload" 2>"$trace"
+                    if [[ $policy == storage-renew ]]; then
+                        if grep -q '^SERVER_COLD_PREFIX ' "$trace"; then exit 1; fi
+                    fi
                     python3 -B "$here/server-reader.py" "$trace" . "$workload" "$num" >"$out/$stem-state.txt"
                     grep -E '^SERVER16_METADATA ' "$out/$stem-state.txt"
                 )

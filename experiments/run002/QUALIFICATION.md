@@ -1,3 +1,7 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · тимлид · после №149 · уточнение стенда Iris
+
+№149 компоненты, Iris №41 и окна №35 по SHA приняты. Изменены только настройки CPU capture и материалы проверки. На старой базе проверены 256 условий выделения и сохранение 20 сценариев, новый захват ожидается. Аппаратные статусы без повышения. [Методика](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/STORAGE-RU.md).
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · №149 native PASS · Live HOLD
 
 №149 native/ELF/Media Kit PASS, 87 checks; native target execution NOT_RUN; CPU №41 160 checks (280 file metadata, 144 refusals, 32 malformed; COMMAND_VALIDATION=NOT_RUN); CPU №35 7+14, 112 CPU frames, 1792 modeled BLTs. Физические показатели не повышены. №148 HOLD, нового Live нет.
