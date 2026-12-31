@@ -1,0 +1,2 @@
+PASS result index first verdict, padded labels, detail tokens and malformed prefix refusals GPU=NOT_RUN
+PASS system suite scenarios=152 archive_crc=OK repeat=73 HOST_FIXTURE=1 GPU=NOT_RUN

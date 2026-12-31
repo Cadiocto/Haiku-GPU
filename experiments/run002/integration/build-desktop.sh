@@ -47,7 +47,11 @@ python3 -B "$run/media/stage-vcs-grant.py" "$os"
 # Compile the private ABI and both owners as one relocatable object.
 # This sibling exists only in this throwaway SDK checkout, never in Live.
 python3 -B "$here/stage-private-controls.py" "$os" "$out/controls.sha256"
-(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256")
+# Kernel console is compiled as a dependency of the desktop driver targets.
+# Retain its exact staged input separately, not as evidence of a live caller.
+console=src/system/kernel/debug/frame_buffer_console.cpp
+(cd "$os" && sha256sum "$console" >"$out/console-source.sha256")
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256" "$out/console-source.sha256")
 git -C "$os" diff --check
 docker run --rm -i -v "$os:/src" -w /src -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
@@ -67,13 +71,28 @@ for unit in N150DesktopRun N150FrameClient NativeFrameArena FrameRing NativeVcsE
 done
 jam -j4 "${targets[@]}"
 BUILD
-(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256")
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256" "$out/controls.sha256" "$out/console-source.sha256")
 mapfile -t controls < <(find "$os/generated.x86_64" -type f -name n150_private_controls.o)
 test "${#controls[@]}" = 1
 cp "${controls[0]}" "$out/n150_private_controls.o"
 bash "$here/check-private-controls.sh" "$out/n150_private_controls.o"
 (cd "$out" && sha256sum n150_private_controls.o >private-object.sha256)
 root=$os/generated.x86_64/objects/haiku/x86_64/release
+# These exact files were also produced by the prior native desktop builds.
+# Record their identity without triggering a second build or packaging an ISO.
+console_object=system/kernel/debug/frame_buffer_console.o
+kernel_image=system/kernel/kernel_x86_64
+for name in "$console_object" "$kernel_image"; do
+    test -s "$root/$name"
+    readelf -h "$root/$name" >"$out/$(basename "$name").elf"
+    grep -q 'Class:.*ELF64' "$out/$(basename "$name").elf"
+    grep -q 'Advanced Micro Devices X86-64' "$out/$(basename "$name").elf"
+    cp "$root/$name" "$out/$(basename "$name")"
+    cmp "$root/$name" "$out/$(basename "$name")"
+done
+(cd "$out" && sha256sum frame_buffer_console.o kernel_x86_64 >console-elf.sha256)
+(cd "$out" && sha256sum --quiet -c console-elf.sha256)
+printf 'NATIVE_CONSOLE_OBJECT=PASS KERNEL_LINK=PASS ACTIVE_PUBLISHER=NOT_TESTED HW=NOT_RUN\n' | tee "$out/console-status.txt"
 for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_contract n150_offscreen_review n150_render app_server n150_desktop_run; do
     mapfile -t files < <(find "$root" -name "$name" -type f)
     test "${#files[@]}" -eq 1

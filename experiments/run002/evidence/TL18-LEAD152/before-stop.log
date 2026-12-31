@@ -1,0 +1,2 @@
+PASS 152 source model: producer thread returned streamFailure, fRunning=1, START without STOP ignored, STOP then START spawns second thread
+Controller events, real wait_for_thread, decoder renewal, audio and target device NOT_RUN

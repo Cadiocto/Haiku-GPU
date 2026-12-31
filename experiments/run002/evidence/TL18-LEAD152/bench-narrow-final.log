@@ -1,0 +1,12 @@
+angle=90 mode=vertical-thin N=512 GPU=NOT_RUN PANEL=NOT_RUN
+baseline cpu_ns=14131/20110/40080 wall_ns=15303/21643/41162 cpu_time_pct=93.31 samples_over_16_667ms=0
+candidate cpu_ns=4967/16354/23264 wall_ns=5137/18037/25328 cpu_time_pct=92.43 samples_over_16_667ms=0
+angle=90 mode=vertical-tail N=512 GPU=NOT_RUN PANEL=NOT_RUN
+baseline cpu_ns=19910/28893/88011 wall_ns=20822/30606/88473 cpu_time_pct=95.33 samples_over_16_667ms=0
+candidate cpu_ns=19259/30034/67190 wall_ns=20210/34292/68744 cpu_time_pct=95.02 samples_over_16_667ms=0
+angle=270 mode=vertical-thin N=512 GPU=NOT_RUN PANEL=NOT_RUN
+baseline cpu_ns=12779/20470/155361 wall_ns=13691/22995/237719 cpu_time_pct=91.62 samples_over_16_667ms=0
+candidate cpu_ns=10886/17376/815101 wall_ns=11768/19670/821020 cpu_time_pct=94.68 samples_over_16_667ms=0
+angle=270 mode=vertical-tail N=512 GPU=NOT_RUN PANEL=NOT_RUN
+baseline cpu_ns=15473/27000/55482 wall_ns=16255/29214/57317 cpu_time_pct=93.75 samples_over_16_667ms=0
+candidate cpu_ns=14461/24396/34782 wall_ns=15543/26430/48203 cpu_time_pct=93.28 samples_over_16_667ms=0

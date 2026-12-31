@@ -1,0 +1,33 @@
+PROBE driver=llvmpipe workload=draw reclaim=client
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+EXCHANGE frames=32 released_sync=96 released_targets=8 released_pbo=2 cpu_already=32 cpu_satisfied=0 client_reclaims=32 server_reclaims=0 retired_inputs=0 GPU=NOT_RUN
+PROBE driver=llvmpipe workload=draw reclaim=server
+PASS adapter=llvmpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+EXCHANGE frames=32 released_sync=96 released_targets=8 released_pbo=2 cpu_already=32 cpu_satisfied=0 client_reclaims=0 server_reclaims=32 retired_inputs=0 GPU=NOT_RUN
+MATCH driver=llvmpipe workload=draw pixels=35840 sha256=7572640ea1027610f25af460c0721eab315936a1118b9e919e0a155e3d2af70a
+PROBE driver=llvmpipe workload=texture reclaim=client
+PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+EXCHANGE frames=36 released_sync=108 released_targets=4 released_pbo=4 cpu_already=36 cpu_satisfied=0 client_reclaims=36 server_reclaims=0 retired_inputs=60 GPU=NOT_RUN
+PROBE driver=llvmpipe workload=texture reclaim=server
+PASS adapter=llvmpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+EXCHANGE frames=36 released_sync=108 released_targets=4 released_pbo=4 cpu_already=36 cpu_satisfied=0 client_reclaims=0 server_reclaims=36 retired_inputs=60 GPU=NOT_RUN
+MATCH driver=llvmpipe workload=texture pixels=9740288 sha256=2dd9a6ba14aed50ec0659f92ba351697cd01101c11745085ed951c3b23dd7475
+NEGATIVE driver=llvmpipe reclaim=client refused=5
+NEGATIVE driver=llvmpipe reclaim=server refused=5
+PROBE driver=softpipe workload=draw reclaim=client
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+EXCHANGE frames=32 released_sync=96 released_targets=8 released_pbo=2 cpu_already=32 cpu_satisfied=0 client_reclaims=32 server_reclaims=0 retired_inputs=0 GPU=NOT_RUN
+PROBE driver=softpipe workload=draw reclaim=server
+PASS adapter=softpipe cycles=2 contexts=4 frames=32 exact_pixels=35840 resizes=6 stale_refused=32 rcs_receipts=NOT_RUN scanout=NOT_RUN
+EXCHANGE frames=32 released_sync=96 released_targets=8 released_pbo=2 cpu_already=32 cpu_satisfied=0 client_reclaims=0 server_reclaims=32 retired_inputs=0 GPU=NOT_RUN
+MATCH driver=softpipe workload=draw pixels=35840 sha256=7572640ea1027610f25af460c0721eab315936a1118b9e919e0a155e3d2af70a
+PROBE driver=softpipe workload=texture reclaim=client
+PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+EXCHANGE frames=36 released_sync=108 released_targets=4 released_pbo=4 cpu_already=36 cpu_satisfied=0 client_reclaims=36 server_reclaims=0 retired_inputs=60 GPU=NOT_RUN
+PROBE driver=softpipe workload=texture reclaim=server
+PASS adapter=softpipe cycles=2 contexts=4 texture_frames=32 exact_pixels=524288 panel_frames=4 panel_pixels=9216000 nv12=2 p010=2 rcs_receipts=0 scanout=NOT_RUN
+EXCHANGE frames=36 released_sync=108 released_targets=4 released_pbo=4 cpu_already=36 cpu_satisfied=0 client_reclaims=0 server_reclaims=36 retired_inputs=60 GPU=NOT_RUN
+MATCH driver=softpipe workload=texture pixels=9740288 sha256=2dd9a6ba14aed50ec0659f92ba351697cd01101c11745085ed951c3b23dd7475
+NEGATIVE driver=softpipe reclaim=client refused=5
+NEGATIVE driver=softpipe reclaim=server refused=5
+PASS two-context software EGL, original CPU readback, client/server reclaim, fault_injections=20 GPU=NOT_RUN

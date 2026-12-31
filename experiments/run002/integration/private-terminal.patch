@@ -1,0 +1,215 @@
+--- a/src/apps/mediaplayer/Controller.cpp
++++ b/src/apps/mediaplayer/Controller.cpp
+@@ -244,0 +245,2 @@
++	if (!_.IsLocked())
++		return B_NO_INIT;
+@@ -248,0 +251,4 @@
++
++	// A replacement request can race the periodic failure poll. Tear down
++	// the terminal graph before the same-item shortcut or track release.
++	StopFailedPlayback();
+@@ -265,0 +272,4 @@
++	// An in-flight private failure may have happened while the old
++	// supplier was being detached. Graph reuse is unsafe until that
++	// result has crossed the producer group lock.
++	StopFailedPlayback(true);
+@@ -387,0 +398,20 @@
++}
++
++
++void
++Controller::VideoStreamFailed(status_t error)
++{
++	BAutolock _(this);
++	if (!_.IsLocked())
++		return;
++	PlaylistItemRef failedItem(fItem);
++	error = StopFailedPlayback();
++	if (error == B_OK)
++		return;
++	// Stop/release both graph producers before destroying their tracks.
++	// No automatic reopen of the failed private worker. Report the error
++	// through the existing controller listener path.
++	SetTo(NULL);
++	fAutoplay = fAutoplaySetting;
++	if (failedItem.IsSet())
++		_NotifyFileChanged(failedItem.Get(), error);
+@@ -656 +686,7 @@
+-
++	if (!_.IsLocked())
++		return;
++
++	if (PrivateVideoFailure() != B_OK) {
++		VideoStreamFailed(PrivateVideoFailure());
++		return;
++	}
+@@ -670 +706,5 @@
+-
++	if (!_.IsLocked())
++		return;
++
++	if (InitCheck() != B_OK)
++		return;
+@@ -694,0 +735,2 @@
++	if (!_.IsLocked())
++		return;
+@@ -1380,3 +1422,4 @@
+-	// Currently, this means we reached the end of the current
+-	// file and should play the next file
+-	_NotifyFileFinished();
++	// A failed decoder is not natural EOF, even if the audio cursor
++	// reaches the end while the graph owner is waiting for its poll.
++	if (PrivateVideoFailure() == B_OK)
++		_NotifyFileFinished();
+--- a/src/apps/mediaplayer/Controller.h
++++ b/src/apps/mediaplayer/Controller.h
+@@ -72,0 +73 @@
++	virtual	void				VideoStreamFailed(status_t error);
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.cpp
+@@ -16,0 +17,4 @@
++#include <Message.h>
++#include <MessageRunner.h>
++#include <Messenger.h>
++#include <new>
+@@ -56,0 +61 @@
++	fVideoFailurePoll(NULL),
+@@ -113 +118,63 @@
+-	return fStatus;
++	status_t error = PrivateVideoFailure();
++	return error != B_OK ? error : fStatus;
++}
++
++
++enum { MSG_N150_VIDEO_FAILURE_POLL = 'nfpl' };
++
++
++status_t
++NodeManager::PrivateVideoFailure() const
++{
++	return fVideoProducer ? fVideoProducer->PrivateFailure() : B_OK;
++}
++
++
++void
++NodeManager::RetireVideoProducer(VideoProducer* producer)
++{
++	// The owner may be holding this lock while joining the worker.
++	// Never block the join indefinitely, and never retire a newer graph.
++	if (LockWithTimeout(10000) != B_OK)
++		return;
++	if (OwnsVideoProducer(producer))
++		SetCurrentVideoTime(INT64_MAX);
++	Unlock();
++}
++
++
++void
++NodeManager::MessageReceived(BMessage* message)
++{
++	if (message->what == MSG_N150_VIDEO_FAILURE_POLL) {
++		// Poll carries no old node identity or result. A queued tick after
++		// teardown examines only the current producer, not a stale pointer.
++		const status_t error = PrivateVideoFailure();
++		if (error != B_OK)
++			VideoStreamFailed(error);
++		return;
++	}
++	PlaybackManager::MessageReceived(message);
++}
++
++
++status_t
++NodeManager::StopFailedPlayback(bool synchronize)
++{
++	const status_t error = synchronize && fVideoProducer
++		? fVideoProducer->SynchronizePrivateFailure() : PrivateVideoFailure();
++	if (error == B_OK)
++		return B_OK;
++	StopPlaying();
++	_StopNodes();
++	_TearDownNodes();
++	fStatus = error;
++	return error;
++}
++
++
++void
++NodeManager::VideoStreamFailed(status_t error)
++{
++	(void)error;
++	StopFailedPlayback();
+@@ -470,0 +538,7 @@
++	// Do not rely on a one-shot port message from the real-time worker:
++	// the control queue can be full while a file is being replaced. The
++	// graph owns a bounded periodic poll, removed before releasing nodes.
++	BMessage poll(MSG_N150_VIDEO_FAILURE_POLL);
++	fVideoFailurePoll = new(std::nothrow) BMessageRunner(BMessenger(this),
++		&poll, 100000);
++	fStatus = fVideoFailurePoll ? fVideoFailurePoll->InitCheck() : B_NO_MEMORY;
+@@ -566,0 +641,2 @@
++	delete fVideoFailurePoll;
++	fVideoFailurePoll = NULL;
+--- a/src/apps/mediaplayer/media_node_framework/NodeManager.h
++++ b/src/apps/mediaplayer/media_node_framework/NodeManager.h
+@@ -15,0 +16 @@
++class BMessageRunner;
+@@ -47,0 +49,6 @@
++	virtual	void				MessageReceived(BMessage* message);
++			// These first two queries require the manager looper lock.
++			status_t			PrivateVideoFailure() const;
++			bool				OwnsVideoProducer(const VideoProducer* producer) const
++								{ return fVideoProducer == producer; }
++			void				RetireVideoProducer(VideoProducer* producer);
+@@ -91,0 +99,4 @@
++protected:
++			status_t			StopFailedPlayback(bool synchronize = false);
++	virtual	void				VideoStreamFailed(status_t error);
++
+@@ -119,0 +131 @@
++			BMessageRunner*		fVideoFailurePoll;
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.cpp
+@@ -60,0 +61 @@
++	  fPrivateFailure(B_OK),
+@@ -83,0 +85,10 @@
++}
++
++
++status_t
++VideoProducer::SynchronizePrivateFailure()
++{
++	// Called only after detaching the old video supplier. Wait for its
++	// in-flight result to leave the group critical section before reuse.
++	BAutolock lock(fLock);
++	return lock.IsLocked() ? PrivateFailure() : B_NO_INIT;
+@@ -569,2 +580,2 @@
+-	if (fRunning) {
+-		TRACE("_HandleStart: Node already started\n");
++	if (fRunning || PrivateFailure() != B_OK) {
++		TRACE("_HandleStart: Node already started or terminal\n");
+@@ -663,0 +675,5 @@
++				// A roster reference can outlive the controller's graph.
++				if (!fManager->OwnsVideoProducer(this)) {
++					fManager->Unlock();
++					return B_OK;
++				}
+@@ -862,0 +879 @@
++						__atomic_store_n(&fPrivateFailure, err, __ATOMIC_RELEASE);
+@@ -887,0 +905,5 @@
++	// A private terminal stream must not be reported as natural EOF.
++	// The controller polls this latch on its own looper, then stops both
++	// producers and joins/releases them; the generator cannot join itself.
++	if (result == n150_direct::streamFailure)
++		return result;
+@@ -890 +912 @@
+-	fManager->SetCurrentVideoTime(INT64_MAX);
++	fManager->RetireVideoProducer(this);
+--- a/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h
++++ b/src/apps/mediaplayer/media_node_framework/video/VideoProducer.h
+@@ -36,0 +37,3 @@
++			status_t		PrivateFailure() const
++								{ return __atomic_load_n(&fPrivateFailure, __ATOMIC_ACQUIRE); }
++			status_t		SynchronizePrivateFailure();
+@@ -129,0 +133 @@
++		int32				fPrivateFailure;

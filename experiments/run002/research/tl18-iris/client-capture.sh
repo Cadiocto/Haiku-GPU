@@ -20,6 +20,13 @@ for mode in --software --depth-software --blend-software --triangle-software --c
 done
 test "$(grep -c '^PASS adapter=llvmpipe' "$out/client-sw.txt")" = 7
 "${base[@]}" GALLIUM_DRIVER=llvmpipe bash "$here/../../../../tests/run002-iris/check-export.sh" mesa/include | tee "$out/export.txt"
+# Regression of the exact consumer-side lifecycle preceding the no-op
+# reference. Software EGL only; keep it separate from the Intel shim logs.
+tests="$here/../../../../tests/run002-iris"
+(cd "$tests" && sha256sum check-exchange-reader-lifecycle.sh exchange-reader-lifecycle.cpp) >"$out/reader-control-sha256.txt"
+"${base[@]}" KHRONOS_HEADERS="$PWD/mesa/include" SANITIZE=undefined \
+    bash "$tests/check-exchange-reader-lifecycle.sh" | tee "$out/reader-control.txt"
+test "$(grep -c '^EXCHANGE_READER .* GPU=NOT_RUN$' "$out/reader-control.txt")" = 12
 client_run() {
     local mode=$1 id=$2
     shift 2

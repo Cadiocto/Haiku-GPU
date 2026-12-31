@@ -85,6 +85,8 @@ inventory() {
 inventory "$os" >"$out/original-sources.sha256"
 python3 -B "$here/../boot/media/stage-direct-video.py" "$stage" | tee "$out/staging.log"
 python3 -B "$here/../boot/media/stage-direct-app.py" "$stage" | tee -a "$out/staging.log"
+python3 -B "$repo/tests/run002-stream/check-terminal-lifecycle.py" "$stage" \
+    | tee "$out/terminal-lifecycle.log"
 inventory "$stage" >"$out/DIRECT-SOURCES.sha256"
 verify_sources() {
 	inventory "$os" | cmp "$out/original-sources.sha256" -
@@ -131,7 +133,7 @@ mv "$player" /tmp/original-player
 mv "$plugin" /tmp/original-ffmpeg
 mv "$kit" /tmp/original-media-kit
 jam -n MediaPlayer ffmpeg libmedia.so >/result/direct-dryrun.log 2>&1 || { tail -100 /result/direct-dryrun.log; exit 1; }
-for unit in MainApp PluginManager VideoProducer ProxyVideoSupplier MediaTrackVideoSupplier AVCodecDecoder AVFormatReader FFmpegPlugin; do
+for unit in MainApp Controller NodeManager PluginManager VideoProducer ProxyVideoSupplier MediaTrackVideoSupplier AVCodecDecoder AVFormatReader FFmpegPlugin; do
 	grep -Fq "$unit.cpp" /result/direct-dryrun.log || { echo "missing direct rebuild: $unit"; exit 1; }
 done
 jam -j4 MediaPlayer ffmpeg libmedia.so

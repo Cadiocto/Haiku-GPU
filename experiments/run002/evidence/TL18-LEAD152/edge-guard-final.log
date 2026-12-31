@@ -1,0 +1,18 @@
+mode=default
+PASS guard-page ordinary host RAM angle=90 pitch=7680 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7680 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7687 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7687 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7680 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7680 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7687 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7687 at_end=1 clips=660 (no device/panel)
+mode=scalar
+PASS guard-page ordinary host RAM angle=90 pitch=7680 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7680 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7687 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=90 pitch=7687 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7680 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7680 at_end=1 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7687 at_end=0 clips=660 (no device/panel)
+PASS guard-page ordinary host RAM angle=270 pitch=7687 at_end=1 clips=660 (no device/panel)

@@ -127,6 +127,22 @@ def stage(root):
     routes = apply[:-1]+[str(HERE/"private-routes.patch")]
     subprocess.run(routes+["--check"], check=True)
     subprocess.run(routes, check=True)
+    # Verify the exact post-route source before the terminal lifecycle patch.
+    terminal_pin = {
+        APP+"Controller.cpp": "0ae3e35fb4ecb92b0231d42e27210cb98f14a81f529c690396da1a9485de0162",
+        APP+"Controller.h": "5ffc55494bef4437c9aacb2d8634388c4c4d7e857ce2343f91b2557be047e000",
+        APP+"media_node_framework/NodeManager.cpp": "2df4fb429e13c88e19ab8aa5dc10b9fc4e8b417fb66b51490cd16af79b48a4f0",
+        APP+"media_node_framework/NodeManager.h": "9c2433fed2e41e27247d880f106157d32c0fcaff52a63dd3f87c6f1e7dcd3ae9",
+        APP+"media_node_framework/video/VideoProducer.cpp": "4fe6cad4622138abd680224342989a99340f14dd0b7979cf69f70988c12a5429",
+        APP+"media_node_framework/video/VideoProducer.h": "af4d0102e68aeb517fd297cffb8ddd2982491aeef40ffc8cbdaacd4d1cc8fcd1",
+    }
+    for name, digest in terminal_pin.items():
+        path = root / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError("unexpected terminal lifecycle blob " + name)
+    terminal = apply[:-1]+[str(HERE/"private-terminal.patch")]
+    subprocess.run(terminal+["--check"], check=True)
+    subprocess.run(terminal, check=True)
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

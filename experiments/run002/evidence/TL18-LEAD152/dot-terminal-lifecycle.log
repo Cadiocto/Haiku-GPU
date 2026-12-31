@@ -1,0 +1,2 @@
+PASS actual staged terminal branch, START/STOP, roster teardown, controller SetTo/Stop/Play and poll handlers: terminal graph joined before track release; same-item reopen creates new A/V graph; late failure on detach forces rebuild; duplicate poll ignored; EOF suppressed
+HOST_ENDPOINT_MODEL=PASS NATIVE_PORTS=NOT_RUN GPU=NOT_RUN AUDIO_OUTPUT=NOT_RUN

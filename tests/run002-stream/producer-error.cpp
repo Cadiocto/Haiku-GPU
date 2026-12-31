@@ -94,6 +94,7 @@ struct Produced { status_t err,result,read; bool running; unsigned advanced,recy
 static Produced produce(Supplier* fSupplier,Buffer* buffer)
 {
     status_t err=B_ERROR,result=B_OK;
+    [[maybe_unused]] int32_t fPrivateFailure=B_OK;
     bool running=true;
     unsigned advanced=0;
     int64 playlistFrame=0;
