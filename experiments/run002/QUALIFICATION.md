@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №148 · ISO PASS · физический HOLD
+
+№148 b76af168. ISO SHA-256 e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad. Манифесты 162, 86 и 7+14, EFI, HPKG, 11 ELF, 36 VA + 5 ссылок, RC2 baseline 3/3 PASS. Модель shutdown 52 сценария, отчёты CI двух QEMU и 13 проб PASS, GPU NOT_RUN. Iris №40 × 8 — при благоприятных предыдущих завершениях изолированный профиль отклоняет запрос 6/35, проверка полных команд этим тестом не выполнялась. Возврат 4 положительных и 4 отрицательных синтетических примера PASS. На физическом N150 ранее подтверждены BCS0 вне экрана №114/115. Окна/композиция, RCS0, AVC I/P, HEVC и VP9 на №148 не проверены. B-кадры и AVP программно не завершены. До открытия теста возможна отправка BCS0. RUN002 OPEN.
+
+[Отчёт тимлида](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/01-DOT-RU.md) · [№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
 
 №148 native PASS: EGL, Iris, app_server, Direct links/closure; 86 контрольных сумм. Offline stages 0–6 PASS, 11/11 ELF64, stack audit PASS, RC2 baseline 3/3, ISO private VA/Direct routes PASS, 19 suite files, два QEMU foreign VGA, 13 probes, BView 1740800 pixels 0 bad, seven CPU clips. #34 112 CPU frames, 1792 model BLTs. All physical GPU/scanout/A-V NOT_RUN or UNMEASURED; full AVC B/AVP still blocked.

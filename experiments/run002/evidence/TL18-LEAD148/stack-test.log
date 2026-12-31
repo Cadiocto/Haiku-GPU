@@ -1,0 +1,25 @@
+test_ambiguous_frame_pointer (__main__.NativeStack.test_ambiguous_frame_pointer) ... ok
+test_both_private_endpoints (__main__.NativeStack.test_both_private_endpoints) ... ok
+test_capture_and_seal_edges (__main__.NativeStack.test_capture_and_seal_edges) ... ok
+test_cfg (__main__.NativeStack.test_cfg) ... ok
+test_cold_and_duplicate_symbols (__main__.NativeStack.test_cold_and_duplicate_symbols) ... ok
+test_desktop_service_pair (__main__.NativeStack.test_desktop_service_pair) ... ok
+test_dispatch_and_indirect_push (__main__.NativeStack.test_dispatch_and_indirect_push) ... ok
+test_drain_files_stack_guard (__main__.NativeStack.test_drain_files_stack_guard) ... ok
+test_elf (__main__.NativeStack.test_elf) ... ok
+test_join (__main__.NativeStack.test_join) ... ok
+test_join_before_switch (__main__.NativeStack.test_join_before_switch) ... ok
+test_joined_kernel_modules (__main__.NativeStack.test_joined_kernel_modules) ... ok
+test_limits_and_recursion (__main__.NativeStack.test_limits_and_recursion) ... ok
+test_reject (__main__.NativeStack.test_reject) ... ok
+test_restore (__main__.NativeStack.test_restore) ... ok
+test_return_abi (__main__.NativeStack.test_return_abi) ... ok
+test_route_wrapper (__main__.NativeStack.test_route_wrapper) ... ok
+test_signed (__main__.NativeStack.test_signed) ... ok
+test_stack_protector_no_return (__main__.NativeStack.test_stack_protector_no_return) ... ok
+test_tl18_wide_switches (__main__.NativeStack.test_tl18_wide_switches) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.057s
+
+OK

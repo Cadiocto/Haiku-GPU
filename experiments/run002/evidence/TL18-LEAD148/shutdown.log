@@ -1,0 +1,6 @@
+BASELINE reboot=0 unsafe_at_cpu_shutdown=1 late_app_server_close=0
+BASELINE reboot=1 unsafe_at_cpu_shutdown=1 late_app_server_close=1
+HOST_SHUTDOWN patched=0 scenarios=4 BOOT=NOT_RUN GPU=NOT_RUN
+PATCHED reboot=0 active=pre_flag cold=sealed timeout=bounded failures=blocked
+PATCHED reboot=1 active=pre_flag cold=sealed timeout=bounded failures=blocked
+HOST_SHUTDOWN patched=1 scenarios=52 BOOT=NOT_RUN GPU=NOT_RUN

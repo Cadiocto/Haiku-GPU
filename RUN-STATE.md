@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №148 · ISO PASS · физический HOLD
+
+RUN002 открыт. ISO из b76af168 сверён с CI. На N150 №148 не запускать. Dot остаётся единственным интегратором. Из свежего HEAD открой experiments/run002/evidence/TL18-LEAD148/01-DOT-RU.md. Первая команда в комплекте тимлида — `bash replay.sh`. В репозитории следуй [TESTS-RU.md](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/TESTS-RU.md). Исправить многокадровый writer/reader 5 → 6, проверить запрос 5 cold-renew, обеспечить пассивное открытие RC2 и управляемую активацию с подтверждённым возвратом. Параллельно довести оконный, GL и видеомаршруты до единого следующего Live. Физический N150 NOT_RUN.
+
+[Отчёт тимлида](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/01-DOT-RU.md) · [№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
 
 №148 построен на b76af16. Native/Live + QEMU PASS, SHA ISO e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad по CI. Все изменения после #146 включены, ошибки #147 устранены. Следующий шаг — независимая техническая приёмка точного ISO; аппаратный RCS/VCS/B-кадры, работа обычных окон/композиция/scanout остаются открыты. HOLD до приёмки, RC2 не изменён.

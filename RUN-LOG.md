@@ -1,3 +1,9 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · независимая приёмка №148 · ISO PASS · физический HOLD
+
+Тимлид проверил исходники b76af168dd48ec9fbed5582053f9ed7c1940cc90, отчёт и журналы 4cb9b62c90c7ec10fa329555f7feb4b2549ac59b. Linux host, rc=0 для verify-148.py, check-iris-transitions.py, check-clean-return.sh, run002_native_stack.py, его 20 тестов и check-shutdown.py с UBSan. [Команды и входы](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/TESTS-RU.md). После применения SOURCE.patch к f88bcffc совпало 40/40 файлов. Полный ISO из артефакта 18274595994 прочитан и сверён, 323813376 байт, SHA-256 e09c4491c7289b1276c334e5c1e34c3055c5450bb49eaa4bc766807bd960d0ad. Два запуска QEMU проверены по отчётам CI. Восемь трасс Iris №40 воспроизвели отказ профиля при смене контекста 5 → 6. В коде есть автоматический BCS0 Fill до ярлыка. Физический запуск отложен. Текущий коммит добавляет отчёт, тесты, доказательства и четыре записи без изменений драйвера.
+
+[Отчёт тимлида](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/README-RU.md) · [Поручение Dot](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD148/01-DOT-RU.md) · [№148](https://github.com/Cadiocto/Haiku-GPU/actions/runs/52821723678)
+
 ## 2026-12-30 · RUN002 / CP37-D · TL18 · Dot · единый Live №148
 
 №148 b76af16, native job 163508889698 PASS, Live offline job 163529394586 PASS; #34 CPU PASS. Скачать и сверить артефакты: native ZIP 33630c10… (86 хешей), evidence ZIP 15c3ead2… (163 CRC, RC2 3/3), #34 ZIP 6fc0ec2e… (7+14). CI ISO SHA e09c4491… (323813376 bytes); два QEMU OVMF foreign VGA и 13 пользовательских проб PASS, физический N150 NOT_RUN. Все новые компоненты включены; точные ссылки, SHA и ограничения в отчёте.

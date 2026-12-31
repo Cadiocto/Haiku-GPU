@@ -1,0 +1,9 @@
+draw 1 matched clean refusal
+draw 1 missing return rejected
+draw 17 matched clean refusal
+draw 17 missing return rejected
+texture 1 matched clean refusal
+texture 1 missing return rejected
+texture 17 matched clean refusal
+texture 17 missing return rejected
+SYNTHETIC_RETURN_CHECK=PASS REJECTION_IS_NOT_GPU_SUCCESS GPU=NOT_RUN
