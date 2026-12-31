@@ -27,6 +27,7 @@ fixture = r'''
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
 #include <initializer_list>
 #include <new>
@@ -90,10 +91,10 @@ struct BApplication {
 struct BAlert {
     bool prompt;
     BAlert(const char* title,const char* text,const char* first,const char* second,
-        const char* third,int,int):prompt(second!=nullptr) {
+        const char* third,int,int style):prompt(second!=nullptr) {
         assert(!pthread_equal(mainThread,pthread_self()));
         assert(!strcmp(title,"N150 GPU Test") && first && !third);
-        printf("%s\n%s\n",prompt ? "CONFIRM":"RESULT",text);
+        printf("%s style=%d\n%s\n",prompt ? "CONFIRM":"RESULT",style,text);
     }
     void SetShortcut(int button,int key) { assert(button==0 && key==B_ESCAPE); }
     int Go() {
@@ -110,7 +111,7 @@ int main(int argc,char** argv) {
     return suite::requested(argc,argv) ? suite::run():2;
 }
 '''
-script = '''set -eu
+script = r'''set -eu
 test -n "$BASH_VERSION"
 echo started >> calls
 if [[ -n ${HOLD:-} ]]; then
@@ -118,12 +119,57 @@ if [[ -n ${HOLD:-} ]]; then
 fi
 mkdir Desktop/N150-Results
 printf '%s' "$SAMPLE" > Desktop/N150-Results/SUMMARY.txt
-if [[ -z ${NO_ZIP:-} ]]; then printf fixture > Desktop/N150-Results.zip; fi
+if [[ -z ${NO_ZIP:-} ]]; then
+    printf 'fixture build\n' > Desktop/N150-Results/BUILD.txt
+    if [[ ${ZIP_MODE:-} != missing_index ]]; then
+        printf 'fixture index\n' > Desktop/N150-Results/RESULTS.tsv
+    fi
+    printf 'fixture\n' > Desktop/N150-Results/desktop.log
+    "$WRITER" "$PWD/Desktop/N150-Results" "$PWD/Desktop/N150-Results.zip"
+    python3 - <<'PYTHON'
+import os, struct
+from pathlib import Path
+path = Path('Desktop/N150-Results.zip')
+mode = os.environ.get('ZIP_MODE','valid')
+raw = bytearray(path.read_bytes())
+if mode == 'literal': raw = bytearray(b'fixture')
+if mode == 'truncated': raw = raw[:-1]
+if mode == 'central_count': raw[-12] ^= 1
+if mode == 'local_offset':
+    start = struct.unpack_from('<I', raw, len(raw)-6)[0]
+    raw[start+42] ^= 1
+if mode == 'bad_summary_crc':
+    start = struct.unpack_from('<I',raw,len(raw)-6)[0]
+    raw[14] ^= 1
+    raw[start+16] ^= 1
+if mode == 'duplicate_summary':
+    # The real writer produced a last desktop.log member. Change its
+    # two matching names (both the same length) to duplicate SUMMARY.
+    start = struct.unpack_from('<I',raw,len(raw)-6)[0]
+    pos = start
+    while pos < len(raw)-22:
+        n = struct.unpack_from('<H',raw,pos+28)[0]
+        if raw[pos+46:pos+46+n] == b'desktop.log':
+            at = struct.unpack_from('<I',raw,pos+42)[0]
+            assert raw[at+30:at+30+n] == b'desktop.log'
+            raw[pos+46:pos+46+n] = b'SUMMARY.txt'
+            raw[at+30:at+30+n] = b'SUMMARY.txt'
+            break
+        pos += 46+n
+    else: raise AssertionError('missing desktop.log')
+if mode == 'summary_mismatch':
+    summary=Path('Desktop/N150-Results/SUMMARY.txt')
+    summary.write_bytes(summary.read_bytes().replace(b'test0 PASS  ',b'test0 FAIL  ',1))
+path.write_bytes(raw)
+PYTHON
+fi
 if [[ -n ${SIGNAL:-} ]]; then kill -TERM "$$"; fi
 exit "${EXIT:-0}"
 '''
 launcher = '/boot/home/Desktop/N150 GPU Test'
-sample = ''.join(str(i)+' '+'р'*88+'\n' for i in range(18))
+sample = ('N150 0123456789  |  scanout timing unmeasured\n'
+          + ''.join('test'+str(i)+' PASS  '+'р'*88+' FAIL  words in detail\n' for i in range(17))
+          + 'CPU   SOFTWARE  эталонная программа\n')
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
     unit = root/'suite.cpp'
@@ -133,6 +179,12 @@ with tempfile.TemporaryDirectory() as work:
                     '-fno-exceptions', '-fno-rtti', '-O2', '-pthread', '-no-pie',
                     '-fsanitize='+os.environ.get('SANITIZE', 'undefined'),
                     '-fno-sanitize-recover=all', str(unit), '-o', str(binary)], check=True)
+    writer_unit=root/'writer.cpp'
+    writer_unit.write_text('#include "N150SuiteArchive.h"\nint main(int argc,char** argv) '
+                           '{return argc==3 ? n150_archive::save(argv[1],argv[2]):2;}\n')
+    writer=root/'writer'
+    subprocess.run([os.environ.get('CXX','g++'),'-std=c++17','-Wall','-Wextra','-Werror','-O2',
+                    '-I'+str(app),str(writer_unit),'-o',str(writer)],check=True)
 
     def home(name, bash='bin/bash'):
         path = root/name
@@ -146,7 +198,7 @@ with tempfile.TemporaryDirectory() as work:
         return path
 
     def process(path, args, image=launcher, **values):
-        env = dict(os.environ, SUITE_IMAGE=image, SAMPLE=sample)
+        env = dict(os.environ, SUITE_IMAGE=image, SAMPLE=sample, WRITER=str(writer))
         env.update(values)
         return subprocess.Popen([binary, *args], cwd=path, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding='utf-8')
@@ -186,6 +238,8 @@ with tempfile.TemporaryDirectory() as work:
     (path/'release').touch()
     out = check(pending, 0)
     assert out.count('CONFIRM') == 1 and sample in out and 'N150-Results.zip' in out
+    assert 'PASS=17 FAIL=0 BLOCKED=0 SOFTWARE=1 NOT TESTED=0' in out
+    assert 'структура и сводка совпадают' in out and 'не подтверждает полное аппаратное ускорение' in out
     assert int(out.split('pulses=')[-1]) >= 2
     out = check(process(path, [], PORTRAIT='1'), 73)
     assert 'CONFIRM' not in out and sample in out
@@ -209,5 +263,20 @@ with tempfile.TemporaryDirectory() as work:
         assert 'RESULT' in out
         if code > 1:
             assert sample in out and str(code) in out
-    print('PASS suite Tracker, CLI, unique signature, concurrent launch, 18 UTF-8 lines, '
-          'failed or cancelled child, retained results, real bash. GUI=MODEL GPU=NOT_RUN')
+    for i, (state, code) in enumerate((('FAIL',1),('BLOCKED',2),('NOT TESTED',2))):
+        summary=sample.replace('test0 PASS  ', 'test0 '+state+'  ',1)
+        out=check(process(home('status'+str(i)), [], SAMPLE=summary), code)
+        assert summary in out and state+'=1' in out and 'структура и сводка совпадают' in out
+        assert 'RESULT style=5' in out
+    for i, bad in enumerate(('literal','truncated','central_count','local_offset',
+                              'bad_summary_crc','duplicate_summary','summary_mismatch','missing_index')):
+        out=check(process(home('zip-fault'+str(i)),[], ZIP_MODE=bad),1)
+        assert 'не является проверенным готовым отчётом' in out
+        assert 'структура и сводка совпадают' not in out
+    for i, malformed in enumerate((sample[:-1],sample.splitlines()[0]+'\n',
+                                   sample.replace('test0 PASS  ', 'test0 MAYBE  ',1))):
+        out=check(process(home('summary-fault'+str(i)), [], SAMPLE=malformed),1)
+        assert 'статусы не распознаны' in out
+    print('PASS suite Tracker, CLI, unique signature, concurrent launch, 18 UTF-8 result lines, '
+          'failed or cancelled child, retained results, real bash and ZIP32 structural/summary checks; '
+          '3 result states, 8 broken archives, 3 malformed summaries rejected. GUI=MODEL GPU=NOT_RUN')

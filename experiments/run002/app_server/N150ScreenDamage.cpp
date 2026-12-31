@@ -247,8 +247,14 @@ bool ScreenDamage::add(Rect r)
 	data.top=std::min(data.top,uint32_t(y0));
 	data.right=std::max(data.right,uint32_t(x1));
 	data.bottom=std::max(data.bottom,uint32_t(y1));
-	for (uint32_t y=uint32_t(y0);y<uint32_t(y1);++y)
-		data.range(y,uint32_t(x0),uint32_t(x1),true);
+	// A complete damage rectangle supersedes the old bitset. Bulk
+	// initialization is exact, regardless of earlier partial damage.
+	if (x0==0 && y0==0 && x1==kWidth && y1==kHeight) {
+		memset(data.dirty,0xff,sizeof(data.dirty));
+	} else {
+		for (uint32_t y=uint32_t(y0);y<uint32_t(y1);++y)
+			data.range(y,uint32_t(x0),uint32_t(x1),true);
+	}
 	return true;
 }
 
@@ -291,7 +297,14 @@ void ScreenDamage::flush(Surface src,Surface dst,unsigned rotation)
 {
 	auto& data=*fData;
 	uint64_t pixels=0;
-	for (uint32_t y=data.top;y<data.bottom;++y) {
+	// The exact bitset, not just its bounding box, authorizes this
+	// full-panel fast path. Cursor exclusions or holes take the normal
+	// sparse path. Use the same rotated stores and publication fence.
+	if (data.full()) {
+		data.rotate(src,dst,rotation==90,0,0,kWidth,kHeight);
+		memset(data.dirty,0,sizeof(data.dirty));
+		pixels=uint64_t(kWidth)*kHeight;
+	} else for (uint32_t y=data.top;y<data.bottom;++y) {
 		for (uint32_t x=data.left;x<data.right;) {
 			x=data.nextBit(x,y,true);
 			if (x==data.right) break;

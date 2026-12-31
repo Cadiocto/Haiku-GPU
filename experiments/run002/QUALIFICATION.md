@@ -1,3 +1,11 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита кадров OpenGL/MediaPlayer и оптимизация CPU-вывода
+
+Software EGL FBO guard 8/8 faults refused (old 8 accepted); 20 existing fault injections; staged Direct V2 8/8, six baseline faults, V1/V3 PASS. Host RAM paired full-panel 90/270: 136 exact frames, GUARDS/cursor/clean-hole PASS, UBSan default/scalar tiled PASS. Полная битовая карта обязательна; sparse unchanged. GPU=NOT_RUN, scanout=UNMEASURED. №148 replay воспроизвёл прежний профильный отказ, не аппаратный успех.
+
+Диалог отчёта теперь отдельно отклоняет неполную структуру ZIP/несогласованную сводку и не считает FAIL успехом; модель 3 states, 8 broken, 3 malformed PASS. Пассивный аудит подтвердил отсутствующий доверенный endpoint; аппаратный статус не повышен.
+
+[Вход 0f43afb](https://github.com/Cadiocto/Haiku-GPU/commit/0f43afb1f3d8d63f9c09d2c7bb1fec8d262de03d) · [проверки](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/DOT-FULL-PANEL-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · независимый CPU-анализ storage-renew №42
 
 №42 CPU-only replay PASS, 168 checks, 420 metadata requests across 12 traces, 192 same-handle/address/capacity pairs; storage-renew 64/64, isolated draw 32/32, texture 64/64, 0 extra writable. Historical outputs exact. COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN. Не менять физические статусы.

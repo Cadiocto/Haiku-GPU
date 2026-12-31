@@ -173,7 +173,7 @@ public:
 		if (fState!=State::Idle || fSerial==UINT64_MAX || eglGetCurrentContext()!=fWriter)
 			return false;
 		glBindFramebuffer(GL_FRAMEBUFFER,fDraw);
-		if (glGetError()!=GL_NO_ERROR) return lost();
+		if (!drawTarget()) return lost();
 		fState=State::Drawing;
 		return true;
 	}
@@ -181,6 +181,7 @@ public:
 	bool publish(Ticket& out)
 	{
 		if (fState!=State::Drawing || eglGetCurrentContext()!=fWriter) return false;
+		if (!drawTarget()) return lost();
 		fProduced=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 		glFlush();
 		if (!fProduced || glGetError()!=GL_NO_ERROR) return lost();
@@ -244,6 +245,24 @@ public:
 
 	State state() const { return fState; }
 private:
+	// Verify the intended target at acquisition and publication. A fence
+	// for a rebound or replaced framebuffer is not a receipt for fTexture.
+	bool drawTarget() const {
+		GLint bound=0,type=0,name=0,level=-1;
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&bound);
+		if (GLuint(bound)!=fDraw || glGetError()!=GL_NO_ERROR
+			|| !glIsTexture(fTexture)) return false;
+		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+			GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,&type);
+		if (type!=GL_TEXTURE || glGetError()!=GL_NO_ERROR) return false;
+		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+			GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&name);
+		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+			GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL,&level);
+		return GLuint(name)==fTexture && level==0
+			&& glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
+			&& glGetError()==GL_NO_ERROR;
+	}
 	bool matches(Ticket t) const { return t.texture==fTexture && t.serial==fSerial; }
 	bool lost() { fState=State::Lost; return false; }
 	EGLContext fWriter=EGL_NO_CONTEXT,fReader=EGL_NO_CONTEXT;

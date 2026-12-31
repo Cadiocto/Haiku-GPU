@@ -1,0 +1,6 @@
+angle=90 full_frames=64 sparse_and_cursor=4 matched=68 GPU=NOT_RUN
+mark baseline_ns=62044/124959 candidate_ns=8372/11427
+present baseline_ns=915904/1167324 candidate_ns=712557/1105851
+angle=270 full_frames=64 sparse_and_cursor=4 matched=68 GPU=NOT_RUN
+mark baseline_ns=61894/95845 candidate_ns=7811/9885
+present baseline_ns=916064/1092570 candidate_ns=735512/980171

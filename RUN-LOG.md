@@ -1,3 +1,11 @@
+## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · защита кадров OpenGL/MediaPlayer и оптимизация CPU-вывода
+
+OpenGL: исправлена выдача fence при подменённой FBO/texture, 8 старых отказов воспроизведены и 8 новых отказов PASS, 20 существующих fault injections PASS. Direct V2: 6 дефектов baseline, 8/8 fixed, V1/V3 regression PASS. Реальная staged production code, target/GPU NOT_RUN. Архив владельца №148 CRC/SHA/replay PASS (воспроизведение старого отказа). Реальный CPU ScreenDamage full mark и flush используют точный bulk bitset и общий rotate, sparse/cursor и fence сохранены. UBSan tiled suite PASS; 136 парных сравнений, 90/270, clean hole и cursor restore PASS. Paired host RAM present p50 916→713/736 µs; не результат N150. Субагенты продолжают отдельные userland направления, CI не дублировать.
+
+Диалог отчёта теперь отдельно отклоняет неполную структуру ZIP/несогласованную сводку и не считает FAIL успехом; модель 3 states, 8 broken, 3 malformed PASS. Пассивный аудит подтвердил отсутствующий доверенный endpoint; аппаратный статус не повышен.
+
+[Вход 0f43afb](https://github.com/Cadiocto/Haiku-GPU/commit/0f43afb1f3d8d63f9c09d2c7bb1fec8d262de03d) · [проверки](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD149/DOT-FULL-PANEL-RU.md)
+
 ## 2026-12-31 · RUN002 / CP37-D · TL18 · Dot · независимый CPU-анализ storage-renew №42
 
 Скачан точный №42 ZIP, CRC и 168 записей PASS. Старые series-state и image-storage логи воспроизведены побайтово; дополнительный wrapper 12 × 35 запросов, 192 парные связи. Для 4 storage-renew серий 64/64 пар target, 32/32 isolated draw, 64/64 isolated texture, 0 дополнительных writable. Отдельная аллокация без cold-префикса дала изоляцию на CPU. Это не допуск команд GPU. Решения TL72003e9 приняты к сведению, реализация остаётся открытой. Никакой новой CI.

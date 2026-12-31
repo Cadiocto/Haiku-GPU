@@ -376,23 +376,168 @@ bool readSummary(char* text,size_t capacity)
 	return true;
 }
 
+// A successful archive command does not mean its test cases passed. The
+// results dialog counts the declared statuses (not words in the details),
+// and never treats them as a hardware verdict or as permission to start.
+struct Outcomes {
+	unsigned pass=0,fail=0,blocked=0,software=0,notTested=0;
+};
+
+bool parseSummary(const char* text,Outcomes& out)
+{
+	constexpr const char* tail="  |  scanout timing unmeasured\n";
+	if (strncmp(text,"N150 ",5) || strlen(text)<15+strlen(tail)) return false;
+	for (unsigned i=5;i<15;++i)
+		if (!(text[i]>='0' && text[i]<='9') && !(text[i]>='a' && text[i]<='f')) return false;
+	if (strncmp(text+15,tail,strlen(tail))) return false;
+	Outcomes result{};
+	const char* line=text+15+strlen(tail);
+	if (!*line) return false;
+	while (*line) {
+		const auto* end=strchr(line,'\n');
+		if (!end || end==line || *line==' ') return false;
+		bool found=false;
+		struct Status { const char* name; unsigned Outcomes::*count; };
+		const Status kinds[]={{"PASS",&Outcomes::pass},{"FAIL",&Outcomes::fail},
+			{"BLOCKED",&Outcomes::blocked},{"SOFTWARE",&Outcomes::software},
+			{"NOT TESTED",&Outcomes::notTested}};
+		// The producer separates details by two spaces and sometimes
+		// pads the label ("CPU   SOFTWARE"). Never scan into the detail
+		// string looking for another status after a malformed prefix.
+		const auto* separator=strstr(line,"  ");
+		if (!separator || separator>=end) return false;
+		const char* padded=separator;
+		while (padded<end && *padded==' ') ++padded;
+		for (const auto& kind:kinds) {
+			const auto n=strlen(kind.name);
+			const char* detail=nullptr;
+			if (size_t(separator-line)>n && *(separator-n-1)==' '
+				&& !memcmp(separator-n,kind.name,n)) detail=separator+2;
+			else if (size_t(end-padded)>n+2 && !memcmp(padded,kind.name,n)
+				&& padded[n]==' ' && padded[n+1]==' ') detail=padded+n+2;
+			if (detail && detail<end && *detail!=' ') {
+				++(result.*kind.count);
+				found=true;
+				break;
+			}
+		}
+		if (!found) return false;
+		line=end+1;
+	}
+	out=result;
+	return true;
+}
+
+uint16_t zipWord(const uint8_t* p) { return uint16_t(p[0])|(uint16_t(p[1])<<8); }
+uint32_t zipDword(const uint8_t* p) { return zipWord(p)|(uint32_t(zipWord(p+2))<<16); }
+
+bool readAt(FILE* file,uint64_t offset,void* data,size_t n)
+{
+	// The fixed writer bounds its total payload to 128 MiB. Offsets
+	// have already been checked against the ZIP32 directory and length.
+	return !fseek(file,long(offset),SEEK_SET) && fread(data,1,n,file)==n;
+}
+
+// Check the writer's uncompressed ZIP32 structure and exactly match its
+// first (SUMMARY.txt) member against the dialog text. Do not claim that
+// every payload CRC or the independent hardware evidence was checked.
+bool zipHasSummary(FILE* file,uint64_t length,const char* text)
+{
+	if (length<22 || length>128*1024*1024+64*1024) return false;
+	uint8_t end[22],central[46],local[30];
+	if (!readAt(file,length-sizeof(end),end,sizeof(end)) || zipDword(end)!=0x06054b50
+		|| zipWord(end+4) || zipWord(end+6) || zipWord(end+20)) return false;
+	const auto count=zipWord(end+10);
+	const uint64_t start=zipDword(end+16),size=zipDword(end+12);
+	if (count<3 || count>128 || count!=zipWord(end+8)
+		|| start+size!=length-sizeof(end)) return false;
+	uint64_t pos=start,next=0;
+	for (unsigned i=0;i<count;++i) {
+		if (pos+sizeof(central)>length-sizeof(end)
+			|| !readAt(file,pos,central,sizeof(central)) || zipDword(central)!=0x02014b50
+			|| zipWord(central+8) || zipWord(central+10) || zipWord(central+30)
+			|| zipWord(central+32) || zipWord(central+34)
+			|| zipDword(central+20)!=zipDword(central+24) || zipDword(central+42)!=next)
+			return false;
+		const uint64_t bytes=zipDword(central+24);
+		const auto n=zipWord(central+28);
+		char name[256],localName[256];
+		const auto data=next+sizeof(local)+n;
+		if (!n || n>=sizeof(name) || pos+sizeof(central)+n>length-sizeof(end)
+			|| data+bytes>start || !readAt(file,pos+sizeof(central),name,n)
+			|| !readAt(file,next,local,sizeof(local)) || zipDword(local)!=0x04034b50
+			|| memcmp(local+4,central+6,26) || !readAt(file,next+sizeof(local),localName,n)
+			|| memcmp(name,localName,n) || memchr(name,0,n)) return false;
+		name[n]=0;
+		// These files are mandatory in the finished script. An interrupted
+		// writer is not a ready report, even if its path has a nonzero size.
+		if ((i<3 && !bytes) || (i==0 && strcmp(name,"SUMMARY.txt")) || (i==1 && strcmp(name,"BUILD.txt"))
+			|| (i==2 && strcmp(name,"RESULTS.tsv")) || (i && !strcmp(name,"SUMMARY.txt"))) return false;
+		if (i==0) {
+			if (bytes!=strlen(text)) return false;
+			uint32_t crc=0xffffffffu;
+			for (uint64_t at=0;at<bytes;) {
+				uint8_t buf[512];
+				const size_t chunk=bytes-at>sizeof(buf)?sizeof(buf):size_t(bytes-at);
+				if (!readAt(file,data+at,buf,chunk) || memcmp(buf,text+at,chunk)) return false;
+				for (size_t k=0;k<chunk;++k) {
+					crc^=buf[k];
+					for (unsigned bit=0;bit<8;++bit) crc=(crc>>1)^((crc&1)?0xedb88320u:0);
+				}
+				at+=chunk;
+			}
+			if (~crc!=zipDword(local+14)) return false;
+		}
+		next=data+bytes;
+		pos+=sizeof(central)+n;
+	}
+	return next==start && pos==length-sizeof(end) && !ferror(file);
+}
+
+bool readyArchive(const char* text)
+{
+	struct stat info{},opened{};
+	if (lstat(zip,&info) || !S_ISREG(info.st_mode) || info.st_size<=0) return false;
+	auto* file=fopen(zip,"rb");
+	if (!file) return false;
+	const bool ok=!fstat(fileno(file),&opened) && S_ISREG(opened.st_mode)
+		&& opened.st_dev==info.st_dev && opened.st_ino==info.st_ino && opened.st_size==info.st_size
+		&& zipHasSummary(file,uint64_t(info.st_size),text)
+		&& !fstat(fileno(file),&opened) && opened.st_size==info.st_size;
+	return !fclose(file) && ok;
+}
+
 int report(int code,bool existing)
 {
-	char text[8192],message[9216],title[160];
+	char text[8192],message[9216],title[192],counts[256];
 	struct stat info{};
 	const bool available=readSummary(text,sizeof(text));
-	const bool archived=!lstat(zip,&info) && S_ISREG(info.st_mode) && info.st_size>0;
+	Outcomes outcome{};
+	const bool parsed=available && parseSummary(text,outcome);
+	const bool archived=available && readyArchive(text);
+	const bool found=!lstat(zip,&info);
 	if (existing) strcpy(title,"Обнаружены файлы прошлого запуска. Повторный запуск отменён.");
 	else if (code) snprintf(title,sizeof(title),"Программа испытаний завершилась с кодом %d.",code);
-	else strcpy(title,"Испытания N150 завершены.");
-	snprintf(message,sizeof(message),"%s\n\n%s\n\n%s",title,
+	else if (!parsed || !archived) strcpy(title,"Комплект результатов неполный или не согласован.");
+	else if (outcome.fail) strcpy(title,"Архив создан, но есть ошибки испытаний.");
+	else if (outcome.blocked || outcome.notTested) strcpy(title,"Архив создан, но часть испытаний заблокирована или не проведена.");
+	else strcpy(title,"Архив результатов создан.");
+	if (parsed) snprintf(counts,sizeof(counts),"Сводка: PASS=%u FAIL=%u BLOCKED=%u SOFTWARE=%u NOT TESTED=%u.",
+		outcome.pass,outcome.fail,outcome.blocked,outcome.software,outcome.notTested);
+	else strcpy(counts,"Сводка неполная или её статусы не распознаны.");
+	snprintf(message,sizeof(message),"%s\n\n%s\n%s\n\n%s\n%s",title,counts,
 		available ? text:"Сводка N150-Results/SUMMARY.txt недоступна.",
-		archived ? "Архив на рабочем столе — N150-Results.zip."
-			: "На рабочем столе нет готового архива N150-Results.zip.");
-	const int answer=notice(message,false,code || !available || !archived);
+		archived ? "N150-Results.zip на рабочем столе: структура и сводка совпадают."
+			: found ? "N150-Results.zip найден, но не является проверенным готовым отчётом."
+				: "На рабочем столе нет готового архива N150-Results.zip.",
+		"Отчёт не подтверждает полное аппаратное ускорение. CRC всех логов и аппаратную приёмку проверяет тимлид.");
+	const int answer=notice(message,false,code || !parsed || !archived || outcome.fail
+		|| outcome.blocked || outcome.notTested);
 	if (existing) return 73;
 	if (code) return code;
-	return available && archived && answer>=0 ? 0:1;
+	if (!parsed || !archived || outcome.fail || answer<0) return 1;
+	// These codes describe the result dialog, not the physical GPU.
+	return outcome.blocked || outcome.notTested ? 2:0;
 }
 
 int launch()
