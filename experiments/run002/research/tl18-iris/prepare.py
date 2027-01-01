@@ -62,9 +62,9 @@ s = once(s, 'create->ctx_id = 1; /* Just return a fake non zero ID. */', r"""sta
       create->ctx_id = 1;
    }""")
 s = once(s, '[DRM_I915_GEM_EXECBUFFER2] = i915_ioctl_noop,',
-         '[DRM_I915_GEM_EXECBUFFER2] = n150_shim_exec,')
+         '[DRM_I915_GEM_EXECBUFFER2] = n150_observe_exec,')
 s = once(s, 'static ioctl_fn_t driver_ioctls[] = {',
-         (here/'snapshot.c').read_text() + '\nstatic ioctl_fn_t driver_ioctls[] = {')
+         (here/'snapshot.c').read_text() + (here/'panel-metadata.c').read_text() + '\nstatic ioctl_fn_t driver_ioctls[] = {')
 for field, bits in [('param->value', 39), ('aperture->aper_size', 27),
                     ('aperture->aper_available_size', 27)]:
     s = once(s, field+' = 1ull << 48;', field+' = 1ull << '+str(bits)+';')

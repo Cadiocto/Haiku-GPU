@@ -81,5 +81,6 @@ rm -f SeriesExchange.h server-source.cpp server-source
         bash "$here/../../../../tests/run002-iris/check-shared-series.sh" "$subset" \
             | tee "$out/server16-pixels.txt"
     )
+    source "$here/panel-series.sh"
     rm -f SeriesExchange.h server-source.cpp server-source
 )
