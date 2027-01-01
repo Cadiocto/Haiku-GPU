@@ -46,6 +46,11 @@ SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" 
     >"$out/verified-bound-host.log"
 grep -Fxq 'HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN' \
     "$out/verified-bound-host.log"
+SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --ram-panel \
+    >"$out/ram-card-host.log"
+grep -Fxq 'HOST_RAM_CARD=PASS refused_queries=7 controller=MODEL GPU=NOT_RUN' "$out/ram-card-host.log"
+SANITIZE=undefined bash "$repo/tests/run002-panel/check-ram-owner.sh" --publisher >"$out/ram-driver-host.log"
+test "$(grep -c '^RAM_PUBLISHER ' "$out/ram-driver-host.log")" = 11
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
@@ -155,6 +160,7 @@ python3 -B "$run/app_server/verify-desktop-run.py" "$out/n150_desktop_run" "$out
 # delayed-window variant from the same pinned checkout without installing it.
 grep -aFq 'renku/n150/cpu-display/v2' "$out/frame_buffer_console.o"
 grep -aFq 'renku/n150/cpu-display/v2' "$out/kernel_x86_64"
+cp -R "$os/src/servers/app" "$work/app-late"
 cp "$out/desktop.sha256" "$out/desktop-bound.sha256"
 python3 -B "$run/app_server/stage-bound-compositor.py" "$os" "$out/desktop-bound.sha256" --stage-bound-windows
 git -C "$os" diff --check
@@ -175,4 +181,43 @@ grep -aFq 'app_server TL18 compose_prepared windows=' "$out/app_server.bound"
 if grep -aFq 'app_server TL18 compose_start verified=' "$out/app_server.bound"; then exit 1; fi
 (cd "$out" && sha256sum app_server.bound >bound-elf.sha256 && sha256sum --quiet -c desktop-elf.sha256)
 printf 'NATIVE_BOUND_WINDOWS=PASS ACTIVE_PUBLISHER=NOT_TESTED HW=NOT_RUN\n'
+# A third build pairs the RAM-only panel and its app_server client. Restore
+# the exact late inputs in this disposable checkout before staging the pair.
+cp -R "$work/app-late/." "$os/src/servers/app/"
+(cd "$os" && sha256sum --quiet -c "$out/desktop.sha256" "$out/service.sha256")
+cp "$out/desktop.sha256" "$out/desktop-ram.sha256"
+python3 -B "$run/app_server/stage-bound-compositor.py" "$os" "$out/desktop-ram.sha256" \
+    --stage-bound-windows --ram-panel
+python3 -B "$run/owner/stage-ram-publisher.py" "$os" "$out/panel-ram.sha256" --stage-ram-publisher
+panel=src/add-ons/kernel/drivers/graphics/intel_extreme_n150_candidate
+cmp "$os/$panel/RamPanelAbi.h" "$os/src/servers/app/drawing/RamPanelAbi.h"
+git -C "$os" diff --check
+docker run --rm -i -v "$os:/src" -w /src/generated.x86_64 -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+    "$image" bash -euo pipefail -s <<'RAM' 2>&1 | tee "$out/container-ram.log"
+trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +' EXIT
+jam -j4 app_server intel_extreme_n150_candidate
+RAM
+(cd "$os" && sha256sum --quiet -c "$out/desktop-ram.sha256" "$out/panel-ram.sha256" "$out/console-source.sha256")
+for name in app_server intel_extreme_n150_candidate; do
+    mapfile -t pair < <(find "$root" -name "$name" -type f)
+    test "${#pair[@]}" = 1
+    cp "${pair[0]}" "$out/$name.ram"
+    readelf -h -d "$out/$name.ram" >"$out/$name.ram.elf"
+    grep -q 'Advanced Micro Devices X86-64' "$out/$name.ram.elf"
+    if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.ram.elf"; then exit 1; fi
+    if cmp -s "$out/$name" "$out/$name.ram"; then exit 1; fi
+done
+nm -C "$out/app_server.ram" >"$work/ram-symbols"
+for method in _PublishRamPanel _StopRamPanel; do
+    grep -Fq "AccelerantHWInterface::$method(" "$work/ram-symbols"
+done
+for marker in 'N150 app_server RAM' 'generic/n150_display_owner/v9' 'ram_clone' 'ram_start' 'ram_bind' 'ram_stop' 'ram_resume'; do
+    grep -aFq "$marker" "$out/intel_extreme_n150_candidate.ram"
+done
+if grep -aFq 'N150 scanout' "$out/intel_extreme_n150_candidate.ram"; then exit 1; fi
+grep -aFq 'renku/n150/cpu-display/v2' "$out/n150_display_owner"
+(cd "$out" && sha256sum app_server.ram intel_extreme_n150_candidate.ram >ram-elf.sha256 \
+    && sha256sum --quiet -c ram-elf.sha256 -c bound-elf.sha256 -c desktop-elf.sha256 -c console-elf.sha256)
+printf 'NATIVE_RAM_PAIR=PASS CLIENT=LINKED DEVICE=LINKED INSTALLED=0 HW=NOT_RUN\n'
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'

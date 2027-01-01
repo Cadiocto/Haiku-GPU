@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Dormant app_server policy. Does not publish RAM or register an activation endpoint."""
+"""Bound windows and optional RAM-only panel client. No activation endpoint."""
 from pathlib import Path
 import argparse
 import runpy
@@ -17,7 +17,7 @@ targets = {header, drawing/'N150FrameClient.h', drawing/'BitmapDrawingEngine.cpp
            *(drawing/'interface/local'/('AccelerantHWInterface.'+ext) for ext in ('h', 'cpp'))}
 
 
-def stage(tree, manifest):
+def stage(tree, manifest, ram_panel=False):
     entries = {}
     for line in manifest.read_text().splitlines():
         sha, name = line.split('  ', 1)
@@ -56,18 +56,43 @@ def stage(tree, manifest):
         for rel in targets:
             require(blob(scratch/rel) == blobs[rel][1], 'bound compositor output drift '+str(rel))
             entries[rel] = digest(scratch/rel)
+        extra = drawing/'RamPanelAbi.h'
+        if ram_panel:
+            require(not (tree/extra).exists() and (tree/extra).resolve() == tree/extra
+                    and tree/extra != manifest, 'existing RAM panel header')
+            panel = here/'desktop-card.patch'
+            selected = {drawing/'interface/local'/('AccelerantHWInterface.'+ext)
+                        for ext in ('h', 'cpp')}
+            pins = base['pins'](panel, selected)
+            for rel in selected:
+                require(blob(scratch/rel) == pins[rel][0], 'RAM panel input drift '+str(rel))
+            subprocess.run(['git', 'apply', '--unidiff-zero', '--whitespace=error-all', panel],
+                           cwd=scratch, check=True)
+            for rel in selected:
+                require(blob(scratch/rel) == pins[rel][1], 'RAM panel output drift '+str(rel))
+                entries[rel] = digest(scratch/rel)
+            (scratch/extra).write_bytes((here.parent/'owner'/extra.name).read_bytes())
+            entries[extra] = digest(scratch/extra)
         previous = manifest.read_bytes()
+        created = False
         try:
+            if ram_panel:
+                with (tree/extra).open('xb') as output:
+                    created = True
+                    output.write((scratch/extra).read_bytes())
             for rel in targets:
                 (tree/rel).write_bytes((scratch/rel).read_bytes())
             manifest.write_text(''.join(f'{entries[p]}  {p}\n' for p in sorted(entries)))
             subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
         except BaseException:
+            if created:
+                (tree/extra).unlink()
             for rel, data in originals.items():
                 (tree/rel).write_bytes(data)
             manifest.write_bytes(previous)
             raise
-    print('TL18_BOUND_COMPOSITOR=STAGED files=33 early_probe=0 activation_endpoint=NONE GPU=NOT_RUN')
+    print(f'TL18_BOUND_COMPOSITOR=STAGED files={len(entries)} early_probe=0 '
+          f'activation_endpoint=NONE GPU=NOT_RUN ram_panel={int(ram_panel)}')
 
 
 if __name__ == '__main__':
@@ -75,7 +100,8 @@ if __name__ == '__main__':
     parser.add_argument('tree', type=Path)
     parser.add_argument('manifest', type=Path)
     parser.add_argument('--stage-bound-windows', action='store_true', required=True)
+    parser.add_argument('--ram-panel', action='store_true')
     args = parser.parse_args()
     require(args.tree.is_dir() and args.manifest.is_file() and not args.manifest.is_symlink(),
             'need disposable source and manifest')
-    stage(args.tree.resolve(), args.manifest.resolve())
+    stage(args.tree.resolve(), args.manifest.resolve(), args.ram_panel)

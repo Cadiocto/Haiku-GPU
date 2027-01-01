@@ -1,0 +1,371 @@
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 8920a2cd08be2a31974886673ed8c0be164c914d..e17e6b3b94f4480bad03ff8cb48048685b815a99 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -411,4 +411,3 @@ AccelerantHWInterface::_SetupDefaultHooks()
+-	fAccSetCursorShape
+-		= (set_cursor_shape)fAccelerantHook(B_SET_CURSOR_SHAPE, NULL);
+-	fAccSetCursorBitmap
+-		= (set_cursor_bitmap)fAccelerantHook(B_SET_CURSOR_BITMAP, NULL);
++	// The panel consumes only the software cursor already in RAM.
++	fAccSetCursorShape = NULL;
++	fAccSetCursorBitmap = NULL;
+@@ -459,0 +459,7 @@ AccelerantHWInterface::Shutdown()
++	if (fRamPanel.version) {
++		status_t lastResult;
++		if (!StopDesktopSubmissions() || !StopRamOutput(lastResult) || lastResult != B_OK)
++			return B_BUSY;
++		fRamPanel = {};
++		fPanelMapping = NULL;
++	}
+@@ -568 +574 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
+-	if (!_.IsLocked() || fRamOutput.submit)
++	if (!_.IsLocked())
+@@ -575,3 +581,5 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
+-	if (fModeCount > 0 && fFrontBuffer.IsSet() && fDisplayMode == mode) {
+-		// TODO: better comparison of display modes
+-		return B_OK;
++	if (fRamPanel.version && fModeCount > 0 && fFrontBuffer.IsSet() && fDisplayMode == mode) {
++		if (fRamPanel.phase == n150_panel::Online)
++			return B_OK;
++		return fRamOutput.submit == _PublishRamPanel && _CheckRamOutput() == B_OK
++			? B_OK : B_BUSY;
+@@ -579,0 +588,2 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
++	if (fRamPanel.version || fRamOutput.submit)
++		return B_BUSY;
+@@ -668,13 +678 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
+-	// Update the frame buffer used by the on-screen KDL
+-#ifndef HAIKU_TARGET_PLATFORM_LIBBE_TEST
+-	uint32 depth = (fFrameBufferConfig.bytes_per_row
+-		/ fFrontBuffer->Width()) << 3;
+-	if (fDisplayMode.space == B_RGB15)
+-		depth = 15;
+-	fKDLDepth = depth;
+-
+-	_kern_frame_buffer_update((addr_t)fFrameBufferConfig.frame_buffer,
+-		fFrontBuffer->Width(), fFrontBuffer->Height(),
+-		depth, fFrameBufferConfig.bytes_per_row);
+-#endif
+-
++	// RAM is not the physical console. Do not retarget KDL or hardware cursors.
+@@ -706,0 +705,3 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
++	status = _InitRamPanel();
++	if (status != B_OK)
++		return status;
+@@ -723,0 +725,2 @@ AccelerantHWInterface::SetRotation(int32 degrees)
++	if (degrees == 180)
++		return B_NOT_SUPPORTED;
+@@ -732 +735,5 @@ AccelerantHWInterface::SetRotation(int32 degrees)
+-		if (fRamOutput.submit)
++		BAutolock overlays(fFloatingOverlaysLock);
++		if (!overlays.IsLocked() || fFramePending
++			|| (fRamOutput.submit && (fRamOutput.submit != _PublishRamPanel
++				|| _CheckRamOutput() != B_OK))
++			|| (fRamPanel.version && !fRamOutput.submit && fRamPanel.phase != n150_panel::Online))
+@@ -748,0 +756,7 @@ AccelerantHWInterface::SetRotation(int32 degrees)
++			_TurnRamPanel();
++			_NotifyFrameBufferChanged();
++			return status;
++		}
++
++		status = _TurnRamPanel();
++		if (status != B_OK) {
+@@ -1635,21 +1649 @@ AccelerantHWInterface::SetPageFlipping(bool enable)
+-	if (!WriteLock())
+-		return;
+-	if (fRamOutput.submit) {
+-		WriteUnlock();
+-		return;
+-	}
+-	fPageFlippingWanted = true;
+-	bool needsMode = !fHasSecondPage;
+-	display_mode mode = fDisplayMode;
+-	if (needsMode) {
+-		// so that the same mode isn't skipped as unchanged
+-		fDisplayMode.virtual_height = 0;
+-	} else {
+-		fFlipping = true;
+-		fPageBehind.Set(_DrawingBounds());
+-	}
+-	WriteUnlock();
+-
+-	// The same mode again, with room for the second page.
+-	if (needsMode)
+-		SetMode(mode);
++	// Never bind a second page to the single RAM mapping.
+@@ -1849 +1843,3 @@ AccelerantHWInterface::PendingDesktopEpoch()
+-	return overlays.IsLocked() && _CanPrepareDesktop() ? fDesktopGeneration : 0;
++	return overlays.IsLocked() && fRamOutput.submit == _PublishRamPanel
++		&& fRamPanel.phase == n150_panel::Cpu && _CheckRamOutput() == B_OK
++		&& _CanPrepareDesktop() ? fDesktopGeneration : 0;
+@@ -1871 +1867 @@ AccelerantHWInterface::StopDesktopSubmissions()
+-	return true;
++	return _StopRamPanel();
+@@ -1878 +1874,3 @@ AccelerantHWInterface::_DesktopSubmissionAllowed()
+-	return !fRamOutput.submit && !__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
++	return fRamPanel.phase == n150_panel::Online
++		&& fRamOutput.submit == _PublishRamPanel && fRamOutput.error == B_OK
++		&& !__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
+@@ -1898 +1896,3 @@ AccelerantHWInterface::VerifyDesktopComposition(uint64 epoch)
+-	if (!overlays.IsLocked() || fRamOutput.submit || !_CanPrepareDesktop())
++	if (!overlays.IsLocked() || !_CanPrepareDesktop() || fFramePending
++		|| fRamPanel.phase != n150_panel::Cpu || fRamOutput.submit != _PublishRamPanel
++		|| fRamRetryFull || _CheckRamOutput() != B_OK)
+@@ -1900,2 +1900 @@ AccelerantHWInterface::VerifyDesktopComposition(uint64 epoch)
+-	// From this point a failed allocation, open or probe is terminal.
+-	// Only the fully verified and restored result below can unlock work.
++	// An explicit local request, never SetMode, takes ownership.
+@@ -1902,0 +1902,13 @@ AccelerantHWInterface::VerifyDesktopComposition(uint64 epoch)
++	if (!_StartRamPanel())
++		return false;
++	if (_ProbeRamPanel())
++		return true;
++	_StopRamPanel();
++	return false;
++#endif
++}
++
++
++bool
++AccelerantHWInterface::_ProbeRamPanel()
++{
+@@ -1971 +1982,0 @@ AccelerantHWInterface::VerifyDesktopComposition(uint64 epoch)
+-#endif
+@@ -2013 +2024,2 @@ AccelerantHWInterface::TryDesktopLayers(RenderingBuffer* buffer,
+-		|| !fVerifiedDesktop || fPageFlippingWanted
++		|| !fVerifiedDesktop || fPageFlippingWanted || fRamPanel.phase != n150_panel::Online
++		|| fRamOutput.submit != _PublishRamPanel || _CheckRamOutput() != B_OK
+@@ -2253,0 +2266,168 @@ AccelerantHWInterface::PresentDesktopDamage(const BRegion& region, bool pending)
++// RAM-only profile. These entry points run under the display write lock.
++// The overlay lock covers callback removal, control, verification and the
++// first completed CPU frame. Never send a second START on uncertain state.
++bool
++AccelerantHWInterface::_QueryRamPanel(n150_panel::State& state) const
++{
++	state = {};
++	return fCardFD >= 0
++		&& ioctl(fCardFD, n150_panel::Query, &state, sizeof(state)) == B_OK
++		&& state.version == n150_panel::Version && !state.reserved
++		&& state.cloneStatus == B_OK && state.generation != 0
++		&& state.completed != UINT64_MAX;
++}
++
++
++status_t
++AccelerantHWInterface::_PublishRamPanel(void* cookie, uint64 sequence,
++	const n150_render::Rect& physical)
++{
++	auto* self = static_cast<AccelerantHWInterface*>(cookie);
++	auto& state = self->fRamPanel;
++	if (self->fCardFD < 0 || !sequence || sequence != state.completed + 1
++		|| (state.phase != n150_panel::Cpu && state.phase != n150_panel::Online
++			&& state.phase != n150_panel::Returned))
++		return B_BAD_VALUE;
++	n150_panel::Request request{state.generation, sequence,
++		uint32(physical.x), uint32(physical.y), physical.width, physical.height};
++	if (self->fRamRetryFull)
++		request = {state.generation, sequence, 0, 0, 1200, 1920};
++	if (ioctl(self->fCardFD, n150_panel::Publish, &request, sizeof(request)) != B_OK) {
++		// If Query proves the same live binding with no advancement,
++		// retain every dirty pixel by sending the entire front next time.
++		// An ambiguous receipt is terminal. Do not retry on a timer.
++		n150_panel::State next{};
++		if (state.completed && self->_QueryRamPanel(next) && next.phase == state.phase
++			&& next.generation == state.generation && next.completed == state.completed
++			&& next.startStatus == state.startStatus && next.bindStatus == state.bindStatus
++			&& next.resumeStatus == state.resumeStatus) {
++			self->fRamRetryFull = true;
++			return B_BUSY;
++		}
++		return B_ERROR;
++	}
++	self->fRamRetryFull = false;
++	state.completed = sequence;
++	return B_OK;
++}
++
++
++status_t
++AccelerantHWInterface::_InitRamPanel()
++{
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fRamPanel.version || fRamOutput.submit || fFramePending)
++		return B_BUSY;
++	n150_panel::State state{};
++	if (!_QueryRamPanel(state) || state.phase != n150_panel::Cpu || state.completed
++		|| !FrontBuffer() || !FrontBuffer()->Bits())
++		return B_ERROR;
++	fRamPanel = state;
++	fPanelMapping = FrontBuffer()->Bits();
++	return _OpenRamOutputLocked(fPanelMapping, _PublishRamPanel, this, 0);
++}
++
++
++status_t
++AccelerantHWInterface::_TurnRamPanel()
++{
++	// Same CPU binding, different logical pitch and display generation.
++	// Keep the kernel sequence and use only the ordinary rotation path.
++	if (!fRamOutput.submit)
++		return B_OK;
++	if (fRamOutput.submit != _PublishRamPanel || fRamOutput.error != B_OK || fFramePending)
++		return B_BUSY;
++	fRamOutput.generation = fDesktopGeneration;
++	fRamOutput.rotation = fRotation;
++	status_t status = _CheckRamOutput();
++	if (status == B_OK)
++		status = HWInterface::CopyBackToFront(BackBuffer()->Bounds());
++	// A partial update cannot repair an unconfirmed turn.
++	if (status != B_OK && !(status == B_BUSY && fRamRetryFull))
++		fRamOutput.error = status;
++	return status;
++}
++
++
++bool
++AccelerantHWInterface::_ResumeRamPanel(const n150_panel::State& next, bool cancelled)
++{
++	const bool unchanged = cancelled && next.phase == n150_panel::Cpu
++		&& next.generation == fRamPanel.generation && next.completed == fRamPanel.completed;
++	const bool resumed = next.phase == n150_panel::Returned
++		&& next.generation > fRamPanel.generation && !next.completed
++		&& next.resumeStatus == B_OK;
++	if ((!unchanged && !resumed) || fRamOutput.submit || fFramePending)
++		return false;
++	fRamPanel = next;
++	// Before TAKE a rejected START may leave the original CPU binding
++	// intact. Redraw it fully at the next sequence. A resumed binding
++	// always begins at 1. Never rotate pixels a second time here.
++	return _OpenRamOutputLocked(fPanelMapping, _PublishRamPanel, this, next.completed) == B_OK;
++}
++
++
++bool
++AccelerantHWInterface::_StartRamPanel()
++{
++	if (fRamPanel.phase != n150_panel::Cpu || !fRamPanel.completed || fFramePending
++		|| fRamOutput.submit != _PublishRamPanel || fRamOutput.done != fRamPanel.completed
++		|| _CheckRamOutput() != B_OK)
++		return false;
++	const RamOutput saved = fRamOutput;
++	fRamOutput = {};
++	// Until Query establishes disposition, permit only a serialized
++	// STOP for this exact generation and completed sequence.
++	fRamPanel.phase = 0;
++	n150_panel::Request request{fRamPanel.generation, fRamPanel.completed, 0, 0, 0, 0};
++	const bool started = ioctl(fCardFD, n150_panel::Start, &request, sizeof(request)) == B_OK;
++	n150_panel::State next{};
++	if (!_QueryRamPanel(next))
++		return false;
++	if (next.phase != n150_panel::Online) {
++		_ResumeRamPanel(next, true);
++		return false;
++	}
++	if (next.generation != fRamPanel.generation || next.completed != fRamPanel.completed)
++		return false;
++	fRamPanel = next;
++	if (!started || next.startStatus != B_OK || next.bindStatus != B_OK) {
++		_StopRamPanel();
++		return false;
++	}
++	// The confirmed resident owner keeps the same RAM binding. Resume
++	// physical CPU copies at completed+1 only after its successful bind.
++	fRamOutput = saved;
++	return true;
++}
++
++
++bool
++AccelerantHWInterface::_StopRamPanel()
++{
++	if (fRamPanel.phase == n150_panel::Cpu || fRamPanel.phase == n150_panel::Returned)
++		return fRamOutput.submit == _PublishRamPanel && fRamOutput.error == B_OK;
++	if (fFramePending || !fRamPanel.version || !fRamPanel.completed
++		|| fRamOutput.sending || (fRamOutput.submit && (fRamOutput.submit != _PublishRamPanel
++			|| fRamOutput.done != fRamPanel.completed)))
++		return false;
++	fRamOutput = {};
++	n150_panel::Request request{fRamPanel.generation, fRamPanel.completed, 0, 0, 0, 0};
++	const bool stopped = ioctl(fCardFD, n150_panel::Stop, &request, sizeof(request)) == B_OK;
++	n150_panel::State next{};
++	if (!_QueryRamPanel(next)) {
++		// A draining owner can refuse Query. There is no CPU proof.
++		// A later explicit stop may retry this same generation only.
++		fRamPanel.phase = 0;
++		return false;
++	}
++	if (next.phase == n150_panel::Online && next.generation == fRamPanel.generation
++		&& next.completed == fRamPanel.completed)
++		return false;
++	const bool restored = _ResumeRamPanel(next, fRamPanel.phase == 0);
++	if (fRamPanel.phase == n150_panel::Online)
++		fRamPanel.phase = 0;
++	return restored && stopped && next.stopStatus == B_OK;
++}
++
++
+@@ -2270 +2450,9 @@ AccelerantHWInterface::StartRamOutput(void* mapped, size_t bytes,
+-	fRamOutput = {mapped, submit, cookie, fDesktopGeneration, fRotation, 0, B_OK, false};
++	return _OpenRamOutputLocked(mapped, submit, cookie, 0);
++}
++
++
++status_t
++AccelerantHWInterface::_OpenRamOutputLocked(void* mapped, RamSubmit submit,
++	void* cookie, uint64 completed)
++{
++	fRamOutput = {mapped, submit, cookie, fDesktopGeneration, fRotation, completed, B_OK, false};
+@@ -2274 +2462 @@ AccelerantHWInterface::StartRamOutput(void* mapped, size_t bytes,
+-	if (result == B_OK && fRamOutput.done != 1)
++	if (result == B_OK && fRamOutput.done != completed + 1)
+@@ -2314 +2502 @@ AccelerantHWInterface::_CheckRamOutput() const
+-		|| (fRotation != 90 && fRotation != 270)
++		|| (fRotation != 0 && fRotation != 90 && fRotation != 270)
+@@ -2318,2 +2506,4 @@ AccelerantHWInterface::_CheckRamOutput() const
+-		|| !back || back->Width() != 1920 || back->Height() != 1200
+-		|| back->ColorSpace() != B_RGBA32 || out.done == UINT64_MAX)
++		|| !back || back->Width() != (fRotation ? 1920u : 1200u)
++		|| back->Height() != (fRotation ? 1200u : 1920u)
++		|| back->ColorSpace() != B_RGBA32 || !desktop_view(back).valid()
++		|| back->Bits() == out.mapped || out.done == UINT64_MAX)
+@@ -2339 +2529,2 @@ AccelerantHWInterface::_FinishRamCopy(IntRect area, bool complete) const
+-		|| area.right >= 1920 || area.bottom >= 1200)
++		|| area.right >= (fRotation ? 1920 : 1200)
++		|| area.bottom >= (fRotation ? 1200 : 1920))
+@@ -2352,0 +2544,4 @@ AccelerantHWInterface::_FinishRamCopy(IntRect area, bool complete) const
++	if (out.error == B_BUSY && out.submit == _PublishRamPanel && fRamRetryFull) {
++		out.error = B_OK;
++		return B_BUSY;
++	}
+@@ -2362,0 +2558,2 @@ AccelerantHWInterface::_CopyBackToFront(/*const*/ BRegion& region)
++	if (fRamOutput.submit && fFramePending && !fRotation)
++		return B_BUSY;
+@@ -2421,0 +2619,8 @@ AccelerantHWInterface::_DrawCursor(IntRect area) const
++	if (!fRotation && fRamOutput.submit) {
++		if (!fFloatingOverlaysLock.IsLocked())
++			return;
++		if (fFramePending) {
++			fPendingCursorDamage.Include((clipping_rect)area);
++			return;
++		}
++	}
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 82a349d8581e58284d410f719a9f2c9f6dee9d31..f6674f68b9e66ceae5eb562b3b81dfcdf4f8eea5 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -14,0 +15 @@
++#include "RamPanelAbi.h"
+@@ -247,0 +249,13 @@ private:
++
++			n150_panel::State	fRamPanel{};
++			void*				fPanelMapping = NULL;
++			bool				fRamRetryFull = false;
++			bool				_QueryRamPanel(n150_panel::State&) const;
++	static	status_t			_PublishRamPanel(void*, uint64, const n150_render::Rect&);
++			status_t			_InitRamPanel();
++			status_t			_TurnRamPanel();
++			bool				_ResumeRamPanel(const n150_panel::State&, bool);
++			bool				_StartRamPanel();
++			bool				_StopRamPanel();
++			bool				_ProbeRamPanel();
++			status_t			_OpenRamOutputLocked(void*, RamSubmit, void*, uint64);

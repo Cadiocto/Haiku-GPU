@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Клиент RAM через fCardFD и нативная проверка пары
+
+[№157](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53121482014) на a96757b6 успешна. Контейнер артефакта e3b182f049298cd28cf36473d684be40ed45f05763b33ba69441824aa5e1b1c8. Проверены ELF, kernel_x86_64, frame_buffer_console.o и app_server.bound. Девять групп host --full прошли. Новая сборка проверяет дополнительно RAM-клиент, драйвер, владельца v9 и звук.
+
+[Вход aaa536ca17](https://github.com/Cadiocto/Haiku-GPU/commit/aaa536ca178ffc8a0d726ab079b70a2772ecd0af)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Драйвер панели RAM с отложенным Start
 
 [Проверен штатный код службы](experiments/run002/evidence/TL18-16-156/ram-driver.log) через обработчики устройства на модели. До Start ноль LOAD, после Start одна проба, затем рабочие сценарии M2. Отдельно проверены отказ bind, отмена, ноль кадров, двойной клик, выход без Stop и повтор при BUSY.

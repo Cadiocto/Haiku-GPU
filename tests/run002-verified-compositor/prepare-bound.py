@@ -8,7 +8,9 @@ import sys
 
 here = Path(__file__).resolve().parent
 script = here.parents[1]/'experiments/run002/app_server/stage-bound-compositor.py'
-up, out = map(Path, sys.argv[1:])
+up, out = map(Path, sys.argv[1:3])
+extra = sys.argv[3:]
+assert extra in ([], ['--ram-panel'])
 tree = out/'tree'
 manifest = out/'desktop.sha256'
 app = tree/'src/servers/app'
@@ -51,11 +53,18 @@ for path in (header, app/'Desktop.cpp', acc, draw/'N150FrameClient.h', app/'Serv
     reject(flag)
     path.write_bytes(before)
 
-sp.run([sys.executable, '-B', script, tree, manifest, flag], check=True)
+if extra:
+    reject(*extra)
+    forbidden = draw/'RamPanelAbi.h'
+    forbidden.write_text('existing')
+    reject(flag, *extra)
+    forbidden.unlink()
+sp.run([sys.executable, '-B', script, tree, manifest, flag, *extra], check=True)
 sp.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
-assert len(manifest.read_text().splitlines()) == 33
-reject(flag)
-print('HOST_BOUND_STAGE=PASS old_files=32 new_files=33 refused=8 input_unchanged=1')
+assert len(manifest.read_text().splitlines()) == 33+len(extra)
+reject(flag, *extra)
+print(f'HOST_BOUND_STAGE=PASS old_files=32 new_files={33+len(extra)} '
+      f'refused={8+2*len(extra)} input_unchanged=1')
 
 kit = (out/'probe-kit.h').read_text()
 hw = (out/'hw.inc').read_text()
@@ -140,8 +149,8 @@ service = change(service, 'if (cmd.operation==N150_FRAME_ACQUIRE) {', '''if (cmd
     if (cmd.operation==N150_FRAME_ACQUIRE) {''')
 (out/'service.cpp').write_text(service)
 
-# Exercise the real front copy and software cursor. Only the rotated,
-# double-buffered branch is eligible for the RAM callback.
+# Exercise the real front copy and software cursor. The RAM-only
+# candidate additionally handles the initial 0-degree CPU surface.
 for path, expected in ((up/'src/servers/app/drawing/ScreenRotation.h',
                         '7ae455c69aa34f43c7bf8e3921166e41c5212a05'),
                        (up/'src/servers/app/IntRect.cpp', '7c9a53d4c0c1830052a975ac7cfec2f42fb7f423')):
@@ -205,4 +214,39 @@ kit = change(kit, 'void* Bits() { return data.data(); }', '''void* mapped=nullpt
     void* Bits() { return mapped ? mapped:data.data(); }''')
 sig = 'status_t\nAccelerantHWInterface::SetRotation('
 kit = change(kit, method(kit, sig), method(accel, sig))
+if extra:
+    assert (draw/'RamPanelAbi.h').read_bytes() == (script.parent.parent/'owner/RamPanelAbi.h').read_bytes()
+    for name, sha in (('Drivers.h', '1282e6f3404c9a7cfe2d3ae13b3433d8d48d0507'),
+                      ('Select.h', '6aaf6b8183d9c2a19a45b6a881c1205aab824ab1')):
+        path = up/'headers/os/drivers'/name
+        assert sp.check_output(['git', 'hash-object', path], text=True).strip() == sha
+        shutil.copyfile(path, out/name)
+    assert 'status = _InitRamPanel();' in method(accel, 'status_t\nAccelerantHWInterface::SetMode(')
+    assert 'StopRamOutput' in method(accel, 'status_t\nAccelerantHWInterface::Shutdown(')
+    kit = change(kit, 'struct AccelerantHWInterface:HWInterface {',
+                 '''#include "RamPanelAbi.h"
+struct AccelerantHWInterface:HWInterface {
+    int fCardFD=77;
+''')
+    kit = change(kit, 'fRamOutput{};', 'fRamOutput{};\n'+block(local,'n150_panel::State\tfRamPanel', '\n\t\t\tbool\t\t\t\t_CanPrepareDesktop();'))
+    kit = change(kit, 'virtual status_t _CopyBackToFront(BRegion&) { abort(); }',
+                 'virtual status_t _CopyBackToFront(BRegion&);')
+    kit += '\n'+method(body, 'status_t\nHWInterface::_CopyBackToFront(')+'\n'
+    kit = change(kit, method(kit, 'void\nHWInterface::_CopyToFront('),
+                 block(body, 'struct RowCopy {', '\n}\t// namespace')+'''
+// Run the stock row routine synchronously in one host worker.
+static bool parallel_rows(int n,size_t,void (*worker)(void*,int32,int32),void* data)
+{
+    if (n<16) return false;
+    worker(data,0,n);
+    return true;
+}
+'''+block(body, 'void\nHWInterface::_CopyToFront(', '\n\t\tcase B_RGB30:')
+                 +'\n default: abort();\n }\n}\n')
+    kit += '''
+int fixtureControl(int,unsigned long,void*,size_t);
+#define ioctl fixtureControl
+'''+block(accel,'bool\nAccelerantHWInterface::_QueryRamPanel(',
+           '// The owner has installed its anonymous RAM clone')+'\n#undef ioctl\n'
+    kit += method(accel, 'status_t\nAccelerantHWInterface::_OpenRamOutputLocked(')+'\n'
 (out/'probe-kit.h').write_text(kit)

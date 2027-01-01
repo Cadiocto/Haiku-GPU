@@ -18,7 +18,11 @@ while read -r hash file; do
     cp "$os/$file" "$work/$file"
 done < <(awk '{print $1, "headers/"$2}' "$here/../run002-bview/renku-headers.git"; cat "$desk/regions.git")
 model_unit=probe.cpp
-if [[ $# == 2 && $2 == --bound ]]; then
+if [[ $# == 2 && $2 == --ram-panel ]]; then
+    python3 -B "$here/prepare.py" "$os" "$work" --late
+    python3 -B "$here/prepare-bound.py" "$os" "$work" --ram-panel
+    model_unit=probe-card.cpp
+elif [[ $# == 2 && $2 == --bound ]]; then
     python3 -B "$here/prepare.py" "$os" "$work" --late
     python3 -B "$here/prepare-bound.py" "$os" "$work"
     model_unit=probe-bound.cpp
@@ -47,7 +51,7 @@ for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphic
     kit+=(-isystem "$dir")
 done
 cxx=${CXX:-g++}
-if [[ $model_unit == probe-bound.cpp ]]; then
+if [[ $model_unit == probe-bound.cpp || $model_unit == probe-card.cpp ]]; then
     mkdir "$work/console"
     python3 -B "$here/../run002-gop/prepare.py" "$work/console"
     "$cxx" "${flags[@]}" -Wall -Wextra -Werror -I"$work/console" \
@@ -74,7 +78,11 @@ if [[ ${2:-} == --late ]]; then
     done
     echo 'HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED'
 fi
-if [[ $model_unit == probe-bound.cpp ]]; then
+if [[ $model_unit == probe-card.cpp ]]; then
+    for scenario in turn90 turn270 portrait delayed rejected cancelled bind probe stop unknown stale lost write rollback retry; do
+        "$work/model" "$scenario"
+    done
+elif [[ $model_unit == probe-bound.cpp ]]; then
     # Fresh simulated boot for each handback. Reopening a retired
     # publisher in a single process would bypass the one-use gate.
     for angle in 90 270; do

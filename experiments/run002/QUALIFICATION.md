@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Клиент RAM через fCardFD и нативная проверка пары
+
+[Проверки клиента](evidence/TL18-16-156/card158.log) ASan+UBSan без LSan, 15 сценариев и 7 отказов Query с кодом консоли и моделью ioctl. [Результаты №157](evidence/TL18-16-156/check157.log), [локальный прогон](evidence/TL18-16-156/host157.log). Новый RAM-клиент не входил в №157. Аппаратные тесты не проводились.
+
+[Вход aaa536ca17](https://github.com/Cadiocto/Haiku-GPU/commit/aaa536ca178ffc8a0d726ab079b70a2772ecd0af)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Драйвер панели RAM с отложенным Start
 
 [11 проверок драйвера](evidence/TL18-16-156/ram-publisher.log) с ASan+UBSan без LSan, четыре прогона M2 и 28 возвратов в модели через реальный код NativeRenderService. Тест использует подставные team и image, VM и устройство. Отдельная проверка N150_TEST_RAM_OWNER сохранена. Физических результатов нет.
