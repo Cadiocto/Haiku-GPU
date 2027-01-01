@@ -1,0 +1,35 @@
+GOP input drift 8/8 rejected before writes
+CP37D_GOP src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp 68701f6f7119b91094f63f9b39fc252789f5d38db48a09f8e6a67981f6b4ff78
+CP37D_GOP src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp 1e619a392f821a0dd4b3b03facb1a608bac6755d776f93daa718d757ae4e2519
+CP37D_GOP src/system/kernel/boot_splash.cpp a510241515bad7660165538f8ed189c0119feeba2ed52db98c1b1af023f21639
+CP37D_GOP src/system/kernel/debug/blue_screen.cpp 7f45f29f707bc46a40615527cef4f6328667acbe255bbe26098d2fece1ba3213
+CP37D_GOP src/system/kernel/debug/debug.cpp 913529004b9eff6e2cb973492e0b4a5d61c044917812f406cfb152671ffe23af
+CP37D_GOP src/system/kernel/debug/frame_buffer_console.cpp c741f40227278e3edc44737dba9f62a600e9c6122019c6cfe8b489a992a56fc6
+CP37D_GOP src/system/kernel/main.cpp 8ff848c2e9834752cd0a21beafaa43d2f0688725c212132abc1940a3b6e6a5ea
+CP37D_GOP src/system/kernel/vm/vm.cpp 13ae9ebf1698fbe5006268c8fdbec5d33b408db6e05a33d50ecaf67feca24575
+CP37D_GOP headers/private/kernel/N150GateCore.h cd695712d1f61a2ae8664fe872c9d33de1b6c4fd7030263094fe42701fc7fc08
+CP37D_GOP headers/private/kernel/N150GateKernel.h 18789e0df8ced23b0f6845888a9ac932e21412ea85a4c3774681aefe9d58328e
+CP37D_GOP headers/private/kernel/ScanoutGate.h a71a675ec7a1d82b5aeb6dae4a3b5dd506884b03c58d7283d0a196d92930ce87
+GOP source staging and kernel header identity OK
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER cancel full_before=2304000 active_spans=0 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER pre-take full_before=2304000 active_spans=0 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER early full_before=2304000 active_spans=0 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER confirmed full_before=2304000 active_spans=0 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER active full_before=2304000 active_spans=1 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER zero-frames full_before=2304000 active_spans=0 returned_full=2304000 dirty=1 physical_clones=0 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER revoked resume=REFUSED no_clone=1 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER lost resume=REFUSED no_clone=1 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER not-retired resume=REFUSED no_clone=1 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER put-pci resume=REFUSED no_clone=1 GPU=NOT_RUN
+PRIMARY_MAP spec=0x20000004 protection=0x10 fixed=0x10 user=0 clones=0 starts=0 before_read=1
+RAM_OWNER detach=retained no_clone=1 GPU=NOT_RUN

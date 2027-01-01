@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Связка NativeDisplayOwner v9, RAM и службы рендера
+
+[11 проверок владельца](experiments/run002/evidence/TL18-16-156/v9-final.log) и [28 возвратов службы](experiments/run002/evidence/TL18-16-156/v9-service-summary.log) прошли на модели. Запускать SANITIZE=address,undefined bash tests/run002-panel/check-ram-owner.sh и N150_TEST_RAM_OWNER=1 bash tests/run002-tl18/check.sh. Нужен фактический вызов app_server через файл панели.
+
+[Вход f7fc4a4926](https://github.com/Cadiocto/Haiku-GPU/commit/f7fc4a49266c179fe9abbf3754172703209d76fe)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Публикация после поворота и программного курсора
 
 На модели RAM подтверждено совпадение 9 216 000 байт при 90° и 270° с двумя настройками композиции. Сохранены CPU-откат и обязательный новый полный кадр. Подключение файла драйвера, режим 0° и работа во время активации остаются в разработке.

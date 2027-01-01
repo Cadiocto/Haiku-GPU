@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include "ScanoutGate.h"
 #ifdef N150_DESKTOP_SESSION
-#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v8"
+#define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v9"
 #else
 #define RENKU_N150_DISPLAY_OWNER "generic/n150_display_owner/v7"
 #endif
@@ -53,6 +53,14 @@ struct n150_display_owner_info {
 #ifdef N150_DESKTOP_SESSION
 	bool (*present)(uint64_t publisher,uint64_t epoch)=nullptr;
 	bool (*mutablePanel)(uint64_t epoch)=nullptr;
+	// Kernel publisher only. Authenticate the team before opening and on
+	// each publication. Revoke its RAM clone before close. Pause after
+	// draining producers, then resume only after the renderer has stopped.
+	status_t (*ram_open)(const n150_cpu_binding&,int32_t* staging)=nullptr;
+	status_t (*ram_publish)(const n150_cpu_update&)=nullptr;
+	status_t (*ram_pause)(const n150_cpu_binding&)=nullptr;
+	status_t (*ram_resume)(const n150_cpu_binding&,uint64_t nextGeneration)=nullptr;
+	status_t (*ram_close)(const n150_cpu_binding&)=nullptr;
 #endif
 };
 #endif

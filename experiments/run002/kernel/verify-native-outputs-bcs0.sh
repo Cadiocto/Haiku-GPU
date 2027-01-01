@@ -147,9 +147,10 @@ require_string n150_offscreen_review 'generic/n150_offscreen_review/candidate_46
 require_string n150_offscreen_review 'generic/n150_platform_46d4_contract/v9'
 if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
   test "${TL17_JOINED:-0}" == 1
-  require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v8'
-  require_string n150_display_owner 'generic/n150_display_owner/v8'
+  require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v9'
+  require_string n150_display_owner 'generic/n150_display_owner/v9'
   require_string n150_display_owner 'renku/n150/scanout-gate/v4'
+  require_string n150_display_owner 'renku/n150/cpu-display/v2'
 else
   require_string intel_extreme_n150_candidate 'generic/n150_display_owner/v7'
   require_string n150_display_owner 'generic/n150_display_owner/v7'

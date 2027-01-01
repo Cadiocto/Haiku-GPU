@@ -57,6 +57,10 @@ sed -n '/^status_t transferRegions(/,/^}/p' "$base/kernel/NativeRenderService.cp
 "${cxx[@]}" -I"$work" "$t/verification.cpp" -o "$work/verification"
 "$work/verification"
 python3 -B "$t/fixture.py" "$work"
+if [[ ${N150_TEST_RAM_OWNER:-0} == 1 ]]; then
+    python3 -B tests/run002-gop/prepare.py "$work/staged"
+    python3 -B tests/run002-panel/ram-service.py "$work"
+fi
 (
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 run=$repo/experiments/run002

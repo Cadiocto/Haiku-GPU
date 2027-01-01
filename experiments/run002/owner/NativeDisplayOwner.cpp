@@ -22,6 +22,18 @@ n150_copy::NativeScanoutInfo sBacking{},sNow{};
 n150_panel_record sPanel{},sExpected{};
 int32_t sScanTemporary=-1;
 bool sShared=false;
+#ifdef N150_DESKTOP_SESSION
+// One kernel-owned RAM publisher under sLock. The DAC/PCI lease, the
+// scanout gate and the RAM generation are distinct lifetimes. No receipt
+// is supplied by the caller. A revoked FINISH is never a clean return.
+struct RamOwner {
+	const n150_cpu_display* service;
+	n150_cpu_binding binding;
+	uint64_t lease,finishedToken;
+	bool paused,taken,confirmed,presented;
+};
+RamOwner sRam{};
+#endif
 const n150_scanout_gate* sGate=nullptr;
 bool sCaptured=false;
 n150_gate_backing sRuns{};
@@ -98,7 +110,10 @@ status_t detach(uint64_t serial)
 	mutex_lock(&sLock);
 	const bool ok=sState.detach(serial);
 	if (ok) { sArea=-1; sPci={}; }
-	const bool retain=sState.renderBound() || sState.lost() || sPciLease || sGate || sScanTemporary>=0;
+	bool retain=sState.renderBound() || sState.lost() || sPciLease || sGate || sScanTemporary>=0;
+#ifdef N150_DESKTOP_SESSION
+	if (ok && sRam.service) retain=sPanel.retained=true;
+#endif
 	mutex_unlock(&sLock);
 	return !ok ? B_BAD_VALUE : retain ? B_BUSY : B_OK;
 }
@@ -155,20 +170,134 @@ bool current(uint64_t lease)
 }
 
 #ifdef N150_DESKTOP_SESSION
+// Caller holds the panel driver lock before sLock. The console callbacks
+// touch only kernel-owned memory and never call back into this module.
+class RamGuard {
+public:
+	RamGuard() { mutex_lock(&sLock); }
+	~RamGuard() { mutex_unlock(&sLock); }
+	RamGuard(const RamGuard&)=delete;
+	RamGuard& operator=(const RamGuard&)=delete;
+};
+bool ramIdentity(const n150_cpu_binding& b)
+{
+	return b.publisher && b.publisher==sState.display() && b.generation
+		&& b.panel>=0 && b.panel==sArea && b.team>0 && b.team!=B_SYSTEM_TEAM
+		&& !sState.lost() && !sShared && !sPanel.retained && sPanel.area==sArea
+		&& sPanel.address==sExpected.address && sPanel.physical==sExpected.physical
+		&& sPanel.pitch==sExpected.pitch && sPanel.protection==sExpected.protection
+		&& sPanel.spec==sExpected.spec;
+}
+bool ramBound(const n150_cpu_binding& b)
+{
+	return sRam.service && ramIdentity(b) && b.publisher==sRam.binding.publisher
+		&& b.panel==sRam.binding.panel && b.team==sRam.binding.team
+		&& b.generation==sRam.binding.generation;
+}
+bool ramIdle()
+{
+	return !sState.renderBound() && !sPciLease && !sGate && !sGateToken && !sGateEpoch
+		&& sScanTemporary<0 && surface(sArea,sExpected);
+}
+status_t ramOpen(const n150_cpu_binding& b,int32_t* staging)
+{
+	RamGuard guard;
+	if (!staging || !ramIdentity(b) || sRam.service || !ramIdle() || sPanel.nativeBcs)
+		return B_NOT_ALLOWED;
+	size_t n=0;
+	const auto* r=static_cast<const n150_cpu_display*>(get_boot_item(RENKU_CPU_DISPLAY_ITEM,&n));
+	if (!r || n!=sizeof(*r) || r->size!=n || r->version!=2 || !r->open || !r->publish
+		|| !r->pause || !r->activate || !r->resume || !r->close) return B_NOT_SUPPORTED;
+	int32_t id=-1;
+	const auto rc=r->open(b,&id);
+	if (rc!=B_OK) return rc;
+	// The driver may clone only the new, private staging area. A GOP
+	// mapping has similar geometry and permissions. Exclude it by ID
+	// and by address independently of the console's page checks.
+	size_t length=0;
+	const auto* fb=static_cast<const frame_buffer_boot_info*>(
+		get_boot_item(FRAME_BUFFER_BOOT_INFO,&length));
+	area_info info{};
+	if (id<0 || id==sArea || !fb || length<sizeof(*fb) || id==fb->area
+		|| get_area_info(id,&info)!=B_OK || info.area!=id || info.team!=B_SYSTEM_TEAM
+		|| !info.address || (uintptr_t(info.address)&4095) || info.lock!=B_FULL_LOCK
+		|| info.address==sExpected.address || uintptr_t(info.address)==fb->frame_buffer
+		|| info.size!=kBytes || info.protection!=(B_KERNEL_READ_AREA|B_KERNEL_WRITE_AREA)) {
+		if (r->close(b)!=B_OK) sPanel.retained=true;
+		return B_BAD_DATA;
+	}
+	sRam.service=r;
+	sRam.binding=b;
+	*staging=id;
+	return B_OK;
+}
+status_t ramPublish(const n150_cpu_update& q)
+{
+	RamGuard guard;
+	if (!ramBound(q.binding)) return B_NOT_ALLOWED;
+	if (sRam.paused) {
+		if (!sRam.presented || !sRam.confirmed || !sGate || sGateEpoch!=sRam.lease
+			|| !current(sRam.lease) || sGate->check(sGateToken,false)!=N150_GATE_OK)
+			return B_NOT_ALLOWED;
+	} else if (!ramIdle()) return B_NOT_ALLOWED;
+	return sRam.service->publish(q);
+}
+status_t ramPause(const n150_cpu_binding& b)
+{
+	RamGuard guard;
+	if (!ramBound(b) || sRam.paused || sRam.lease || !ramIdle()) return B_NOT_ALLOWED;
+	const auto rc=sRam.service->pause(b);
+	if (rc==B_OK) sRam.paused=true;
+	return rc;
+}
+status_t ramResume(const n150_cpu_binding& b,uint64_t generation)
+{
+	RamGuard guard;
+	// No hold or an abandoned hold before TAKE needs no scanout token.
+	// After TAKE, FINISH and release_display must BOTH have succeeded.
+	if (!ramBound(b) || generation<=b.generation || !sRam.paused || !ramIdle()
+		|| (sRam.taken && (!sRam.finishedToken || !sRam.lease))) return B_NOT_ALLOWED;
+	const auto rc=sRam.service->resume(b,generation,sRam.finishedToken,
+		sRam.taken ? sRam.lease:0);
+	if (rc==B_OK) {
+		sRam.binding.generation=generation;
+		sRam.paused=sRam.presented=false;
+	}
+	return rc;
+}
+status_t ramClose(const n150_cpu_binding& b)
+{
+	RamGuard guard;
+	if (!ramBound(b) || sRam.paused || !ramIdle()) return B_NOT_ALLOWED;
+	const auto rc=sRam.service->close(b);
+	if (rc==B_OK) sRam={};
+	return rc;
+}
+
 bool present(uint64_t serial,uint64_t epoch)
 {
 	mutex_lock(&sLock);
-	const bool ok=serial && serial==sState.display() && epoch && epoch==sGateEpoch
+	bool ok=serial && serial==sState.display() && epoch && epoch==sGateEpoch
 		&& sCaptured && !sShared && sGate && sGate->present && !sPanel.retained
-		&& current(epoch) && sGate->present(serial,epoch,sGateToken,sArea)==N150_GATE_OK;
-	if (ok) sShared=true;
+		&& current(epoch);
+	if (ok && sRam.service) {
+		// Exclusive RAM session. No transition to Shared or MayClone.
+		ok=ramBound(sRam.binding) && sRam.paused && sRam.lease==epoch && sRam.confirmed
+			&& !sRam.presented && sGate->check(sGateToken,false)==N150_GATE_OK
+			&& sRam.service->activate(sRam.binding,sGateToken,epoch)==B_OK;
+		if (ok) sRam.presented=true;
+	} else if (ok) {
+		ok=sGate->present(serial,epoch,sGateToken,sArea)==N150_GATE_OK;
+		if (ok) sShared=true;
+	}
 	mutex_unlock(&sLock);
 	return ok;
 }
 bool mutablePanel(uint64_t epoch)
 {
 	mutex_lock(&sLock);
-	const bool result=sShared && sGate && epoch==sGateEpoch && current(epoch)
+	const bool ram=sRam.presented && ramBound(sRam.binding) && sRam.lease==epoch;
+	const bool result=(sShared || ram) && sGate && epoch==sGateEpoch && current(epoch)
 		&& sGate->check(sGateToken,true)==N150_GATE_OK;
 	mutex_unlock(&sLock);
 	return result;
@@ -178,6 +307,10 @@ bool cloneReady(uint64_t serial)
 {
 	mutex_lock(&sLock);
 #ifdef N150_DESKTOP_SESSION
+	if (sRam.service) {
+		mutex_unlock(&sLock);
+		return false;
+	}
 	if (sGate && sShared) {
 		const bool ok=serial && serial==sState.display() && !sPanel.retained
 			&& current(sGateEpoch) && sGate->check(sGateToken,false)==N150_GATE_OK;
@@ -212,6 +345,10 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 	}
 	if (op==N150_SCREEN_TAKE) {
 		if (sGate || sShared) return N150_GATE_ALIAS;
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service && (!ramBound(sRam.binding) || !sRam.paused || sRam.lease!=e
+			|| sRam.taken)) return N150_GATE_BUSY;
+#endif
 		auto* service=gateService();
 		if (!service) return N150_GATE_UNAVAILABLE;
 		size_t length=0;
@@ -232,6 +369,9 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		if (r!=N150_GATE_OK) return r;
 		sCaptured=false;
 		sGate=service; sGateToken=token; sGateEpoch=e;
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service) sRam.taken=true;
+#endif
 		if (!token) { sState.drop(e,false); return N150_GATE_LOST; }
 #if defined(__HAIKU__) && defined(N150_DESKTOP_RCS)
 		// Already retained pci_info. The boot ledger records the vendor
@@ -263,8 +403,11 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 		const auto* gate=n150_copy::ggttGate();
 		if (!gate || !gate->bind || !gate->allocate || !gate->control
 			|| !gate->attach || !gate->detach) return N150_GATE_UNAVAILABLE;
-		return gate->bind(e,sBacking.bar0.start,sBacking.ggc)
-			? N150_GATE_OK : N150_GATE_ALIAS;
+		if (!gate->bind(e,sBacking.bar0.start,sBacking.ggc)) return N150_GATE_ALIAS;
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service) sRam.confirmed=true;
+#endif
+		return N150_GATE_OK;
 	}
 	if (op==N150_SCREEN_KEEP_PCI) {
 		// During the serialized first open only. A single resident
@@ -285,6 +428,10 @@ int32_t screenLocked(uint64_t e,n150_screen_op op,bool recovery)
 	if (op!=N150_SCREEN_FINISH || !current(e)) return N150_GATE_LOST;
 	const auto result=sGate->finish(sGateToken);
 	if (result==N150_GATE_OK || result==N150_GATE_RETURNED_REVOKED) {
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service && result==N150_GATE_OK && sRam.taken && sRam.lease==e)
+			sRam.finishedToken=sGateToken;
+#endif
 		sGate=nullptr; sGateToken=sGateEpoch=0;
 	}
 	return result;
@@ -349,6 +496,9 @@ status_t hold(uint64_t* lease)
 	if (!lease) return B_BAD_VALUE;
 	mutex_lock(&sLock);
 	const auto result=[&]() -> status_t {
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service && (!ramBound(sRam.binding) || !sRam.paused || sRam.lease)) return B_BUSY;
+#endif
 		if (sPanel.nativeBcs || !sState.display() || sState.renderBound() || sState.lost()
 			|| sPciLease || !surface(sArea,sExpected)) return B_BUSY;
 		auto status=get_module(RENKU_N150_PCI_LEASE,
@@ -360,7 +510,12 @@ status_t hold(uint64_t* lease)
 			else sPanel.retained=true;
 			return status;
 		}
-		if (sample(sBacking) && sState.take(sState.display(),*lease)) return B_OK;
+		if (sample(sBacking) && sState.take(sState.display(),*lease)) {
+#ifdef N150_DESKTOP_SESSION
+			if (sRam.service) sRam.lease=*lease;
+#endif
+			return B_OK;
+		}
 		if (sScanTemporary>=0 || sPciLease->release(sConfigEpoch)!=B_OK) return B_BUSY;
 		if (put_module(RENKU_N150_PCI_LEASE)!=B_OK) {
 			sPanel.retained=true;
@@ -394,6 +549,12 @@ status_t release(uint64_t lease,bool knownUnpublishedOrRetired)
 			&& put_module(RENKU_N150_PCI_LEASE)==B_OK) {
 			sPciLease=nullptr; sConfigEpoch=0; sBacking={};
 			ok=sState.drop(lease,true);
+#ifdef N150_DESKTOP_SESSION
+			// Platform qualification probes the PCI/display lease before
+			// NativeIdentityBackend takes the real screen epoch. Only the
+			// fully released, pre-TAKE probe can admit another hold.
+			if (ok && sRam.service && !sRam.taken && sRam.lease==lease) sRam.lease=0;
+#endif
 		} else sState.drop(lease,false);
 	}
 	mutex_unlock(&sLock);
@@ -407,6 +568,9 @@ status_t ops(int32 op,...)
 		// Live/detaching clients retain their module reference. Do not
 		// unload on loss even if an erroneous caller drops its reference.
 		if (sState.display() || sState.renderBound() || sState.lost() || sPciLease || sGate || sPanel.retained || sPanel.nativeBcs) return B_BUSY;
+#ifdef N150_DESKTOP_SESSION
+		if (sRam.service) return B_BUSY;
+#endif
 		mutex_destroy(&sLock);
 		return B_OK;
 	}
@@ -415,7 +579,7 @@ status_t ops(int32 op,...)
 n150_display_owner_info sOwner={{RENKU_N150_DISPLAY_OWNER,B_KEEP_LOADED,ops},
 	attach,detach,observe,hold,check,release,scanout,picture,&sPanel,exclusive,cloneReady,screen
 #ifdef N150_DESKTOP_SESSION
-	,present,mutablePanel
+	,present,mutablePanel,ramOpen,ramPublish,ramPause,ramResume,ramClose
 #endif
 };
 }
