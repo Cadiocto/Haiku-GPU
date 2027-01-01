@@ -49,6 +49,6 @@ build -DBAD_MAP=1
 unsafe partial-gop 93 mutation
 # Candidate-only local publication helper. No external trigger or device.
 build -DN150_DESKTOP_SESSION
-for mode in passive passive-revoke passive-share; do
+for mode in passive passive-revoke passive-share return-early return-confirmed return-failed return-share return-remap return-race; do
     timeout 15 "$tmp/gop" "$mode"
 done

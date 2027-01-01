@@ -1,0 +1,22 @@
+GOP input drift 8/8 rejected before writes
+CP37D_GOP src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp 68701f6f7119b91094f63f9b39fc252789f5d38db48a09f8e6a67981f6b4ff78
+CP37D_GOP src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp 1e619a392f821a0dd4b3b03facb1a608bac6755d776f93daa718d757ae4e2519
+CP37D_GOP src/system/kernel/boot_splash.cpp a510241515bad7660165538f8ed189c0119feeba2ed52db98c1b1af023f21639
+CP37D_GOP src/system/kernel/debug/blue_screen.cpp 7f45f29f707bc46a40615527cef4f6328667acbe255bbe26098d2fece1ba3213
+CP37D_GOP src/system/kernel/debug/debug.cpp 913529004b9eff6e2cb973492e0b4a5d61c044917812f406cfb152671ffe23af
+CP37D_GOP src/system/kernel/debug/frame_buffer_console.cpp f68836e720814a18b4fc4686fb16662d27ceb8ee95b3ed193e82a0f8adece148
+CP37D_GOP src/system/kernel/main.cpp 8ff848c2e9834752cd0a21beafaa43d2f0688725c212132abc1940a3b6e6a5ea
+CP37D_GOP src/system/kernel/vm/vm.cpp 13ae9ebf1698fbe5006268c8fdbec5d33b408db6e05a33d50ecaf67feca24575
+CP37D_GOP headers/private/kernel/N150GateCore.h 3e68fd1eb044361d2b9241dbe58e2ff9210487e2a0c968f7cb1be4ba93ac1716
+CP37D_GOP headers/private/kernel/N150GateKernel.h 18789e0df8ced23b0f6845888a9ac932e21412ea85a4c3774681aefe9d58328e
+CP37D_GOP headers/private/kernel/ScanoutGate.h 61e113877d0e392bdb917e3ac0202a2635fb85b5213a5c654587c6d96e624f96
+GOP source staging and kernel header identity OK
+PASS 2304000 pixels + four rectangles, 3833 spans, unchanged ABI, TAKE/CONFIRM/FINISH
+PASS revoke after first row, no receipt, nested writer/share/remap/TAKE blocked
+PASS shared panel lifetime unchanged, no passive copy, no TAKE
+PASS return-early FINISH=OK pre=55 full=aa dirty=27 spans=1934 stale=refused GPU=NOT_RUN
+PASS return-confirmed FINISH=OK pre=55 full=aa dirty=27 spans=1934 stale=refused GPU=NOT_RUN
+PASS no CPU receipt on revoked FINISH
+PASS FINISH and subsequent share preserve permanent history
+PASS FINISH cannot bless reused area id
+PASS revoked after one returned row, no acknowledgment

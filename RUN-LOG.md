@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Новый кадр CPU после FINISH
+
+Возобновлено от отчёта Дота по [№156](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53023278734), его дерево сохранено. Проверены архивы 154/156 и Iris 44/45, исходный replay.sh на 7f09d43c и оба старых B_BUSY. Добавлены подтверждение чистого возврата в GateCore, идентификатор каждого отображения панели, отдельный ReturnedCursor в генераторе консоли. Состояние до TAKE по-прежнему строго нулевое. Старые идентификаторы не получают права продолжить вывод.
+
+[Вход f6c325b94e](https://github.com/Cadiocto/Haiku-GPU/commit/f6c325b94e63f0036624936a6f32bc4856a619a3)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · Dot · native №156 PASS
 
 DONE: №156 run 53023278734 job 164181474351 SUCCESS; Live SKIPPED. Exact 24fc0c2/tree7ca4eb5c. ZIP 22 456 678 bytes SHA/CRC+95 output/stream SHA, 328 Direct source SHA PASS. IRIS.sha256 восстановлен, строгий старый context-loader CORRUPT_TEXTURE/PANEL PASS; corrected client bytes match. Native desktop/tile profile PASS, 22 tile sources, 180 service manifest (2 expected build stamps reconstructed), 32 desktop manifest same, NativeTileDefaults.o compiled; epoch17 and 88 037 600 model pixels PASS. Private FFmpeg6 exact crop and mixed close host PASS; native Direct package/dispatch/static dependency closure PASS, system symbols deferred to ISO. CPU41 SUCCESS, 21 SHA, 7 MKV byte-identical №40. [Отчёт SHA/ссылки](https://github.com/Cadiocto/Haiku-GPU/blob/fix/intel-extreme-n150/experiments/run002/evidence/TL18-LEAD154/DOT-NATIVE156-RU.md).

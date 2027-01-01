@@ -46,6 +46,11 @@ struct State {
     int32_t gop,panel;
     uintptr_t writer;
     uint64_t publisher,epoch;
+#ifdef N150_DESKTOP_SESSION
+    // Panel numbers may be recycled. An old FINISH must never authorize a
+    // replacement mapping, even if the new area has the same numeric id.
+    uint64_t panelSerial,holderSerial,returnedToken;
+#endif
     n150_gate_backing trial,backing;
     bool bound,overflow;
     Region history[kSlots];
@@ -263,6 +268,13 @@ inline bool mapped(bool console,int32_t id)
         alias();
         return false;
     }
+#ifdef N150_DESKTOP_SESSION
+    if (!console) {
+        const auto n=get(state.panelSerial);
+        if (n==UINT64_MAX) { alias(); return false; }
+        set(state.panelSerial,n+1);
+    }
+#endif
     set(console?state.gop:state.panel,id);
     return true;
 }
@@ -333,6 +345,9 @@ inline int32_t acquire(uint64_t publisher,uint64_t epoch,uint64_t pa,uint64_t by
         if (w&Revoked) { error=N150_GATE_LOST; break; }
         if (!(w&Writing)) {
             uint64_t next=((w&~Closing)|Held)+Generation;
+#ifdef N150_DESKTOP_SESSION
+            state.holderSerial=get(state.panelSerial);
+#endif
             state.publisher=publisher;
             state.epoch=epoch;
             state.trial=*backing; // still device addresses, no PA comparison
@@ -892,6 +907,13 @@ inline int32_t finish(uint64_t token)
         w=sample();
         if (!(w&(Pins|Unknown)) && replace(w,w&~(Held|Confirmed))) {
             if (g.phase==Ggtt::Returning) g.phase=Ggtt::Returned;
+#ifdef N150_DESKTOP_SESSION
+            // Still under Checking. A clean kernel handback is required
+            // even for an acquisition abandoned before CONFIRM. Sharing
+            // is irreversible and cannot produce a RAM return receipt.
+            if (!(w&(Revoked|Unknown|Shared|MayClone|Revoking)))
+                set(state.returnedToken,token);
+#endif
             clear(Checking);
             return (w&Revoked) ? N150_GATE_RETURNED_REVOKED : N150_GATE_OK;
         }

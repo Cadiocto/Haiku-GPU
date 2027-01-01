@@ -137,8 +137,8 @@ struct PassiveFrame {
 // wired kernel RAM distinct from the user clone and every device mapping.
 // It contains already rotated pixels. Do not pass userspace pointers.
 static inline status_t
-publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
-    const void* snapshot, size_t bytes)
+publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
+    const void* snapshot, size_t bytes, uint64_t token, uint64_t epoch)
 {
     constexpr unsigned pitch = 4800, width = 1200, height = 1920;
     const uintptr_t src = reinterpret_cast<uintptr_t>(snapshot);
@@ -161,16 +161,24 @@ publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
             || frame.rect[0].height != height))
         return B_BAD_VALUE;
 
-    // Require untouched generation zero. While Writing is set, also
-    // reserve Changing to exclude concurrent share(), TAKE and remap.
-    // Refuse rather than clear any prior grant, revocation or history.
-    if (sample() != 0)
+    // Keep normal passive submission restricted to virgin state. Only
+    // a separate owner cursor can resume after FINISH. Never strip bits
+    // from the generation word, including Shared, Unknown or Revoked.
+    if (token > UINT32_MAX || bool(token) != bool(epoch))
+        return B_NOT_ALLOWED;
+    const uint64_t generation = token * Generation;
+    if (sample() != generation)
         return B_BUSY;
     Writer writer;
-    constexpr uint64_t locked = Writing | Changing;
-    if (!writer.active() || sample() != Writing || !replace(Writing, locked))
+    const uint64_t locked = generation | Writing | Changing;
+    if (!writer.active() || !replace(generation | Writing, locked))
         return B_BUSY;
     struct EndChange { ~EndChange() { clear(Changing); } } change;
+    if (token && (get(state.returnedToken) != token || !state.holderSerial
+        || get(state.panelSerial) != state.holderSerial
+        || state.publisher != owner.publisher || state.epoch != epoch
+        || (state.ggtt.phase != Ggtt::Idle && state.ggtt.phase != Ggtt::Returned)))
+        return B_NOT_ALLOWED;
     const uintptr_t dst = sConsole.frame_buffer;
     if (!dst || (dst & 4095) || dst > UINTPTR_MAX - bytes
         || IS_USER_ADDRESS(dst) || IS_USER_ADDRESS(dst + bytes - 1)
@@ -200,6 +208,36 @@ publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
     owner.completed = frame.sequence;
     return B_OK;
 }
+
+static inline status_t
+publishPassiveFrame(PassiveCursor& owner, const PassiveFrame frame,
+    const void* snapshot, size_t bytes)
+{
+    return publishSnapshot(owner, frame, snapshot, bytes, 0, 0);
+}
+
+// A publisher may arm a return only once per generation and only while
+// drained. Use a fresh cursor so the first publication must be full.
+struct ReturnedCursor {
+    PassiveCursor cursor;
+    uint64_t token, epoch;
+    bool arm(const PassiveCursor& prior, uint64_t next, uint64_t t, uint64_t e)
+    {
+        if (!prior.publisher || !prior.generation || !prior.completed || prior.panel < 0
+            || next <= prior.generation || !e || !t || t > UINT32_MAX
+            || token || epoch || sample() != t * Generation
+            || get(state.returnedToken) != t) return false;
+        cursor = {prior.publisher, next, 0, prior.panel};
+        epoch = e;
+        token = t;
+        return true;
+    }
+    status_t publish(const PassiveFrame& frame, const void* snapshot, size_t bytes)
+    {
+        if (!token || !epoch) return B_NOT_ALLOWED;
+        return publishSnapshot(cursor, frame, snapshot, bytes, token, epoch);
+    }
+};
 } // namespace n150_gate
 #endif
 '''
