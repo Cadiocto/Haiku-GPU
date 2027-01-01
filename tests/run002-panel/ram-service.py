@@ -27,6 +27,9 @@ replace(lookup,lookup+'''
         return ramInfo(id,out);
     }
 ''')
+if sys.argv[2:] == ['1']:
+    (w/'panel.cpp').write_text(panel)
+    sys.exit(0)
 # Only the host's provider lookup, bind and stop shims are adapted.
 replace('*out=&provider->info;', '''extern module_info* ramStartup();
         *out=ramStartup();''')

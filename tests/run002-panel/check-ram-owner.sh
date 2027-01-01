@@ -42,11 +42,16 @@ panel=panel.replace(lookup,lookup+'''
 ''')
 Path('ram.cpp').write_text(panel+'\n#include "ram-owner.inc"\n')
 PY
+modes=(cancel pre-take early confirmed active zero-frames revoked lost not-retired put-pci detach)
+if [[ ${1:-} == --publisher ]]; then
+    python3 -B "$t/ram-publisher-fixture.py" "$run/owner/stage-ram-publisher.py"
+    modes=(live cancel bind-fail no-session no-module stop-busy zero-frames clone-error copyout revoke-error abrupt)
+fi
 "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror \
     -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -fno-pie -no-pie \
     -DN150_DESKTOP_SESSION -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci" \
     -Icandidate -I"$run/boot" -I"$run/owner" -I"$run/kernel" -I"$run/render" -I"$t" -I. \
     "$run/owner/NativeDisplayOwner.cpp" "$run/owner/NativeScanout.cpp" ram.cpp -o test
-for mode in cancel pre-take early confirmed active zero-frames revoked lost not-retired put-pci detach; do
+for mode in "${modes[@]}"; do
     timeout 15 ./test "$mode"
 done

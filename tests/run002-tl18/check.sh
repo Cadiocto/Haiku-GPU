@@ -57,9 +57,9 @@ sed -n '/^status_t transferRegions(/,/^}/p' "$base/kernel/NativeRenderService.cp
 "${cxx[@]}" -I"$work" "$t/verification.cpp" -o "$work/verification"
 "$work/verification"
 python3 -B "$t/fixture.py" "$work"
-if [[ ${N150_TEST_RAM_OWNER:-0} == 1 ]]; then
+if [[ ${N150_TEST_RAM_OWNER:-0} == 1 || ${N150_TEST_RAM_DRIVER:-0} == 1 ]]; then
     python3 -B tests/run002-gop/prepare.py "$work/staged"
-    python3 -B tests/run002-panel/ram-service.py "$work"
+    python3 -B tests/run002-panel/ram-service.py "$work" "${N150_TEST_RAM_DRIVER:-0}"
 fi
 (
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -70,6 +70,9 @@ bash "$repo/tests/run002-probe-stack/prepare-probe-mock.sh" "$repo"
 cp -R "$repo/src/add-ons/kernel/drivers/graphics/intel_extreme" candidate
 cp "$run"/owner/{ScanoutGate.h,NativeDisplayOwner.h,DisplayPublisher.inc,CandidateBootExercise.h,CandidateBootResult.h,CandidateSubmission.h} candidate/
 python3 -B "$t/prepare.py" "$run/owner/stage-display-candidate.sh"
+if [[ ${N150_TEST_RAM_DRIVER:-0} == 1 ]]; then
+    python3 -B "$t/ram-publisher-fixture.py" "$run/owner/stage-ram-publisher.py" --service
+fi
 cxx=( "${CXX:-g++}" -std=c++17 -pthread -O1 -g -Wall -Wextra -Werror
     -fsanitize="${SANITIZE:-undefined}" -fno-sanitize-recover=all -fstack-usage
     -Imock -I"$repo/headers/private/graphics/intel_extreme" -I"$run" -I"$run/pci"

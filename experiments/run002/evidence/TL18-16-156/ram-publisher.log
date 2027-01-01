@@ -1,0 +1,11 @@
+RAM_PUBLISHER live starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER cancel starts=1 binds=0 stops=0 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER bind-fail starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER no-session starts=0 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER no-module starts=0 binds=0 stops=0 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER stop-busy starts=1 binds=1 stops=2 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER zero-frames starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER clone-error free=2 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER copyout free=2 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER revoke-error starts=0 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER abrupt stop=1 panel_clones=0 GPU=NOT_RUN

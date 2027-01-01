@@ -1,0 +1,37 @@
+desktop in the RAM profile phase=0 status=-6 loads=0
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+desktop in the RAM profile phase=0 status=-6 loads=0
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+desktop in the RAM profile phase=0 status=-6 loads=0
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+desktop in the RAM profile phase=0 status=-6 loads=0
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4
