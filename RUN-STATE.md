@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · окно N150 GPU Test и дочерние процессы
+
+Повтор из корня `python3 -B tests/run002-tl18-desktop/window-launch/check.py`. Пять случаев пройдены в Linux с ASan+UBSan, detect_leaks=0. В журнале window-launch.log видна фактическая последовательность. Нативная [№159](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53128610537) продолжает сборку.
+
+[Вход ea244b7cfe](https://github.com/Cadiocto/Haiku-GPU/commit/ea244b7cfe2c86b6d8c1e9201cef132747b14e1c)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · Нативная №158 принята по составу, одно окно через цикл активации и возврата
 
 Следующий срез связывает одно BWindow до диалога, после ram_bind и после возврата CPU. Сценарий проверяет ответы от одного приложения и потока, неверные RGB и подмена окна исключают Release PASS. Исправлен порядок поиска n150_suite_report после Jam. Запрошена отдельная нативная проверка с обновлённым пулом Iris, комплектом RAM, app_server.control и утилитами. Скрипт integration/reproduce-ram-inputs.sh проверяет одиннадцать манифестов.

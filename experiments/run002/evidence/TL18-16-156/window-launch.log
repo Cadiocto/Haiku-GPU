@@ -1,0 +1,9 @@
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+56080a559b98e870ed5753c5ac0af4dc9cee6d6da0b5df0dbfa0f4f25afebfe4  live-capture-bcs0.sh
+BASH=accepted same=19/11
+LAUNCH dialog=0 child_steps=0 samples=1 status=130 hidden=1
+LAUNCH dialog=-1 child_steps=0 samples=1 status=1 hidden=1
+LAUNCH stage=normal child_steps=2 samples=5 status=0 hidden=1
+LAUNCH stage=return_error child_steps=2 samples=5 status=1 hidden=1
+LAUNCH stage=active_error child_steps=1 samples=3 status=1 hidden=1
+HOST_USER_PATH=PASS cases=5 shell=real parent=real BMessenger=model BScreen=model exposures=deferred GPU=NOT_RUN
