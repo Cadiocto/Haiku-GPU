@@ -1,0 +1,67 @@
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=2 stage=active x=1199 y=1919 w=1 h=1 pixels=1 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER live starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER cancel starts=1 binds=0 stops=0 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER bind-fail starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+RAM_PUBLISHER no-session starts=0 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER no-module starts=0 binds=0 stops=0 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=2 stage=active x=1199 y=1919 w=1 h=1 pixels=1 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER stop-busy starts=1 binds=1 stops=2 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end
+RAM_PUBLISHER zero-frames starts=1 binds=1 stops=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER clone-error free=2 panel_clones=0 GPU=NOT_RUN
+RAM_PUBLISHER copyout free=2 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+RAM_PUBLISHER revoke-error starts=0 panel_clones=0 GPU=NOT_RUN
+N150_RAM_FRAME n150_sid=0102030405060708090a0b0c0d0e0f10 publisher=1 generation=1 seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end
+RAM_PUBLISHER abrupt stop=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+RAM_DRIVER boot_load=0 active_spans=1 returned=2304000 dirty=1 panel_clones=0 GPU=NOT_RUN
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4

@@ -54,6 +54,10 @@ test "$(grep -c '^RAM_PUBLISHER ' "$out/ram-driver-host.log")" = 11
 SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --ram-control \
     >"$out/ram-control-host.log"
 grep -Fxq 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
+python3 -B "$repo/tests/run002-tl18-desktop/check-ram-suite.py" >"$out/ram-suite-host.log"
+grep -Fxq 'HOST_RAM_SUITE=PASS archives=73 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
+python3 -B "$run/app_server/stage-ram-suite.py" "$out/ram-suite" >"$out/ram-suite.sha256"
+(cd "$out/ram-suite" && sha256sum --quiet -c "$out/ram-suite.sha256")
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
@@ -128,6 +132,15 @@ for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_c
     if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.elf"; then exit 1; fi
     cp "${files[0]}" "$out/$name"
     (cd "$out" && sha256sum "$name") >>"$out/desktop-elf.sha256"
+done
+mapfile -t writers < <(find "$root" -name n150_suite_report -type f)
+test "${#writers[@]}" = 1
+cp "${writers[0]}" "$out/n150_suite_report.control"
+readelf -h -d "$out/n150_suite_report.control" >"$out/n150_suite_report.control.elf"
+grep -q 'Advanced Micro Devices X86-64' "$out/n150_suite_report.control.elf"
+if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/n150_suite_report.control.elf"; then exit 1; fi
+for marker in activate.log restore.log returnview.log /boot/home/Desktop/N150-Results.zip; do
+    grep -aFq "$marker" "$out/n150_suite_report.control"
 done
 for name in app_server n150_desktop_run; do
     grep -aFq '/boot/system/bin/n150_desktop_run' "$out/$name"
@@ -215,7 +228,7 @@ nm -C "$out/app_server.ram" >"$work/ram-symbols"
 for method in _PublishRamPanel _StopRamPanel; do
     grep -Fq "AccelerantHWInterface::$method(" "$work/ram-symbols"
 done
-for marker in 'N150 app_server RAM' 'generic/n150_display_owner/v9' 'ram_clone' 'ram_start' 'ram_bind' 'ram_stop' 'ram_resume'; do
+for marker in 'N150_RAM_FRAME ' 'N150 app_server RAM' 'generic/n150_display_owner/v9' 'ram_clone' 'ram_start' 'ram_bind' 'ram_stop' 'ram_resume'; do
     grep -aFq "$marker" "$out/intel_extreme_n150_candidate.ram"
 done
 if grep -aFq 'N150 scanout' "$out/intel_extreme_n150_candidate.ram"; then exit 1; fi
@@ -227,14 +240,15 @@ printf 'NATIVE_RAM_PAIR=PASS CLIENT=LINKED DEVICE=LINKED INSTALLED=0 HW=NOT_RUN\
 # pair without an activation endpoint as an independent comparison.
 cp "$out/desktop-ram.sha256" "$out/desktop-control.sha256"
 python3 -B "$run/app_server/stage-ram-control.py" "$os" "$out/desktop-control.sha256" --stage-ram-control
+python3 -B "$here/stage-ram-report.py" "$os" >"$out/ram-report-source.sha256"
 git -C "$os" diff --check
 docker run --rm -i -v "$os:/src" -w /src/generated.x86_64 -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
     "$image" bash -euo pipefail -s <<'CONTROL' 2>&1 | tee "$out/container-control.log"
 trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +' EXIT
-jam -j4 app_server n150_desktop_run
+jam -j4 app_server n150_desktop_run n150_suite_report
 CONTROL
-(cd "$os" && sha256sum --quiet -c "$out/desktop-control.sha256" "$out/panel-ram.sha256" "$out/console-source.sha256")
+(cd "$os" && sha256sum --quiet -c "$out/desktop-control.sha256" "$out/ram-report-source.sha256" "$out/panel-ram.sha256" "$out/console-source.sha256")
 for name in app_server n150_desktop_run; do
     mapfile -t pair < <(find "$root" -name "$name" -type f)
     test "${#pair[@]}" = 1
@@ -249,7 +263,7 @@ done
 for arg in --start-desktop --stop-desktop; do grep -aFq -- "$arg" "$out/n150_desktop_run.control"; done
 nm -uC "$out/n150_desktop_run.control" >"$out/desktop-control.imports"
 if grep -Eq ' (open|ioctl|_kern_open|_kern_ioctl)(@|$)' "$out/desktop-control.imports"; then exit 1; fi
-(cd "$out" && sha256sum app_server.control n150_desktop_run.control > control-elf.sha256 \
+(cd "$out" && sha256sum app_server.control n150_desktop_run.control n150_suite_report.control > control-elf.sha256 \
     && sha256sum --quiet -c control-elf.sha256 -c ram-elf.sha256 -c desktop-elf.sha256 -c bound-elf.sha256)
 printf 'NATIVE_PANEL_CONTROL=PASS TOOL=LINKED SERVER=LINKED INSTALLED=0 HW=NOT_RUN\n'
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'

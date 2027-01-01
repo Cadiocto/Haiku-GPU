@@ -67,6 +67,13 @@ def main():
         checks['native-desktop'].append('ram-elf')
     if opt.profile == 'control':
         checks['native-desktop'].append('control-elf')
+        folder = base / 'native-desktop'
+        require(set(entries(folder/'control-elf.sha256')) ==
+                {'app_server.control', 'n150_desktop_run.control', 'n150_suite_report.control'},
+                'incomplete desktop control set')
+        require(set(entries(folder/'ram-suite.sha256')) ==
+                {'live-capture-bcs0.sh', 'N150-Run.sh'}, 'incomplete RAM scripts')
+        verify(folder/'ram-suite', folder/'ram-suite.sha256')
     n = sum(verify(base / sub, base / sub / (prefix + '.sha256'))
             for sub, names in checks.items() for prefix in names)
     verify(base / 'native-components/media', base / 'native-direct/baseline.sha256')

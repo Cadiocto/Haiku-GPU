@@ -91,6 +91,14 @@ def files(candidate, va):
     return result
 
 
+def install_report(check, va):
+    for name in SOURCES:
+        with (check/name).open('xb') as f:
+            f.write(va.regular(APP/name))
+    with (check/'Jamfile').open('a') as f:
+        f.write('Application '+HELPER+' : N150SuiteReport.cpp : libroot.so [ TargetLibstdc++ ] ;\n')
+
+
 def install(root, candidate, check, va):
     payload = files(candidate, va)
     dest = root/'data/system/data/n150-test-files'
@@ -102,11 +110,7 @@ def install(root, candidate, check, va):
     for name, data in payload.items():
         (dest/name).write_bytes(data)
         (dest/name).chmod(0o644)
-    for name in SOURCES:
-        with (check/name).open('xb') as f:
-            f.write(va.regular(APP/name))
-    with (check/'Jamfile').open('a') as f:
-        f.write('Application '+HELPER+' : N150SuiteReport.cpp : libroot.so [ TargetLibstdc++ ] ;\n')
+    install_report(check, va)
     print('N150_SUITE_STAGED=1 FILES='+str(len(payload))+' AUTOSTART=0')
     # The desktop minimum selects the mixer and FFmpeg. AVFormatReader
     # advertises S16LE as B_MEDIA_RAW_AUDIO. BMediaTrack still asks the

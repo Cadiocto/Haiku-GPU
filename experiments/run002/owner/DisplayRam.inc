@@ -47,6 +47,7 @@ struct RamPublisher {
     int32_t source=-1, clone=-1;
     void* address=nullptr;
     bool paused=false, started=false, draining=false;
+    bool firstOnline=false, returnedDirty=false;
 };
 static RamPublisher sCpu;
 static uint64_t sGeneration=0;
@@ -177,6 +178,36 @@ static status_t startRam()
     return stopRam()==B_OK ? rc:B_BUSY;
 }
 
+// Only four proof points per successful session, after the console has
+// acknowledged its stores. Frame counters are independent of BLT counters.
+// No pixel values or addresses are included. Display timing is unmeasured.
+static void recordRamFrame(const n150_panel::Request& q)
+{
+    auto& p=sCpu;
+    const bool full=!q.x && !q.y && q.width==1200 && q.height==1920;
+    const char* stage=nullptr;
+    if (p.state.phase==n150_panel::Cpu && q.sequence==1 && full)
+        stage="boot";
+    if (p.state.phase==n150_panel::Online && !p.firstOnline) {
+        stage="active";
+        p.firstOnline=true;
+    }
+    if (p.state.phase==n150_panel::Returned) {
+        if (q.sequence==1 && full) stage="full";
+        else if (q.sequence>1 && !full && !p.returnedDirty) {
+            stage="dirty";
+            p.returnedDirty=true;
+        }
+    }
+    if (!stage) return;
+    n150_session_tag prefix;
+    if (!n150_session_prefix(prefix)) return;
+    dprintf("N150_RAM_FRAME %spublisher=%llu generation=%llu seq=%llu stage=%s "
+        "x=%u y=%u w=%u h=%u pixels=%u CPU=1 end\n",prefix,
+        (unsigned long long)p.binding.publisher,(unsigned long long)q.generation,
+        (unsigned long long)q.sequence,stage,q.x,q.y,q.width,q.height,q.width*q.height);
+}
+
 static status_t ramControl(intel_info* info,uint32 op,void* buffer,size_t length)
 {
     mutex_lock(&gLock);
@@ -199,7 +230,10 @@ static status_t ramControl(intel_info* info,uint32 op,void* buffer,size_t length
             if (!q.sequence || q.sequence!=p.state.completed+1) return B_BAD_VALUE;
             const n150_cpu_update u{p.binding,q.sequence,1,{{q.x,q.y,q.width,q.height}}};
             const auto result=sBoundOwner->ram_publish(u);
-            if (result==B_OK) p.state.completed=q.sequence;
+            if (result==B_OK) {
+                p.state.completed=q.sequence;
+                recordRamFrame(q);
+            }
             return result;
         }
         if (q.sequence!=p.state.completed || q.x || q.y || q.width || q.height)

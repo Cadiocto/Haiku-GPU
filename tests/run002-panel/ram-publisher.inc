@@ -83,6 +83,7 @@ int main(int argc,char** argv)
     q.width=1200;
     q.height=1920;
     assert(send()==B_OK && !memcmp(gop,client,bytes) && spans==1920 && send()!=B_OK);
+    assert(receipts.size()==1 && receipts[0].find(" seq=1 stage=boot x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end")!=std::string::npos);
     assert(start()!=B_OK && !desktopStarts);
     q.width=q.height=0;
     if (is("no-session")) fault="sid-missing";
@@ -139,6 +140,14 @@ int main(int argc,char** argv)
     q={state.generation,2,0,0,1,1};
     assert(send()==B_OK && !memcmp(gop,client,bytes));
     assert(!n150_gate::canClone(17) && !(n150_gate::sample()&n150_gate::Shared));
+    const unsigned active=is("live") || is("stop-busy");
+    assert(receipts.size()==3+active);
+    if (active) assert(receipts[1].find(" seq=2 stage=active x=1199 y=1919 w=1 h=1 pixels=1 CPU=1 end")!=std::string::npos);
+    assert(receipts[1+active].find(" generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end")!=std::string::npos);
+    assert(receipts[2+active].find(" generation=2 seq=2 stage=dirty x=0 y=0 w=1 h=1 pixels=1 CPU=1 end")!=std::string::npos);
+    ++client[1];
+    q={state.generation,3,1,0,1,1};
+    assert(send()==B_OK && !memcmp(gop,client,bytes) && receipts.size()==3+active);
     const bool native=owner->panel->nativeBcs;
     assert(native==(desktopClones==1));
     assert(device_free(file)==B_OK && reserved==native && !panelLive && !refs && !cloneLive && freed==2);

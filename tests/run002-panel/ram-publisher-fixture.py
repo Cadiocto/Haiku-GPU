@@ -66,4 +66,21 @@ src = setter(src, '    assert(id==17 && panelLive);', '''    if (id==81) {
     }
     assert(id==17 && panelLive);''')
 src = setter(src, '#include "DisplayPublisher.inc"', '#include "candidate/DisplayPublisher.inc"')
+src = setter(src, 'void dprintf(const char*,...) {}', r"""
+#include <cstdarg>
+#include <string>
+static std::vector<std::string> receipts;
+void dprintf(const char* fmt,...)
+{
+    if (strncmp(fmt,"N150_RAM_FRAME ",15)) return;
+    char line[300];
+    va_list ap;
+    va_start(ap,fmt);
+    const int n=vsnprintf(line,sizeof line,fmt,ap);
+    va_end(ap);
+    assert(n>0 && n<int(sizeof line) && line[n-1]=='\n');
+    receipts.emplace_back(line);
+    printf("%s",line);
+}
+""")
 target.write_text(src)

@@ -1,0 +1,277 @@
+diff --git a/N150-Run.sh b/N150-Run.sh
+index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281589c8a42 100644
+--- a/N150-Run.sh
++++ b/N150-Run.sh
+@@ -24,0 +25,9 @@ run() {
++    case $file in
++        activate|finish|restore)
++            case $file:$ram_started:$ram_finished:$ram_stopped in
++                activate:0:0:0) ram_started=1 ;;
++                finish:1:0:0) ram_finished=1 ;;
++                restore:1:[01]:0) ram_stopped=1 ;;
++                *) fatal=panel_command_order rc=1; return 1 ;;
++            esac ;;
++    esac
+@@ -27 +36,5 @@ run() {
+-        "$@" >"$file.log" 2>&1
++        if [[ $file == activate || $file == restore ]]; then
++            "$@" >"$file.log" 2>"$file.err"
++        else
++            "$@" >"$file.log" 2>&1
++        fi
+@@ -52,2 +65,2 @@ ledger() {
+-    local line sid= tag= count=0 half
+-    local -a stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
++    local line sid= tag= count=0 half file raw
++    local -a stages=(owner_module pci_reserve n150_open attach ram_clone)
+@@ -55,0 +69,5 @@ ledger() {
++    # Bash line reads discard embedded NUL. Reject such evidence before
++    # comparing the three ledgers, including their terminating newlines.
++    for file in RENKU-N150-{EARLY,RUN002,ROUTE}.txt; do
++        if IFS= read -r -d '' raw <"$file"; then return 1; fi
++    done
+@@ -67,3 +85,3 @@ ledger() {
+-            [3-8]) [[ $line == "route=${stages[count-3]} status=0" ]] || return 1 ;;
+-            9) [[ $line == route_capture=complete ]] || return 1 ;;
+-            10) [[ $line == route_context=end ]] || return 1 ;;
++            [3-7]) [[ $line == "route=${stages[count-3]} status=0" ]] || return 1 ;;
++            8) [[ $line == route_capture=complete ]] || return 1 ;;
++            9) [[ $line == route_context=end ]] || return 1 ;;
+@@ -74 +92 @@ ledger() {
+-    ((count==11)) && [[ -z $line ]] || return 1
++    ((count==10)) && [[ -z $line ]] || return 1
+@@ -107,0 +126,2 @@ ledger() {
++# Five boot receipts, two on explicit activation and two on return.
++ram_target=5 ram_started=0 ram_finished=0 ram_stopped=0
+@@ -118 +138 @@ snapshot() {
+-    local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
++    local -a list=() stages=(owner_module pci_reserve n150_open attach ram_clone ram_start ram_bind ram_stop ram_resume)
+@@ -119,0 +140 @@ snapshot() {
++    local terminal=0
+@@ -163 +184,4 @@ snapshot() {
+-            [[ $line =~ $re ]] || continue
++            if ! [[ $line =~ $re ]]; then
++                if [[ -n $session && $line == *"n150_sid=$session"* ]]; then fatal=route_changed; fi
++                continue
++            fi
+@@ -164,0 +189,3 @@ snapshot() {
++            if [[ -n $session && $body == *"n150_sid=$session"* &&
++                  $body != "n150_sid=$session n150_route "* &&
++                  $body == *n150_route* ]]; then fatal=route_changed; fi
+@@ -166 +193,15 @@ snapshot() {
+-                  $body != "n150_sid=$session n150_route stage=owner_module status=0 end" ]]; then continue; fi
++                  $body != "n150_sid=$session n150_route stage=owner_module status=0 end" ]]; then
++                if [[ $body == "n150_sid=$session n150_route "* ]]; then fatal=route_changed; fi
++                continue
++            fi
++            case $body in
++                N150_BCS_*|N150_IRIS*|N150_MEDIA*|N150_BOARD_BIND*|N150_PEER*|N150_DESKTOP_END*)
++                    if ((ram_target==5 || stage<5)); then fatal=early_desktop_activity; fi ;;
++            esac
++            case $body in
++                N150_DESKTOP_END*)
++                    ((ram_finished && stage==7 && ++terminal==1)) || fatal=terminal_order ;;
++                N150_BCS_WORK*|N150_HCP_*|N150_RCS_IRIS*|N150_IRIS_FILE*|N150_MEDIA_RETURN*|N150_VCS_*|N150_PEER\ *)
++                    ((stage==7 && !terminal)) || fatal=work_order ;;
++                N150_BCS_*) ((terminal==0)) || fatal=work_order ;;
++            esac
+@@ -169 +210,3 @@ snapshot() {
+-                    if ((stage<6)) && [[ $body == "n150_sid=$session n150_route stage=${stages[stage]} status=0 end" ]]; then
++                    if ((stage<ram_target)) && [[ $body == "n150_sid=$session n150_route stage=${stages[stage]} status=0 end" ]]; then
++                        if ((stage==5 && epoch==0)); then fatal=display_PCI_missing; fi
++                        if ((stage==7 && terminal!=1)); then fatal=return_order; fi
+@@ -171,2 +214 @@ snapshot() {
+-                    elif [[ -n $session && ( $stage != 6 || $body != "n150_sid=$session n150_route stage=desktop_bind status=0 end" ) ]]; then
+-                        fatal=route_changed
++                    else fatal=route_changed
+@@ -175 +217 @@ snapshot() {
+-                    [[ $stage == 4 && $current_iris == unknown && $current_media == unknown ]] || fatal=iris_reservation
++                    [[ $stage == 5 && $current_iris == unknown && $current_media == unknown ]] || fatal=iris_reservation
+@@ -182 +224 @@ snapshot() {
+-                    [[ $stage == 4 && $current_iris != unknown && $current_media == unknown ]] || fatal=media_reservation
++                    [[ $stage == 5 && $current_iris != unknown && $current_media == unknown ]] || fatal=media_reservation
+@@ -193 +235 @@ snapshot() {
+-                    if [[ $stage == 4 && $current_media != unknown && $epoch == 0 && $body =~ $pci ]] &&
++                    if [[ $stage == 5 && $current_media != unknown && $epoch == 0 && $body =~ $pci ]] &&
+@@ -201 +243 @@ snapshot() {
+-                    if [[ -z $board && $stage == 6 && $current_iris == absent && $current_media == absent &&
++                    if [[ -z $board && $stage == 7 && $current_iris == absent && $current_media == absent &&
+@@ -219 +261 @@ snapshot() {
+-                N150_HCP_*|N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
++                'N150_RAM_FRAME '*|N150_HCP_*|N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
+@@ -229,0 +272 @@ snapshot() {
++        if [[ -n $session && $line == *"n150_sid=$session"* ]]; then fatal=lost_or_unsafe_log; fi
+@@ -238 +281,2 @@ snapshot() {
+-    if [[ $stage != 6 || $current_iris == unknown || $current_media == unknown ]]; then
++    if [[ $stage != "$ram_target" || ( $ram_target != 5 &&
++          ( $current_iris == unknown || $current_media == unknown || $epoch == 0 ) ) ]]; then
+@@ -424,0 +469,80 @@ stable() { ((gen==g && client==c && seq>0)); }
++# Preserve exact command replies in their own ZIP members as well
++# as checking the return code, output framing and stderr here.
++panel_reply() {
++    local file=$1 verb=$2 bytes= quoted
++    if [[ -s $file.err ]]; then
++        IFS= read -r -d '' bytes <"$file.err" || :
++        printf -v quoted '%q' "${bytes:0:256}"
++        log "panel_reply $file invalid=stderr prefix=$quoted"
++        return 1
++    fi
++    if IFS= read -r -d '' bytes <"$file.log"; then
++        log "panel_reply $file invalid=NUL"
++        return 1
++    fi
++    if [[ $bytes == "TL18_PANEL $verb ok=1"$'\n' && $rc == 0 ]]; then
++        log "TL18_PANEL $verb ok=1"
++        return 0
++    elif [[ $bytes == "TL18_PANEL $verb ok=0"$'\n' && $rc != 0 ]]; then
++        log "TL18_PANEL $verb ok=0"
++        return 1
++    fi
++    printf -v quoted '%q' "${bytes:0:256}"
++    log "panel_reply $file rc=$rc bytes=${#bytes} prefix=$quoted"
++    return 1
++}
++panel_wait() {
++    local attempt
++    # The kernel sender may flush late. Retry observation only and
++    # never discard a malformed route in favour of a later snapshot.
++    for ((attempt=0;attempt<=6;++attempt)); do
++        if snapshot kernel; then return 0; fi
++        [[ $fatal == route_or_service_missing && $attempt -lt 6 ]] || return 1
++        sleep 1 || return 1
++        fatal=
++    done
++    return 1
++}
++panel_cleanup() {
++    ((ram_started && !ram_stopped)) || return 1
++    run restore "$bin" --stop-desktop
++    panel_reply restore stop
++}
++# CPU acknowledgements describe console stores, not scanout. Require the
++# recorded owner, ordered transitions, and original or renewed generation.
++frame_proof() {
++    local row marker=0 count=0 publisher=0 generation=0 pub gen seq x y w h pixels
++    local tag="^N150_RAM_FRAME n150_sid=$session publisher=([1-9][0-9]{0,17}) generation=([1-9][0-9]{0,17}) seq=([1-9][0-9]{0,17}) stage=(boot|active|full|dirty) "
++    local area='x=(0|[1-9][0-9]{0,3}) y=(0|[1-9][0-9]{0,3}) w=([1-9][0-9]{0,3}) h=([1-9][0-9]{0,3}) pixels=([1-9][0-9]{0,6}) CPU=1 end$'
++    while IFS= read -r row; do
++        case $row in
++            "n150_sid=$session n150_route "*) ((++marker)) ;;
++            N150_BCS_PCI\ *)
++                [[ $row == "N150_BCS_PCI publisher=$publisher "* ]] && ((count==1)) || return 1 ;;
++            N150_DESKTOP_END\ *) ((count==2)) || return 1 ;;
++            N150_RAM_FRAME*)
++                [[ $row =~ $tag$area ]] || return 1
++                pub=${BASH_REMATCH[1]} gen=${BASH_REMATCH[2]} seq=${BASH_REMATCH[3]}
++                x=${BASH_REMATCH[5]} y=${BASH_REMATCH[6]} w=${BASH_REMATCH[7]}
++                h=${BASH_REMATCH[8]} pixels=${BASH_REMATCH[9]}
++                ((x+w<=1200 && y+h<=1920 && w*h==pixels)) || return 1
++                case $marker:$count:${BASH_REMATCH[4]} in
++                    5:0:boot) ((seq==1 && pixels==2304000)) || return 1
++                        publisher=$pub generation=$gen ;;
++                    7:1:active) ((publisher==pub && generation==gen && seq>1)) || return 1 ;;
++                    9:2:full) ((publisher==pub && gen>generation && seq==1 && pixels==2304000)) || return 1
++                        generation=$gen ;;
++                    9:3:dirty) ((publisher==pub && gen==generation && seq>1 && pixels<2304000)) || return 1 ;;
++                    *) return 1 ;;
++                esac
++                ((++count)) ;;
++        esac
++    done <kernel.log
++    if [[ ${1:-returned} == boot ]]; then
++        ((marker==5 && count==1))
++        return
++    fi
++    ((marker==9)) || return 1
++    ((count==4)) || return 2
++    log "panel_frames publisher=$publisher returned_generation=$generation full=2304000 dirty=1 CPU=1 scanout=UNMEASURED"
++}
+@@ -427,0 +552,8 @@ snapshot kernel
++if [[ -z $fatal ]] && ! frame_proof boot; then fatal=panel_cpu_boot; fi
++if [[ -z $fatal ]]; then
++    trap panel_cleanup EXIT
++    run activate "$bin" --start-desktop
++    ram_target=7
++    if ! panel_reply activate start; then fatal=panel_start_failed
++    elif ! panel_wait; then fatal=${fatal:-panel_start_unconfirmed}; fi
++fi
+@@ -1510 +1641,0 @@ finish_session() {
+-        summary "Release NOT TESTED  ${fatal:-no_desktop_owner}"
+@@ -1542 +1673 @@ finish_session() {
+-        summary "Release PASS  gen=$g client=$c seq=$ok restored=1 CPU"
++        finished_seq=$ok
+@@ -1544,0 +1676,47 @@ finish_session() {
++    fi
++}
++# Preserve FINISH evidence unchanged. A replayed/truncated syslog must
++# not replace the acknowledged prefix with a different end receipt.
++panel_prefix() {
++    local prior current
++    while IFS= read -r prior; do
++        IFS= read -r current <&3 && [[ $current == "$prior" ]] || return 1
++    done <final.log 3<kernel.log
++    [[ -z $prior ]]
++}
++returned_window() {
++    local attempt
++    run returnview "$bin" --check-view
++    ((rc==0)) && view_ok returnview || return 1
++    for ((attempt=0;attempt<=6;++attempt)); do
++        snapshot kernel && panel_prefix || return 1
++        frame_proof && return 0
++        (($?==2 && attempt<6)) || return 1
++        sleep 1 || return 1
++    done
++    return 1
++}
++restore_panel() {
++    local saved=$fatal
++    if ((!ram_started)); then
++        summary "Release NOT TESTED  ${fatal:-no_desktop_owner}"
++        return
++    fi
++    # Even a failed START or FINISH can leave a producer to drain.
++    # This is a separate owner operation. Never retry either command.
++    fatal= ram_target=9
++    if ! panel_cleanup; then
++        fatal=panel_restore_failed
++        snapshot kernel || :
++    elif ! panel_wait; then fatal=${fatal:-panel_restore_unconfirmed}
++    elif ((released)) && ! panel_prefix; then fatal=panel_prefix_changed
++    elif [[ -z $fatal && -z $saved ]] && ((released)) && ! returned_window; then
++        fatal=${fatal:-panel_cpu_evidence}
++    fi
++    trap - EXIT
++    log "panel_return proof=${fatal:-confirmed} prior=${saved:-none}"
++    if [[ -z $fatal && -z $saved ]] && ((released && ram_finished && ram_stopped)); then
++        summary "Release PASS  gen=$g client=$c seq=$finished_seq restored=1 CPU panel=returned"
++    else
++        released=0
++        fatal=${saved:-${fatal:-release_unconfirmed}}
+@@ -1548 +1726 @@ finish_session() {
+-released=0
++released=0 finished_seq=0
+@@ -1549,0 +1728 @@ finish_session
++restore_panel
+@@ -1645 +1824,3 @@ result_index() {
+-            Release) layer=session backend=owner trace=finish.log ;;
++            Release)
++                layer=session backend=owner trace=protocol.txt
++                if [[ $state == PASS ]]; then trace=finish.log; fi ;;
+diff --git a/live-capture-bcs0.sh b/live-capture-bcs0.sh
+index e9d14916cccae93e64d2ade6ea3f3176c04ff79c..fe06e6952714dd42b7979ea5dc38ba27848135bf 100644
+--- a/live-capture-bcs0.sh
++++ b/live-capture-bcs0.sh
+@@ -996 +996 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+-			set -- owner_module pci_reserve n150_open attach desktop_start desktop_bind
++			set -- owner_module pci_reserve n150_open attach ram_clone
+@@ -1022,0 +1023,4 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
++					case "$line" in
++						"KERN: n150_sid=$session n150_route "*|$stamp"KERN: n150_sid=$session n150_route "*) ;;
++						*) return 1 ;;
++					esac
+@@ -1033,2 +1036,0 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+-					# Further successful clones by the already bound team are idempotent.
+-					if [ "$#" = 0 ] && [ "$stage:$code" = desktop_bind:0 ]; then continue; fi
+@@ -1039,0 +1042 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
++				case "$line" in *"n150_sid=$session"*) return 1 ;; esac
