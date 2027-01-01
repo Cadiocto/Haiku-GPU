@@ -223,7 +223,7 @@ void testDesktopPeers()
 			assert(!sOwner->returnIris(sEpoch,&render) && !vm->cancel(sEpoch+1));
 			assert(vm->cancel(sEpoch) && sOwner->returnIris(sEpoch,&render));
 			assert(!vm->snapshot(sEpoch,job));
-			puts("PASS joint Iris 5248 private pages, 4 guards, cancel before bind, GPU=NOT_RUN");
+			puts("PASS joint Iris 7808 private pages, 4 guards, cancel before bind, GPU=NOT_RUN");
 #endif
 #endif
 			RenderPower a{},b{};

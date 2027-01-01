@@ -240,7 +240,7 @@ s=splice(s,'assert(lock==B_FULL_LOCK && f.power);','''assert(lock==B_FULL_LOCK &
 	if (!strcmp(label,"N150 Iris private VM")) {
 		assert(!f.active && f.dataLive && !f.slLive);
 		const unsigned i=frameMock::nExtra-frameMock::peers;
-		const unsigned count[]={128,2048,3072};
+		const unsigned count[]={128,4608,3072};
 		assert(i<3 && n==count[i]*4096);
 		return frameMock::reserve(out,n,false);
 	}

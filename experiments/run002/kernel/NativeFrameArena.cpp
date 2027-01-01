@@ -243,9 +243,13 @@ bool NativeFrameArena::extend(NativeTranslatedDma& route,PinnedCopyMemory& copy,
 		copy.frames=&fDesktop;
 		return true;
 	}
-	// Small offscreen EGL profile. Keep the 18 MiB BCS arena and the
-	// whole VCS interval (including guard holes) out of every allocation.
-	constexpr unsigned tables=128,inputs=2048,outputs=3072;
+	// Iris CPU trace 47, including full 1200x1920 RGBA, needs at most
+	// 4304 input and 2562 writable pages per serialized submission.
+	// Round each span up to a 2 MiB boundary. Keep BCS, the whole VCS
+	// interval and the four IOVA guards independent. Reservation alone
+	// cannot admit a job or satisfy the execution/retirement checks.
+	constexpr unsigned tables=128,inputs=4608,outputs=3072;
+	static_assert(inputs>=4304 && outputs>=2562 && !(inputs%512) && !(outputs%512));
 	constexpr uint64_t need=(tables+inputs+outputs+4)*kGpuPage;
 	constexpr uint64_t step=(need+chunk-1)&~(chunk-1);
 	const DmaRange frames{fPlan.pool.tables.device.start-kGpuPage,bytes};

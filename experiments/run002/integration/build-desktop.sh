@@ -54,6 +54,8 @@ test "$(grep -c '^RAM_PUBLISHER ' "$out/ram-driver-host.log")" = 11
 SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --ram-control \
     >"$out/ram-control-host.log"
 grep -Fxq 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
+python3 -B "$repo/tests/run002-iris/check-panel-pages.py" >"$out/iris-panel-pages.log"
+grep -Fxq 'IRIS_PANEL_POOL=PASS snapshots=78 old_refusals=8 boundary_refusals=234 max_tables=30 max_inputs=4304 max_outputs=2562 bind=0 GPU=NOT_RUN' "$out/iris-panel-pages.log"
 python3 -B "$repo/tests/run002-tl18-desktop/check-ram-suite.py" >"$out/ram-suite-host.log"
 grep -Fxq 'HOST_RAM_SUITE=PASS archives=73 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
 python3 -B "$run/app_server/stage-ram-suite.py" "$out/ram-suite" >"$out/ram-suite.sha256"

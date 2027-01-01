@@ -1,0 +1,54 @@
+3426bd761c4936b7ccebe21183b0933db44588800c2614b8c5b4c4e7aff130c2  ../i47.zip
+SHA=d43d99a2367161329074a6466eec387eb7b066eb
+TREE=4e6900fc704f2e01202c26da60a2356c4b528616
+RUN=53127073532
+ATTEMPT=1
+176 SHA256SUMS
+PANEL_REQUEST first=1 bits=8 job=36 engine=render context=1 bytes=440 objects=13 pages=6378 write_pages=2562 largest=2560
+PANEL_REQUEST first=1 bits=8 job=37 engine=render context=2 bytes=600 objects=12 pages=6866 write_pages=2562 largest=2560
+PANEL_PAIR first=1 bits=8 jobs=2 max_request_pages=6866 unique_referenced_pages=10171 shared_pages=2560
+PANEL_REQUEST first=1 bits=10 job=38 engine=render context=1 bytes=144 objects=13 pages=6402 write_pages=2562 largest=2560
+PANEL_REQUEST first=1 bits=10 job=39 engine=render context=2 bytes=600 objects=12 pages=6866 write_pages=2562 largest=2560
+PANEL_PAIR first=1 bits=10 jobs=2 max_request_pages=6866 unique_referenced_pages=10195 shared_pages=2560
+PANEL_OPENING first=1 commands=39 contexts=2 peak_request_pages=6866 GPU=NOT_RUN
+PANEL_REQUEST first=17 bits=8 job=36 engine=render context=3 bytes=440 objects=13 pages=6378 write_pages=2562 largest=2560
+PANEL_REQUEST first=17 bits=8 job=37 engine=render context=4 bytes=600 objects=12 pages=6866 write_pages=2562 largest=2560
+PANEL_PAIR first=17 bits=8 jobs=2 max_request_pages=6866 unique_referenced_pages=10171 shared_pages=2560
+PANEL_REQUEST first=17 bits=10 job=38 engine=render context=3 bytes=144 objects=13 pages=6402 write_pages=2562 largest=2560
+PANEL_REQUEST first=17 bits=10 job=39 engine=render context=4 bytes=600 objects=12 pages=6866 write_pages=2562 largest=2560
+PANEL_PAIR first=17 bits=10 jobs=2 max_request_pages=6866 unique_referenced_pages=10195 shared_pages=2560
+PANEL_OPENING first=17 commands=39 contexts=2 peak_request_pages=6866 GPU=NOT_RUN
+PANEL_METADATA=PASS cycles=2 panels=4 completion=UNMEASURED residency=UNMEASURED GPU=NOT_RUN
+IRIS_PANEL_POOL=PASS snapshots=78 old_refusals=8 boundary_refusals=234 max_tables=30 max_inputs=4304 max_outputs=2562 bind=0 GPU=NOT_RUN
+iris-pool
+PASS joint Iris 7808 private pages, 4 guards, cancel before bind, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS joint Iris 7808 private pages, 4 guards, cancel before bind, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS joint Iris 7808 private pages, 4 guards, cancel before bind, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS joint Iris 7808 private pages, 4 guards, cancel before bind, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4
+live-pool2
+PASS canonical Iris issuer, two measured files, stale callbacks, revocation and pending DPC, GPU=NOT_RUN
+PASS joint Iris no provider, no private allocation or borrow, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS canonical Iris issuer, two measured files, stale callbacks, revocation and pending DPC, GPU=NOT_RUN
+PASS joint Iris no provider, no private allocation or borrow, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS canonical Iris issuer, two measured files, stale callbacks, revocation and pending DPC, GPU=NOT_RUN
+PASS joint Iris no provider, no private allocation or borrow, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS canonical Iris issuer, two measured files, stale callbacks, revocation and pending DPC, GPU=NOT_RUN
+PASS joint Iris no provider, no private allocation or borrow, GPU=NOT_RUN
+PASS joint frame + RCS34 + VCS pins, VT-d restored, unbound RCS refused
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4
