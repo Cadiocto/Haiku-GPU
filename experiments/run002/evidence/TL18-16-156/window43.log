@@ -1,0 +1,25 @@
+3c9b55c035252c592252f406204f3cd7f5a208e3ee8f1fbddb2a4cdf2c6deaeb  ../w43.zip
+SHA=e6800eac1e5b40ae8261afa701e4344b8c200d52
+TREE=88087b9d5a232e5d6e0d3e2ce33a0cce5efe8b07
+RUN=53124392370
+ATTEMPT=1
+source.txt: OK
+inputs.txt: OK
+window.log: OK
+clips/SHA256SUMS: OK
+encode.log: OK
+gl.csv: OK
+composite.log: OK
+PASS TL17 software EGL: 64 independent context refusals, 64 shared PBO texture blits to 96x64 pbuffer with flips and margin checks, no window or GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+PASS TL17 X11 software EGL 64 swaps, 393216 RGB checks after swap, 96x64 Xvfb window, CPU llvmpipe, no GPU
+PASS TL16 Mesa software device, 3 adapter mismatches rejected, BufferLab CPU v1, unknown ABI rejected, 64 shared-context fence waits
+PASS software GL 64 readbacks pitch 4800 with margins, four RCS vertex sets through BufferLab CPU leases, rejected 62 stale and 2 empty tickets, 192 stale-image controls, native RCS pending
+PASS software renderer refused as Iris (77)
+PASS 128 batches, two polling policies, adapter, swaps, 8 negative controls
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=0 native_N150_unverified=1
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=0 native_N150_unverified=1
+PASS software rejected as Iris
+PASS DESKVIDEO frames=22 RGB=50688000 negative=166 X11=1 native_N150_unverified=1
+PASS DESKVIDEO_CROP frames=22 RGB=50688000 negative=386 X11=1 native_N150_unverified=1

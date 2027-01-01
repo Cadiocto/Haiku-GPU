@@ -7,6 +7,7 @@ import re
 import runpy
 import shutil
 import subprocess as sp
+import sys
 import tempfile
 import zipfile
 
@@ -129,9 +130,26 @@ def prepare(work):
     except ValueError:
         pass
 
+    installer = app.parent/'boot/media/stage-ram-data.py'
+    out = work/'ram-data'
+    sp.run([sys.executable, '-B', installer, out, staged, build],
+           stdout=sp.DEVNULL, check=True)
+    manifest = (out/'BUILD.txt').read_text().splitlines()
+    assert len(manifest) == 19 and manifest[:2] == [build, '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d']
+    assert (out/'N150-Run.sh').read_bytes() == (staged/'N150-Run.sh').read_bytes()
+    sp.run(['sha256sum', '-c', '--quiet', '-'], input='\n'.join(manifest[2:])+'\n',
+           text=True, cwd=out, check=True)
+    for name in src:
+        swapped = work/('wrong-'+name)
+        shutil.copytree(staged, swapped)
+        (swapped/name).write_bytes(original[name])
+        rc = sp.run([sys.executable, '-B', installer, work/'refused', swapped, build],
+                    capture_output=True)
+        assert rc.returncode != 0 and b'mismatched pair' in rc.stderr and not (work/'refused').exists()
     suite['prepare'](work)
     b = work/'boot/system/bin'
     data = work/'boot/system/data/n150-test'
+    shutil.copyfile(out/'BUILD.txt', data/'BUILD.txt')
     (work/'boot/home/config/settings').mkdir(parents=True)
     (b/'finddir').symlink_to(work/'mock/finddir')
     exe(b/'n150-report', "#!/bin/bash\ncat <<'EOF'\n"+suite['PROBE']+'\nEOF\n')
@@ -277,7 +295,7 @@ def run(work, fault):
     archive = desk/'N150-Results.zip'
     with zipfile.ZipFile(archive) as z:
         assert not z.testzip() and len(z.namelist()) == len(set(z.namelist()))
-        assert z.read('BUILD.txt').decode() == build+'\n'
+        assert z.read('BUILD.txt') == (work/'ram-data/BUILD.txt').read_bytes()
         rows = [r.split('\t') for r in z.read('RESULTS.tsv').decode().splitlines()[1:]]
         assert len(rows)==len(z.read('SUMMARY.txt').splitlines())-1
         assert all(r[0]==build and r[5] in z.namelist() for r in rows)

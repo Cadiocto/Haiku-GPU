@@ -74,6 +74,15 @@ def main():
         require(set(entries(folder/'ram-suite.sha256')) ==
                 {'live-capture-bcs0.sh', 'N150-Run.sh'}, 'incomplete RAM scripts')
         verify(folder/'ram-suite', folder/'ram-suite.sha256')
+        data = folder/'ram-data'
+        require(verify(data, folder/'ram-data.sha256') == 18, 'incomplete RAM payload')
+        require((data/'N150-Run.sh').read_bytes() == (folder/'ram-suite/N150-Run.sh').read_bytes(),
+                'payload launcher differs')
+        candidate = (base/'source.txt').read_text().splitlines()[0].removeprefix('CANDIDATE=')
+        origin, _, tail = (data/'BUILD.txt').read_bytes().partition(b'\n')
+        require(origin.decode() == candidate and sha256(tail).hexdigest() ==
+                '1dd4481a0c7e0a023bbcd4584a9073c03673e3ba2acec2398f2a110f0d7c67a9',
+                'unexpected RAM manifest')
     n = sum(verify(base / sub, base / sub / (prefix + '.sha256'))
             for sub, names in checks.items() for prefix in names)
     verify(base / 'native-components/media', base / 'native-direct/baseline.sha256')

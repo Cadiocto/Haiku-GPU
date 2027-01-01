@@ -78,6 +78,10 @@ def verify_av(assets, tree, owners, va):
 
 
 def files(candidate, va):
+    return files_for_launcher(candidate, va, APP/'N150-Run.sh')
+
+
+def files_for_launcher(candidate, va, launcher):
     va.require(re.fullmatch('[a-f0-9]{40}', candidate) and candidate != '0'*40, 'suite source')
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
@@ -85,7 +89,7 @@ def files(candidate, va):
         result = {p.name: va.regular(p) for p in folder.iterdir()}
     va.require(len(result) == 16 and 'run.sh' in result and 'SHA256SUMS' in result
                and all(re.fullmatch('[a-zA-Z0-9.-]+', name) for name in result), 'suite corpus')
-    result['N150-Run.sh'] = va.regular(APP/'N150-Run.sh')
+    result['N150-Run.sh'] = va.regular(launcher)
     result['BUILD.txt'] = (candidate+'\n'+va.OS_PIN+'\n'+''.join(
         va.sha(result[name])+'  '+name+'\n' for name in sorted(result))).encode()
     return result

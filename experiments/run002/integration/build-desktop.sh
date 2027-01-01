@@ -58,6 +58,12 @@ python3 -B "$repo/tests/run002-tl18-desktop/check-ram-suite.py" >"$out/ram-suite
 grep -Fxq 'HOST_RAM_SUITE=PASS archives=73 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
 python3 -B "$run/app_server/stage-ram-suite.py" "$out/ram-suite" >"$out/ram-suite.sha256"
 (cd "$out/ram-suite" && sha256sum --quiet -c "$out/ram-suite.sha256")
+python3 -B "$run/boot/media/stage-ram-data.py" "$out/ram-data" "$out/ram-suite" \
+    "$(git -C "$repo" rev-parse HEAD)" >"$out/ram-data-stage.log"
+(cd "$out/ram-data" && sha256sum --quiet -c <(tail -n +3 BUILD.txt) && sha256sum * >"$out/ram-data.sha256")
+cmp "$out/ram-suite/N150-Run.sh" "$out/ram-data/N150-Run.sh"
+python3 -B "$repo/tests/run002-tl18-desktop/check-ram-return.py" >"$out/ram-return-host.log"
+grep -Fxq 'HOST_RAM_RETURN=PASS consistent=6 rejected=67 mutations=73 bad_build=4 fixtures=synthetic hardware=NOT_RUN' "$out/ram-return-host.log"
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
