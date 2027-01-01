@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Вывод RAM при удерживаемой панели
+
+GOP UBSan и 16 сценариев desktop ASan+UBSan, TL18 check и BCS0 contract прошли. LSan выключен. Для [Iris №46](evidence/TL18-16-156/i46.log) по 1 120 256 пикселей и 4900 отрицательных проверок на вариант стенда. CPU, GPU=NOT_RUN. GGTT в ram-live задан фикстурой. Изменённый v2 требует новой сборки.
+
+[Вход a96757b6c1](https://github.com/Cadiocto/Haiku-GPU/commit/a96757b6c1d4e83af40598548633345cdfc4dfc8)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Iris · результат второго кадра и поздняя привязка окон
 
 Linux GCC 14.2, SANITIZE=address,undefined, LSan отключён. tests/run002-iris/check-shared-series.sh с №45 и tests/run002-verified-compositor/check.sh с пином OS и --bound, оба rc=0. В каждой из двух серий 1120256 пикселей, 4900 отрицательных проверок. В модели окна 60 комбинаций настроек, 27 отказов, гонка активации, заливка 5760, прокрутка 612801 и обновление CPU после выхода. Логи в evidence/TL18-16-156.

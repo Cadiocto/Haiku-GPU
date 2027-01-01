@@ -47,7 +47,7 @@ static_assert(__builtin_offsetof(n150_ggtt_gate,allocate)==32);
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v4"
 // Separate kernel-only RAM transport. No variant of the scanout grant
 // exposes the console's writable mapping or the private snapshot.
-#define RENKU_CPU_DISPLAY_ITEM "renku/n150/cpu-display/v1"
+#define RENKU_CPU_DISPLAY_ITEM "renku/n150/cpu-display/v2"
 struct n150_cpu_binding {
     uint64_t publisher, generation;
     int32_t panel, team;
@@ -67,6 +67,8 @@ struct n150_cpu_display {
     int32_t (*pause)(const n150_cpu_binding&);
     int32_t (*resume)(const n150_cpu_binding&,uint64_t,uint64_t,uint64_t);
     int32_t (*close)(const n150_cpu_binding&);
+    // Only the resident owner calls this after its startup BLT.
+    int32_t (*activate)(const n150_cpu_binding&,uint64_t token,uint64_t epoch);
 };
 constexpr uint32_t kN150ScanoutVersion=4;
 #else

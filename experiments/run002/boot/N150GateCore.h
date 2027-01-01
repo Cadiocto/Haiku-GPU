@@ -436,6 +436,10 @@ inline int32_t enter(uint64_t token,bool recovery)
         int32_t r=validate(w,token,recovery);
         if (r) return r;
         if (!(w&Confirmed)) return N150_GATE_LOST;
+#ifdef N150_DESKTOP_SESSION
+        // Changing under Held is the exclusive console copy.
+        if (w&Changing) return N150_GATE_BUSY;
+#endif
         if ((w/unit&1023)==1023) return N150_GATE_BUSY;
         if (replace(w,w+unit)) return N150_GATE_OK;
     }

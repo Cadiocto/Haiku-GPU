@@ -6,7 +6,7 @@ static void ramPublish(const char* mode)
 {
     using namespace n150_gate;
     auto* r=ramService;
-    assert(r && r->version==1 && r->size==sizeof(*r));
+    assert(r && r->version==2 && r->activate && r->size==sizeof(*r));
     n150_cpu_update q{{10,41,panel,47},1,1,{{0,0,1200,1920}}};
     auto& b=q.binding;
     int32_t id=-1;
@@ -16,6 +16,7 @@ static void ramPublish(const char* mode)
     const auto resume=[&](uint64_t t,uint64_t e){return r->resume(b,42,t,e);};
     const auto close=[&](){return r->close(b);};
     const int initial=ranges;
+    int prior=initial;
     ++ramTeam; assert(open()!=B_OK); --ramTeam;
     ++b.panel; assert(open()!=B_OK); --b.panel;
     assert(!ramAlloc && id==-1 && publish()!=B_OK && close()!=B_OK);
@@ -73,15 +74,84 @@ static void ramPublish(const char* mode)
         assert(service->acquire(12,11,kBase,kLength,gop,panel,&inventory,&token)==N150_GATE_BUSY);
         if (!strcmp(mode,"ram-early")) assert(take()==0);
         else hold();
+        if (!strncmp(mode,"ram-live",8)) {
+            const bool revoke=!strcmp(mode,"ram-live-revoke");
+            const auto enable=[&](){return r->activate(b,token,11);};
+            // Simulate the resident owner's qualified GGTT view. No BLT,
+            // DMA, MMIO or PCI programming takes place in this fixture.
+            auto& g=state.ggtt;
+            static uint64_t pageView[512];
+            assert(enable()!=B_OK);
+            g.token=g.ownerToken=token;
+            g.ownerEpoch=11;
+            g.phase=Ggtt::Claimed;
+            g.count=2;
+            g.writable=pageView;
+            assert(enable()!=B_OK);
+            g.areas[1]=7;
+            ++ramTeam; assert(enable()!=B_OK); --ramTeam;
+            ++b.generation; assert(enable()!=B_OK); --b.generation;
+            assert(r->activate(b,token+1,11)!=B_OK && r->activate(b,token,12)!=B_OK);
+            pageView[511]=1; assert(enable()!=B_OK); pageView[511]=0;
+            assert(service->present(10,11,token,panel)!=N150_GATE_OK);
+            for (bool recovery:{false,true}) {
+                assert(service->enter(token,recovery)==0 && enable()!=B_OK);
+                assert(service->leave(token,recovery)==0);
+            }
+            assert(enable()==B_OK && enable()!=B_OK && !canClone(panel));
+            assert(!(sample()&(Shared|MayClone)) && !beginChange());
+            q.sequence=2;
+            q.rect[0]={3,5,16,16};
+            pageView[511]=1; assert(publish()!=B_OK); pageView[511]=0;
+            for (bool recovery:{false,true}) {
+                assert(service->enter(token,recovery)==0 && publish()!=B_OK);
+                assert(service->leave(token,recovery)==0);
+            }
+            assert(ranges==initial+1920);
+            released=blocked=false;
+            std::thread live([&]{ stopAtSpan=true; rc=publish(); });
+            {
+                std::unique_lock<std::mutex> l(eventLock);
+                changed.wait(l,[]{return blocked;});
+                assert(sample()==(Generation|Held|Confirmed|Checking|Changing));
+                assert(service->enter(token,false)==N150_GATE_BUSY);
+                assert(service->enter(token,true)==N150_GATE_BUSY);
+                assert(service->finish(token)==N150_GATE_BUSY);
+                assert(pause()==B_BUSY && close()==B_BUSY && !canClone(panel));
+                memset(ramBytes[0],0x25,kLength);
+                if (revoke) emergency();
+                released=true;
+                changed.notify_all();
+            }
+            live.join();
+            if (revoke) {
+                assert(rc!=B_OK && ranges==initial+1921 && (sample()&Revoked));
+                assert(publish()!=B_OK && resume(token,11)!=B_OK && !canClone(panel));
+                puts("PASS RAM live revoked after 1 row, no acknowledgment");
+                return;
+            }
+            assert(rc==B_OK && publish()!=B_OK && ranges==initial+1936);
+            for (unsigned y=0;y<1920;++y) for (unsigned x=0;x<1200;++x)
+                for (unsigned c=0;c<4;++c)
+                    assert(pixels[y*4800+4*x+c]==((x>=3 && x<19 && y>=5 && y<21) ? 0x9b:0x41));
+            assert(service->finish(token)==N150_GATE_BUSY && !canClone(panel));
+            g.areas[1]=0;
+            g.phase=Ggtt::Returning;
+            ++q.sequence;
+            assert(publish()!=B_OK);
+            memset(ramBytes[0],0x9b,kLength);
+            q.sequence=1;
+            prior+=16;
+        }
         assert(close()!=B_OK && resume(0,0)!=B_OK && resume(token,11)!=B_OK);
         assert(service->finish(token)==N150_GATE_OK);
         assert(resume(0,0)!=B_OK && resume(token,12)!=B_OK && resume(token+1,11)!=B_OK);
         assert(resume(token,11)==B_OK && take()==N150_GATE_BUSY && sample()==Generation);
     }
-    assert(publish()!=B_OK && ranges==initial+1920);
+    assert(publish()!=B_OK && ranges==prior+1920);
     b.generation=42;
     q.rect[0]={0,0,1,1};
-    assert(publish()!=B_OK && ranges==initial+1920);
+    assert(publish()!=B_OK && ranges==prior+1920);
     q.rect[0]={0,0,1200,1920};
     assert(publish()==B_OK && !memcmp(ramBytes[0],pixels,kLength));
     q.sequence=2;
@@ -89,9 +159,9 @@ static void ramPublish(const char* mode)
     q.count=2;
     q.rect[0]={2,1,3,7};
     q.rect[1]={1199,1919,2,1};
-    assert(publish()==B_BAD_VALUE && ranges==initial+3840);
+    assert(publish()==B_BAD_VALUE && ranges==prior+3840);
     q.rect[1].width=1;
-    assert(publish()==B_OK && ranges==initial+3848);
+    assert(publish()==B_OK && ranges==prior+3848);
     for (unsigned y=0;y<1920;++y) for (unsigned x=0;x<1200;++x) {
         const bool changedPixel=(y>=1 && y<=7 && x>=2 && x<=4) || (x==1199 && y==1919);
         for (unsigned c=0;c<4;++c)

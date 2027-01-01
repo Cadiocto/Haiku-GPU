@@ -14,7 +14,7 @@ struct Storage {
 };
 struct Session {
     n150_cpu_binding owner;
-    uint64_t panelSerial;
+    uint64_t panelSerial, liveToken, liveEpoch;
     Storage source, snapshot;
     PassiveCursor first;
     ReturnedCursor returned;
@@ -120,6 +120,7 @@ static int32_t openRam(const n150_cpu_binding& b,int32_t* area)
     session.returned={};
     session.owner=b;
     session.panelSerial=serial;
+    session.liveToken=session.liveEpoch=0;
     session.paused=false;
     session.active=true;
     set(state.ramPanel,serial);
@@ -130,13 +131,64 @@ static int32_t openRam(const n150_cpu_binding& b,int32_t* area)
     return B_OK;
 }
 
+// Same screen and GGTT constraints as the desktop present grant, with
+// no Shared or MayClone bits. Checking excludes FINISH and GGTT changes.
+// Changing excludes both kinds of pin for the entire WC store.
+// No sleeping, allocation or calls into another driver under either bit.
+class LiveCopy {
+    GgttLock lock;
+    uint64_t word;
+public:
+    LiveCopy(const n150_cpu_binding& b,uint64_t token,uint64_t epoch)
+        :lock(epoch),word(0)
+    {
+        const auto w=sample();
+        auto& table=state.ggtt;
+        if (!lock.live() || !token || token>UINT32_MAX
+            || w!=(token*Generation|Held|Confirmed|Checking)
+            || !bound(b) || !session.paused || !get(state.ramPaused)
+            || !session.first.completed || session.returned.token
+            || state.publisher!=b.publisher || state.holderSerial!=session.panelSerial
+            || table.phase!=Ggtt::Claimed || table.ownerToken!=token
+            || table.ownerEpoch!=epoch || !get(table.areas[1])
+            || !replace(w,w|Changing)) return;
+        // Check the neighbours after excluding all new work, including
+        // recovery. The seven selected PTEs are owned by the renderer.
+        if (!pageMatches(table,true) || sample()!=(w|Changing)) {
+            clear(Changing);
+            return;
+        }
+        word=w|Changing;
+    }
+    uint64_t held() const { return word; }
+    ~LiveCopy()
+    {
+        if (word) {
+            asm volatile("sfence" ::: "memory");
+            clear(Changing);
+        }
+    }
+};
+
+static int32_t activateRam(const n150_cpu_binding& b,uint64_t token,uint64_t epoch)
+{
+    Guard g;
+    if (!g.held()) return B_BUSY;
+    if (session.liveToken || b.team!=team_get_current_team_id()) return B_NOT_ALLOWED;
+    LiveCopy lock(b,token,epoch);
+    if (!lock.held()) return B_NOT_ALLOWED;
+    session.liveToken=token;
+    session.liveEpoch=epoch;
+    return B_OK;
+}
+
 static int32_t publishRam(const n150_cpu_update& request)
 {
     Guard g;
     if (!g.held()) return B_BUSY;
     const auto q=request;
     if (!bound(q.binding) || q.binding.team!=team_get_current_team_id()
-        || session.paused || !q.sequence || !q.count || q.count>4
+        || (session.paused && !session.liveToken) || !q.sequence || !q.count || q.count>4
         || !storage(session.source,true) || !storage(session.snapshot,false))
         return B_NOT_ALLOWED;
     const auto& cursor=session.returned.token ? session.returned.cursor:session.first;
@@ -157,6 +209,11 @@ static int32_t publishRam(const n150_cpu_update& request)
             const unsigned pos=y*4800+r.x*4;
             __builtin_memcpy(session.snapshot.address+pos,session.source.address+pos,4*r.width);
         }
+    }
+    if (session.liveToken) {
+        LiveCopy lock(q.binding,session.liveToken,session.liveEpoch);
+        if (!lock.held()) return B_BUSY;
+        return storeSnapshot(session.first,frame,session.snapshot.address,kBytes,lock.held());
     }
     return session.returned.token
         ? session.returned.publish(frame,session.snapshot.address,kBytes)
@@ -185,6 +242,8 @@ static int32_t resumeRam(const n150_cpu_binding& b,uint64_t generation,uint64_t 
     if (!bound(b) || !session.paused || !get(state.ramPaused)
         || generation<=b.generation || token>UINT32_MAX || bool(token)!=bool(epoch))
         return B_NOT_ALLOWED;
+    if (session.liveToken && (session.liveToken!=token || session.liveEpoch!=epoch))
+        return B_NOT_ALLOWED;
     if (token) {
         if (!session.returned.arm(session.first,generation,token,epoch)) return B_NOT_ALLOWED;
     } else {
@@ -195,6 +254,7 @@ static int32_t resumeRam(const n150_cpu_binding& b,uint64_t generation,uint64_t 
         set(state.ramPaused,false);
         clear(Changing);
     }
+    session.liveToken=session.liveEpoch=0;
     session.owner.generation=generation;
     session.paused=false;
     return B_OK;
@@ -225,8 +285,8 @@ static int32_t closeRam(const n150_cpu_binding& b)
 static n150_cpu_display& cpuService()
 {
     using namespace ram_display;
-    static n150_cpu_display table={1,sizeof(n150_cpu_display),openRam,publishRam,
-        pauseRam,resumeRam,closeRam};
+    static n150_cpu_display table={2,sizeof(n150_cpu_display),openRam,publishRam,
+        pauseRam,resumeRam,closeRam,activateRam};
     return table;
 }
 } // namespace n150_gate

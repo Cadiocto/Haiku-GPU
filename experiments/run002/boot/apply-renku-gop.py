@@ -147,8 +147,8 @@ struct PassiveFrame {
 // wired kernel RAM distinct from the user clone and every device mapping.
 // It contains already rotated pixels. Do not pass userspace pointers.
 static inline status_t
-publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
-    const void* snapshot, size_t bytes, uint64_t token, uint64_t epoch)
+storeSnapshot(PassiveCursor& owner, const PassiveFrame frame,
+    const void* snapshot, size_t bytes, uint64_t locked)
 {
     constexpr unsigned pitch = 4800, width = 1200, height = 1920;
     const uintptr_t src = reinterpret_cast<uintptr_t>(snapshot);
@@ -171,29 +171,6 @@ publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
             || frame.rect[0].height != height))
         return B_BAD_VALUE;
 
-    // Keep normal passive submission restricted to virgin state. Only
-    // a separate owner cursor can resume after FINISH. Never strip bits
-    // from the generation word, including Shared, Unknown or Revoked.
-    if (token > UINT32_MAX || bool(token) != bool(epoch))
-        return B_NOT_ALLOWED;
-    const uint64_t generation = token * Generation;
-    if (sample() != generation)
-        return B_BUSY;
-    Writer writer;
-    const uint64_t locked = generation | Writing | Changing;
-    if (!writer.active() || !replace(generation | Writing, locked))
-        return B_BUSY;
-    struct EndChange { ~EndChange() { clear(Changing); } } change;
-    // A remap could have completed while preparing the private copy.
-    // Revalidate the incarnation under Changing, not just its area id.
-    if (get(state.ramPublisher) && (get(state.ramPublisher) != owner.publisher
-        || get(state.ramPanel) != get(state.panelSerial) || get(state.ramPaused)))
-        return B_NOT_ALLOWED;
-    if (token && (get(state.returnedToken) != token || !state.holderSerial
-        || get(state.panelSerial) != state.holderSerial
-        || state.publisher != owner.publisher || state.epoch != epoch
-        || (state.ggtt.phase != Ggtt::Idle && state.ggtt.phase != Ggtt::Returned)))
-        return B_NOT_ALLOWED;
     const uintptr_t dst = sConsole.frame_buffer;
     if (!dst || (dst & 4095) || dst > UINTPTR_MAX - bytes
         || IS_USER_ADDRESS(dst) || IS_USER_ADDRESS(dst + bytes - 1)
@@ -222,6 +199,38 @@ publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
         return B_NOT_ALLOWED;
     owner.completed = frame.sequence;
     return B_OK;
+}
+
+static inline status_t
+publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
+    const void* snapshot, size_t bytes, uint64_t token, uint64_t epoch)
+{
+    if (!enabled() || gKernelStartup || !are_interrupts_enabled())
+        return B_NOT_ALLOWED;
+    // Keep normal passive submission restricted to virgin state. Only
+    // a separate owner cursor can resume after FINISH. Never strip bits
+    // from the generation word, including Shared, Unknown or Revoked.
+    if (token > UINT32_MAX || bool(token) != bool(epoch))
+        return B_NOT_ALLOWED;
+    const uint64_t generation = token * Generation;
+    if (sample() != generation)
+        return B_BUSY;
+    Writer writer;
+    const uint64_t locked = generation | Writing | Changing;
+    if (!writer.active() || !replace(generation | Writing, locked))
+        return B_BUSY;
+    struct EndChange { ~EndChange() { clear(Changing); } } change;
+    // A remap could have completed while preparing the private copy.
+    // Revalidate the incarnation under Changing, not just its area id.
+    if (get(state.ramPublisher) && (get(state.ramPublisher) != owner.publisher
+        || get(state.ramPanel) != get(state.panelSerial) || get(state.ramPaused)))
+        return B_NOT_ALLOWED;
+    if (token && (get(state.returnedToken) != token || !state.holderSerial
+        || get(state.panelSerial) != state.holderSerial
+        || state.publisher != owner.publisher || state.epoch != epoch
+        || (state.ggtt.phase != Ggtt::Idle && state.ggtt.phase != Ggtt::Returned)))
+        return B_NOT_ALLOWED;
+    return storeSnapshot(owner,frame,snapshot,bytes,locked);
 }
 
 static inline status_t

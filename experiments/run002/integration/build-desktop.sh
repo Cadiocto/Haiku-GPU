@@ -153,8 +153,8 @@ python3 -B "$run/app_server/verify-desktop-run.py" "$out/n150_desktop_run" "$out
 (cd "$out" && sha256sum --quiet -c desktop-elf.sha256)
 # The original late build above stays independently verified. Compile the
 # delayed-window variant from the same pinned checkout without installing it.
-grep -aFq 'renku/n150/cpu-display/v1' "$out/frame_buffer_console.o"
-grep -aFq 'renku/n150/cpu-display/v1' "$out/kernel_x86_64"
+grep -aFq 'renku/n150/cpu-display/v2' "$out/frame_buffer_console.o"
+grep -aFq 'renku/n150/cpu-display/v2' "$out/kernel_x86_64"
 cp "$out/desktop.sha256" "$out/desktop-bound.sha256"
 python3 -B "$run/app_server/stage-bound-compositor.py" "$os" "$out/desktop-bound.sha256" --stage-bound-windows
 git -C "$os" diff --check
