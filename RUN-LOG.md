@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Публикация после поворота и программного курсора
+
+В профиле bound для app_server добавлены StartRamOutput и StopRamOutput. Публикация происходит синхронно после поворота и обработки курсора. Для одного пикселя внутри курсора проверены фон и итоговая область. [Протокол и границы](experiments/run002/app_server/BOUND-WINDOWS-RU.md).
+
+[Вход b00f6dda63](https://github.com/Cadiocto/Haiku-GPU/commit/b00f6dda63cb1cd238e4d210b20646a16d005c60)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Вывод RAM при удерживаемой панели
 
 Внутренняя таблица cpu-display/v2 получила activate. Перед записью проверяются владелец, подтверждение, поколение, соседи GGTT и отсутствие обеих групп операций. Конкурентный ENTER и FINISH получают BUSY. [Проверки](experiments/run002/evidence/TL18-16-156/gop-active.log) и [описание](experiments/run002/boot/RAM-DISPLAY-RU.md). RC2 без изменений.

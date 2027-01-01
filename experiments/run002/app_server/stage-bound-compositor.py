@@ -13,7 +13,7 @@ app, drawing = base['app'], base['drawing']
 require, blob, digest = base['require'], base['blob'], base['digest']
 header = app/'Desktop.h'
 targets = {header, drawing/'N150FrameClient.h', drawing/'BitmapDrawingEngine.cpp',
-           app/'Desktop.cpp', app/'DesktopSettings.cpp', drawing/'HWInterface.h',
+           app/'Desktop.cpp', app/'DesktopSettings.cpp', drawing/'HWInterface.h', drawing/'HWInterface.cpp',
            *(drawing/'interface/local'/('AccelerantHWInterface.'+ext) for ext in ('h', 'cpp'))}
 
 

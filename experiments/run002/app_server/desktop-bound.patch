@@ -140,8 +140,42 @@ index 73f05f1ffd2ee1c7cba6656371e5b401da95aab6..0e2c3f885f956b2c97db71ce4a30435a
 -			fBitmap->Width(), fBitmap->Height(), fBitmap->BytesPerRow(),
 -			fColorSpace, rect, xOffset, yOffset, touched))
 -		return touched;
+diff --git a/src/servers/app/drawing/HWInterface.cpp b/src/servers/app/drawing/HWInterface.cpp
+index e1d3dc84780a5eda7bd211a9a9d1126a444ba41a..2ceacadd392bfde4ddb60d2302b415d095076a89 100644
+--- a/src/servers/app/drawing/HWInterface.cpp
++++ b/src/servers/app/drawing/HWInterface.cpp
+@@ -489,2 +489,5 @@ HWInterface::CopyBackToFront(const BRect& frame)
+-		if (IsDoubleBuffered())
+-			region.Exclude((clipping_rect)_CursorFrame());
++		IntRect cursor;
++		if (IsDoubleBuffered()) {
++			cursor = _CursorFrame();
++			region.Exclude((clipping_rect)cursor);
++		}
+@@ -494 +497,3 @@ HWInterface::CopyBackToFront(const BRect& frame)
+-		if (result == B_OK)
++		if (result == B_OK) {
++			fCursorCopied = false;
++			fCopyingFront = true;
+@@ -495,0 +501,4 @@ HWInterface::CopyBackToFront(const BRect& frame)
++			fCopyingFront = false;
++			result = _FinishRamCopy(area, fCursorCopied || !cursor.IsValid()
++				|| !area.Intersects(cursor));
++		}
+@@ -680 +689,3 @@ HWInterface::_DrawCursor(IntRect area) const
+-		if (buffer == NULL)
++		if (buffer == NULL) {
++			if (!fCopyingFront)
++				_FinishRamCopy(area, false);
+@@ -681,0 +693 @@ HWInterface::_DrawCursor(IntRect area) const
++		}
+@@ -766,0 +779,4 @@ HWInterface::_DrawCursor(IntRect area) const
++		if (fCopyingFront)
++			fCursorCopied = true;
++		else
++			_FinishRamCopy(area, true);
 diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
-index e83e77a0606ca5cc487e1252d7b5bba0830b5d75..dc3c7a75179358f60face71f51931d86544ef4ef 100644
+index e83e77a0606ca5cc487e1252d7b5bba0830b5d75..1e606e43041eb8a5ffac14beb9369aaa27528809 100644
 --- a/src/servers/app/drawing/HWInterface.h
 +++ b/src/servers/app/drawing/HWInterface.h
 @@ -195 +195,3 @@ public:
@@ -149,6 +183,11 @@ index e83e77a0606ca5cc487e1252d7b5bba0830b5d75..dc3c7a75179358f60face71f51931d86
 +	virtual	uint64				PendingDesktopEpoch() { return 0; }
 +	virtual	bool				VerifyDesktopComposition(uint64) { return false; }
 +	virtual	bool				StopDesktopSubmissions() { return false; }
+@@ -225,0 +228,4 @@ protected:
++	// Publish only after the software cursor filled the excluded hole.
++	virtual	status_t			_FinishRamCopy(IntRect, bool) const { return B_OK; }
++			bool				fCopyingFront = false;
++	mutable	bool				fCursorCopied = false;
 diff --git a/src/servers/app/drawing/N150FrameClient.h b/src/servers/app/drawing/N150FrameClient.h
 index 91c3e4f928815c8cf879c7c5f94afc425072df66..5681c8080fb71bede617e2464e202c6ba84ab370 100644
 --- a/src/servers/app/drawing/N150FrameClient.h
@@ -156,20 +195,33 @@ index 91c3e4f928815c8cf879c7c5f94afc425072df66..5681c8080fb71bede617e2464e202c6b
 @@ -85,0 +86 @@ public:
 +	bool stopped() const { return fStopped; }
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ceef524960 100644
+index 9b00fd9114c3d783d9482e312c001f185d8fd842..8920a2cd08be2a31974886673ed8c0be164c914d 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
-@@ -1798,4 +1798,2 @@ desktop_view(RenderingBuffer* buffer)
+@@ -17,0 +18 @@
++#include "ScreenRotation.h"
+@@ -566,0 +568,2 @@ AccelerantHWInterface::SetMode(const display_mode& mode)
++	if (!_.IsLocked() || fRamOutput.submit)
++		return B_BUSY;
+@@ -728,0 +732,2 @@ AccelerantHWInterface::SetRotation(int32 degrees)
++		if (fRamOutput.submit)
++			return B_BUSY;
+@@ -1631,0 +1637,4 @@ AccelerantHWInterface::SetPageFlipping(bool enable)
++	if (fRamOutput.submit) {
++		WriteUnlock();
++		return;
++	}
+@@ -1798,4 +1807,2 @@ desktop_view(RenderingBuffer* buffer)
 -/*!	Before any window is created, prove a nonempty frame through the actual
 -	desktop stream. The kernel admits the publisher only after BCS retirement
 -	and a panel clone. Neither opening the file nor ACQUIRE proves a frame.
 -*/
 +// Display write lock and floating overlays lock held. There is no
 +// file open, allocation, control, frame, page flip or pixel write here.
-@@ -1803 +1801 @@ bool
+@@ -1803 +1810 @@ bool
 -AccelerantHWInterface::VerifyDesktopComposition()
 +AccelerantHWInterface::_CanPrepareDesktop()
-@@ -1805,8 +1803,4 @@ AccelerantHWInterface::VerifyDesktopComposition()
+@@ -1805,8 +1812,4 @@ AccelerantHWInterface::VerifyDesktopComposition()
 -#if !defined(N150_DESKTOP_QUALIFY) || N150_DESKTOP_QUALIFY != 1
 -	return false;
 -#else
@@ -182,11 +234,11 @@ index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ce
 +		|| !IsDoubleBuffered() || fFlipping || fPageFlippingWanted
 +		|| fVerifiedDesktop != 0 || fPendingDesktop != 0
 +		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
-@@ -1815,3 +1808,0 @@ AccelerantHWInterface::VerifyDesktopComposition()
+@@ -1815,3 +1817,0 @@ AccelerantHWInterface::VerifyDesktopComposition()
 -	BAutolock overlays(fFloatingOverlaysLock);
 -	if (!overlays.IsLocked())
 -		return false;
-@@ -1831,4 +1822,77 @@ AccelerantHWInterface::VerifyDesktopComposition()
+@@ -1831,4 +1831,77 @@ AccelerantHWInterface::VerifyDesktopComposition()
 -	// A window gets its drawing engine once. Before creating any window
 -	// at 0 degrees, exercise the prospective quarter-turn geometry on a
 -	// separate logical image. Neither display buffer is borrowed as scratch.
@@ -238,7 +290,7 @@ index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ce
 +bool
 +AccelerantHWInterface::_DesktopSubmissionAllowed()
 +{
-+	return !__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
++	return !fRamOutput.submit && !__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
 +		&& fVerifiedDesktop && fVerifiedDesktop != UINT64_MAX
 +		&& fVerifiedDesktop == fDesktopGeneration && !fPendingDesktop
 +		&& !fFlipping && !fPageFlippingWanted
@@ -258,7 +310,7 @@ index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ce
 +	if (!screen.IsLocked() || !epoch || epoch != fDesktopGeneration)
 +		return false;
 +	BAutolock overlays(fFloatingOverlaysLock);
-+	if (!overlays.IsLocked() || !_CanPrepareDesktop())
++	if (!overlays.IsLocked() || fRamOutput.submit || !_CanPrepareDesktop())
 +		return false;
 +	// From this point a failed allocation, open or probe is terminal.
 +	// Only the fully verified and restored result below can unlock work.
@@ -268,37 +320,171 @@ index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ce
 +
 +	// At 0 degrees exercise the future quarter-turn geometry without
 +	// writing into either display buffer.
-@@ -1910,3 +1974 @@ AccelerantHWInterface::TryWindowBatch(const n150_render::WindowBatch& batch)
+@@ -1910,3 +1983 @@ AccelerantHWInterface::TryWindowBatch(const n150_render::WindowBatch& batch)
 -	if (fDesktopGeneration && fDesktopGeneration != UINT64_MAX
 -		&& fVerifiedDesktop == fDesktopGeneration && !fPendingDesktop
 -		&& !fFlipping && !fFrameClient.traffic().failed
 +	if (_DesktopSubmissionAllowed()
-@@ -1941 +2003,3 @@ AccelerantHWInterface::TryDesktopLayers(RenderingBuffer* buffer,
+@@ -1941 +2012,3 @@ AccelerantHWInterface::TryDesktopLayers(RenderingBuffer* buffer,
 -	if (!fFloatingOverlaysLock.IsLocked())
 +	if (!fFloatingOverlaysLock.IsLocked() || __atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
 +		|| !fVerifiedDesktop || fPageFlippingWanted
 +		|| fFrameClient.stopped())
-@@ -1998 +2062 @@ AccelerantHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& r
+@@ -1998 +2071 @@ AccelerantHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& r
 -	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
 +	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
-@@ -2057 +2121 @@ AccelerantHWInterface::TryDesktopMove(RenderingBuffer* buffer, const BRegion& re
+@@ -2057 +2130 @@ AccelerantHWInterface::TryDesktopMove(RenderingBuffer* buffer, const BRegion& re
 -	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
 +	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
-@@ -2102 +2166 @@ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
+@@ -2102 +2175 @@ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
 -	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
 +	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
+@@ -2180,0 +2254,105 @@ AccelerantHWInterface::PresentDesktopDamage(const BRegion& region, bool pending)
++// The owner has installed its anonymous RAM clone as the front buffer and
++// holds the lifetime of the mapping and cookie through successful stop.
++// Start only at a completed frame, once per fresh or resumed CPU binding.
++status_t
++AccelerantHWInterface::StartRamOutput(void* mapped, size_t bytes,
++	RamSubmit submit, void* cookie)
++{
++	if (!mapped || bytes != size_t(1200) * 1920 * 4 || !submit || !cookie)
++		return B_BAD_VALUE;
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked())
++		return B_BUSY;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fRamOutput.submit || fFramePending
++		|| fPendingDesktop || (fVerifiedDesktop && fVerifiedDesktop != UINT64_MAX))
++		return B_BUSY;
++	fRamOutput = {mapped, submit, cookie, fDesktopGeneration, fRotation, 0, B_OK, false};
++	status_t result = _CheckRamOutput();
++	if (result == B_OK)
++		result = HWInterface::CopyBackToFront(BackBuffer()->Bounds());
++	if (result == B_OK && fRamOutput.done != 1)
++		result = B_ERROR;
++	// Never retain a cookie on failed start. A rejected or ambiguous
++	// submission must be resolved by the owner, not retried locally.
++	if (result != B_OK)
++		fRamOutput = {};
++	return result;
++}
++
++
++// Local callback drain only. Kernel pause and mapping lifetime remain
++// separate owner obligations. Do not release the cookie on false.
++bool
++AccelerantHWInterface::StopRamOutput(status_t& lastResult)
++{
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked())
++		return false;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || fRamOutput.sending)
++		return false;
++	lastResult = fRamOutput.error;
++	fRamOutput = {};
++	return true;
++}
++
++
++status_t
++AccelerantHWInterface::_CheckRamOutput() const
++{
++	auto& out = fRamOutput;
++	if (!out.submit || out.error != B_OK)
++		return out.error;
++	if (out.sending)
++		return B_BUSY;
++	RenderingBuffer* front = FrontBuffer();
++	RenderingBuffer* back = BackBuffer();
++	if (!IsDoubleBuffered() || fFlipping || fPageFlippingWanted || fHardwareCursorEnabled
++		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++		|| fDesktopGeneration != out.generation || out.rotation != fRotation
++		|| (fRotation != 90 && fRotation != 270)
++		|| !front || front->Bits() != out.mapped || front->ColorSpace() != B_RGB32
++		|| front->Width() != 1200 || front->Height() != 1920
++		|| front->BytesPerRow() != 4800 || front->BitsLength() != size_t(4800) * 1920
++		|| !back || back->Width() != 1920 || back->Height() != 1200
++		|| back->ColorSpace() != B_RGBA32 || out.done == UINT64_MAX)
++		return out.error = B_BAD_VALUE;
++	return B_OK;
++}
++
++
++status_t
++AccelerantHWInterface::_FinishRamCopy(IntRect area, bool complete) const
++{
++	if (!fFloatingOverlaysLock.IsLocked())
++		return B_BUSY;
++	auto& out = fRamOutput;
++	if (!out.submit)
++		return B_OK;
++	status_t result = _CheckRamOutput();
++	if (result != B_OK)
++		return result;
++	if (!complete || fFramePending)
++		return out.error = B_ERROR;
++	if (!area.IsValid() || area.left < 0 || area.top < 0
++		|| area.right >= 1920 || area.bottom >= 1200)
++		return out.error = B_BAD_VALUE;
++	rotate_rect(fRotation, 1200, 1920, area.left, area.top, area.right, area.bottom);
++	const n150_render::Rect physical{area.left, area.top,
++		uint32(area.right - area.left + 1), uint32(area.bottom - area.top + 1)};
++	if (!out.done && (physical.x || physical.y || physical.width != 1200
++		|| physical.height != 1920))
++		return out.error = B_BAD_VALUE;
++	// Overlay lock still excludes other front writers, including cursor
++	// changes. Never defer the read of shared pixels past this call.
++	out.sending = true;
++	__atomic_thread_fence(__ATOMIC_RELEASE);
++	out.error = out.submit(out.cookie, out.done + 1, physical);
++	out.sending = false;
++	if (out.error == B_OK)
++		++out.done;
++	return out.error;
++}
++
++
+@@ -2183,0 +2362,3 @@ AccelerantHWInterface::_CopyBackToFront(/*const*/ BRegion& region)
++	status_t target = _CheckRamOutput();
++	if (target != B_OK)
++		return target;
+@@ -2238,0 +2420,2 @@ AccelerantHWInterface::_DrawCursor(IntRect area) const
++	if (fFloatingOverlaysLock.IsLocked() && _CheckRamOutput() != B_OK)
++		return;
 diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
-index 785899a70d081408d140acf9027cff1348376243..09a097cfd6f201679a793eb810e08b1a75f84eb4 100644
+index 785899a70d081408d140acf9027cff1348376243..82a349d8581e58284d410f719a9f2c9f6dee9d31 100644
 --- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
 +++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
-@@ -102 +102,3 @@ public:
+@@ -102 +102,10 @@ public:
 -	virtual	bool				VerifyDesktopComposition() override;
 +	virtual	uint64				PendingDesktopEpoch() override;
 +	virtual	bool				VerifyDesktopComposition(uint64 epoch) override;
 +	virtual	bool				StopDesktopSubmissions() override;
-@@ -225 +227,4 @@ private:
++
++	// Trusted owner only. Local, synchronous, non-reentrant. One physical
++	// rectangle per operation. The callback owns the transport and binding.
++	typedef status_t (*RamSubmit)(void*, uint64, const n150_render::Rect&);
++			status_t			StartRamOutput(void* mapped, size_t bytes,
++									RamSubmit submit, void* cookie);
++			bool				StopRamOutput(status_t& lastResult);
+@@ -113,0 +123,2 @@ protected:
++	virtual	status_t			_FinishRamCopy(IntRect area, bool complete) const override;
++			status_t			_CheckRamOutput() const;
+@@ -225 +236,15 @@ private:
 -			// Zero for the configured path. UINT64_MAX pins the extra path to CPU.
 +			bool				fDesktopClosing = false;
++	struct RamOutput {
++		void* mapped;
++		RamSubmit submit;
++		void* cookie;
++		uint64 generation;
++		int32 rotation;
++		uint64 done;
++		status_t error;
++		bool sending;
++	};
++	mutable	RamOutput			fRamOutput{};
 +			bool				_CanPrepareDesktop();
 +			bool				_DesktopSubmissionAllowed();
 +			// Zero before the one-shot probe. UINT64_MAX pins all paths to CPU.

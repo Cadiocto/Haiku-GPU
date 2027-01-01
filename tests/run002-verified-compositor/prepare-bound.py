@@ -124,7 +124,6 @@ struct LockedDesktopSettings {
     void SetCompositedDesktop(bool);
 };
 '''+method(settings, 'void\nLockedDesktopSettings::SetCompositedDesktop(')+'\n'
-(out/'probe-kit.h').write_text(kit)
 
 # These independent bitmaps do not carry the display lease. In the
 # bound-window profile neither wrapper may open a second service.
@@ -140,3 +139,70 @@ service = change(service, 'if (cmd.operation==N150_FRAME_ACQUIRE) {', '''if (cmd
     }
     if (cmd.operation==N150_FRAME_ACQUIRE) {''')
 (out/'service.cpp').write_text(service)
+
+# Exercise the real front copy and software cursor. Only the rotated,
+# double-buffered branch is eligible for the RAM callback.
+for path, expected in ((up/'src/servers/app/drawing/ScreenRotation.h',
+                        '7ae455c69aa34f43c7bf8e3921166e41c5212a05'),
+                       (up/'src/servers/app/IntRect.cpp', '7c9a53d4c0c1830052a975ac7cfec2f42fb7f423')):
+    assert sp.check_output(['git', 'hash-object', path], text=True).strip() == expected
+shutil.copyfile(up/'src/servers/app/drawing/ScreenRotation.h', out/'ScreenRotation.h')
+body = (draw/'HWInterface.cpp').read_text()
+local = acc.with_suffix('.h').read_text()
+kit = change(kit, 'struct Lock {', '''struct FixtureLock {
+    bool nested=false;
+    bool Lock() {
+        if (!held) return take();
+        assert(!nested);
+        return nested=true;
+    }''')
+kit = change(kit, 'void Unlock() { put(); }', 'void Unlock() { if (nested) nested=false; else put(); }')
+kit = change(kit, 'struct BAutolock {', 'using Lock=FixtureLock;\nstruct BAutolock {')
+kit = change(kit, 'Lock fFloatingOverlaysLock,parallel;', 'mutable Lock fFloatingOverlaysLock,parallel;')
+kit = change(kit, 'int32 fRotation=90;', '')
+kit = change(kit, 'struct HWInterface {', '''#include "IntRect.h"
+#include "ScreenRotation.h"
+struct HWInterface {
+    int32 fRotation=90;
+    bool fFramePending=false,fHardwareCursorEnabled=false;
+    mutable BRegion fPendingCursorDamage;
+    IntRect cursor;
+    IntRect _CursorFrame() const { return cursor; }
+    RenderingBuffer* fCursorAndDragBitmap=nullptr;
+    struct NoBackup {
+        bool IsSet() const { return false; }
+        NoBackup* operator->() const { abort(); }
+        uint8* buffer;
+        int32 left,top,right,bottom,bpr;
+        bool cursor_hidden;
+    };
+    mutable NoBackup fCursorAreaBackup{};
+    virtual status_t CopyBackToFront(const BRect&);
+    virtual status_t _CopyBackToFront(BRegion&) { abort(); }
+    virtual void _DrawCursor(IntRect) const;
+    void _CopyToFront(uint8*,uint32,int32,int32,int32,int32) const;
+    void _CopyToFrontRotated(const uint8*,uint32,int32,int32,int32,int32) const;
+'''+block(interface,'// Publish only after the software cursor','// Adds where the cursor'))
+kit = change(kit, 'struct AccelerantHWInterface:HWInterface {', '''struct AccelerantHWInterface:HWInterface {
+    uint64 fFrontStores=0,fFrontFallbacks=0;
+    status_t _CopyBackToFront(BRegion&) override;
+    void _DrawCursor(IntRect) const override;
+'''+block(local,'// Trusted owner only.', '\n\n')
+    +'\n'+block(local,'virtual\tstatus_t\t\t\t_FinishRamCopy', '\n\n')
+    +'\n'+block(local,'struct RamOutput {','fRamOutput{};')+'fRamOutput{};')
+kit += '\n'+method((up/'src/servers/app/IntRect.cpp').read_text(), 'bool\nIntRect::Intersects(')
+kit += '\n'+block(body, 'void\nHWInterface::_CopyToFront(', '\n\tRenderingBuffer* frontBuffer')+'\n abort();\n}\n'
+for sig in ('void\nHWInterface::_CopyToFrontRotated(', 'void\nHWInterface::_DrawCursor(',
+            'status_t\nHWInterface::CopyBackToFront('):
+    kit += '\n'+method(body, sig)+'\n'
+for sig in ('status_t\nAccelerantHWInterface::StartRamOutput(', 'bool\nAccelerantHWInterface::StopRamOutput(',
+            'status_t\nAccelerantHWInterface::_CheckRamOutput(',
+            'status_t\nAccelerantHWInterface::_FinishRamCopy(',
+            'status_t\nAccelerantHWInterface::_CopyBackToFront(',
+            'void\nAccelerantHWInterface::_DrawCursor('):
+    kit += '\n'+method(accel, sig)+'\n'
+kit = change(kit, 'void* Bits() { return data.data(); }', '''void* mapped=nullptr;
+    void* Bits() { return mapped ? mapped:data.data(); }''')
+sig = 'status_t\nAccelerantHWInterface::SetRotation('
+kit = change(kit, method(kit, sig), method(accel, sig))
+(out/'probe-kit.h').write_text(kit)

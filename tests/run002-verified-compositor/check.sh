@@ -47,6 +47,14 @@ for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphic
     kit+=(-isystem "$dir")
 done
 cxx=${CXX:-g++}
+if [[ $model_unit == probe-bound.cpp ]]; then
+    mkdir "$work/console"
+    python3 -B "$here/../run002-gop/prepare.py" "$work/console"
+    "$cxx" "${flags[@]}" -Wall -Wextra -Werror -I"$work/console" \
+        -I"$work/console/headers/private/kernel" -DN150_DESKTOP_SESSION \
+        -c "$here/console-bound.cpp" -o "$work/console/console.o"
+    objcopy --redefine-sym main=standalone_console_main "$work/console/console.o" "$work/console.o"
+fi
 for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
@@ -65,5 +73,15 @@ if [[ ${2:-} == --late ]]; then
             | grep 'call.*<n150_render::FrameClient::submit(' > /dev/null
     done
     echo 'HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED'
+fi
+if [[ $model_unit == probe-bound.cpp ]]; then
+    # Fresh simulated boot for each handback. Reopening a retired
+    # publisher in a single process would bypass the one-use gate.
+    for angle in 90 270; do
+        "$work/model" "$angle"
+        for saved in 0 1; do
+            "$work/model" "$angle" "$saved"
+        done
+    done
 fi
 "$work/model"

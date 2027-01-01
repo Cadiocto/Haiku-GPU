@@ -1,0 +1,206 @@
+PASS qualification epoch: 16 rotation/defer/loss cases, 1 same epoch; wrapped ports and ioctl, GPU=NOT_RUN
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=1
+HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256=2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=32 refused=11 input_unchanged=1
+TL18_BOUND_COMPOSITOR=STAGED files=33 early_probe=0 activation_endpoint=NONE GPU=NOT_RUN
+HOST_BOUND_STAGE=PASS old_files=32 new_files=33 refused=8 input_unchanged=1
+GOP input drift 8/8 rejected before writes
+CP37D_GOP src/add-ons/kernel/drivers/graphics/framebuffer/framebuffer.cpp 68701f6f7119b91094f63f9b39fc252789f5d38db48a09f8e6a67981f6b4ff78
+CP37D_GOP src/add-ons/kernel/drivers/graphics/vesa/vesa.cpp 1e619a392f821a0dd4b3b03facb1a608bac6755d776f93daa718d757ae4e2519
+CP37D_GOP src/system/kernel/boot_splash.cpp a510241515bad7660165538f8ed189c0119feeba2ed52db98c1b1af023f21639
+CP37D_GOP src/system/kernel/debug/blue_screen.cpp 7f45f29f707bc46a40615527cef4f6328667acbe255bbe26098d2fece1ba3213
+CP37D_GOP src/system/kernel/debug/debug.cpp 913529004b9eff6e2cb973492e0b4a5d61c044917812f406cfb152671ffe23af
+CP37D_GOP src/system/kernel/debug/frame_buffer_console.cpp c741f40227278e3edc44737dba9f62a600e9c6122019c6cfe8b489a992a56fc6
+CP37D_GOP src/system/kernel/main.cpp 8ff848c2e9834752cd0a21beafaa43d2f0688725c212132abc1940a3b6e6a5ea
+CP37D_GOP src/system/kernel/vm/vm.cpp 13ae9ebf1698fbe5006268c8fdbec5d33b408db6e05a33d50ecaf67feca24575
+CP37D_GOP headers/private/kernel/N150GateCore.h cd695712d1f61a2ae8664fe872c9d33de1b6c4fd7030263094fe42701fc7fc08
+CP37D_GOP headers/private/kernel/N150GateKernel.h 18789e0df8ced23b0f6845888a9ac932e21412ea85a4c3774681aefe9d58328e
+CP37D_GOP headers/private/kernel/ScanoutGate.h a71a675ec7a1d82b5aeb6dae4a3b5dd506884b03c58d7283d0a196d92930ce87
+GOP source staging and kernel header identity OK
+BOUND_CURSOR angle=90 full_hole=6 alpha=1 pending_held=1 direct=1 cursor_only=1 restore=1 clipped=1 console=HOST callbacks=5
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 frame_window_route team=73 sample=1 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 frame_window_route team=73 sample=2 start_us=1 end_us=1 kind=fill pixels=5760 gen=7 client=3 complete=2 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=3 start_us=1 end_us=1 kind=copy pixels=612801 gen=7 client=3 complete=4 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=4 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 frame_window_route team=73 sample=5 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+BOUND_RAM angle=90 saved_on=0 callback=4 full=2 dirty=2 pause=1 confirmed=1 finish=1 resume=1 during_pause=0 console=HOST VM=MODEL GPU=NOT_RUN
+BOUND_LIFECYCLE angle=90 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 frame_window_route team=73 sample=1 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 compose_probe angle=90 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 frame_window_route team=73 sample=2 start_us=1 end_us=1 kind=fill pixels=5760 gen=7 client=3 complete=2 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=3 start_us=1 end_us=1 kind=copy pixels=612801 gen=7 client=3 complete=4 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=4 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 frame_window_route team=73 sample=5 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+BOUND_RAM angle=90 saved_on=1 callback=4 full=2 dirty=2 pause=1 confirmed=1 finish=1 resume=1 during_pause=0 console=HOST VM=MODEL GPU=NOT_RUN
+BOUND_LIFECYCLE angle=90 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_CURSOR angle=270 full_hole=6 alpha=1 pending_held=1 direct=1 cursor_only=1 restore=1 clipped=1 console=HOST callbacks=5
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 frame_window_route team=73 sample=1 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 frame_window_route team=73 sample=2 start_us=1 end_us=1 kind=fill pixels=5760 gen=7 client=3 complete=2 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=3 start_us=1 end_us=1 kind=copy pixels=612801 gen=7 client=3 complete=4 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=4 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 frame_window_route team=73 sample=5 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+BOUND_RAM angle=270 saved_on=0 callback=4 full=2 dirty=2 pause=1 confirmed=1 finish=1 resume=1 during_pause=0 console=HOST VM=MODEL GPU=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 frame_window_route team=73 sample=1 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 compose_probe angle=270 epoch=1 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+app_server TL18 frame_window_route team=73 sample=2 start_us=1 end_us=1 kind=fill pixels=5760 gen=7 client=3 complete=2 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=3 start_us=1 end_us=1 kind=copy pixels=612801 gen=7 client=3 complete=4 verified=1 deferred=0 cpu=0
+app_server TL18 frame_window_route team=73 sample=4 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+app_server TL18 frame_window_route team=73 sample=5 start_us=1 end_us=1 kind=fill pixels=5760 gen=0 client=0 complete=0 verified=0 deferred=0 cpu=1
+BOUND_RAM angle=270 saved_on=1 callback=4 full=2 dirty=2 pause=1 confirmed=1 finish=1 resume=1 during_pause=0 console=HOST VM=MODEL GPU=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+BOUND_RAM_ERRORS rejected_geometry=1 exclusive_gpu=1 pending=1 duplicate=1 callback_latched=1 stop_retry=1 stale_epoch=1 overflow=1
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_prepared windows=0 verified=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+BOUND_POLICY angle=0 cases=20 early_opens=0 early_attempts=0
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+BOUND_FAILURE angle=0 open_acquire_probe=9 no_retry=1 restored=1
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_prepared windows=0 verified=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+BOUND_POLICY angle=90 cases=20 early_opens=0 early_attempts=0
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+BOUND_FAILURE angle=90 open_acquire_probe=9 no_retry=1 restored=1
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server: desktop is not composited
+app_server TL18 compose_prepared windows=0 verified=0
+app_server: desktop is not composited
+app_server: desktop is not composited
+BOUND_POLICY angle=270 cases=20 early_opens=0 early_attempts=0
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+BOUND_FAILURE angle=270 open_acquire_probe=9 no_retry=1 restored=1
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_wait angle=0 epoch=1 gen=7 client=3 completed=1 offscreen_px=256 back_B=0 panel_B=0
+app_server TL18 compose_turn angle=90 epoch=2 gen=7 client=3 completed=2
+BOUND_PORTRAIT probe_px=256 probe_display_writes=0 window_retained=1 turn=90 verified=2
+app_server TL18 compose_prepared windows=1 verified=0
+app_server: desktop is composited
+app_server TL18 compose_probe angle=270 epoch=2 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+BOUND_MODE pre_click_rotation=1 stale_epoch=REFUSED post_probe_remap=CPU
+HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN
