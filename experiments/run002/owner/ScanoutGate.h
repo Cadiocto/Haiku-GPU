@@ -45,6 +45,29 @@ static_assert(sizeof(n150_ggtt_gate)==72);
 static_assert(__builtin_offsetof(n150_ggtt_gate,allocate)==32);
 #ifdef N150_DESKTOP_SESSION
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v4"
+// Separate kernel-only RAM transport. No variant of the scanout grant
+// exposes the console's writable mapping or the private snapshot.
+#define RENKU_CPU_DISPLAY_ITEM "renku/n150/cpu-display/v1"
+struct n150_cpu_binding {
+    uint64_t publisher, generation;
+    int32_t panel, team;
+};
+struct n150_cpu_update {
+    n150_cpu_binding binding;
+    uint64_t sequence;
+    uint32_t count;
+    struct Rect { uint32_t x,y,width,height; } rect[4];
+};
+struct n150_cpu_display {
+    uint32_t version,size;
+    // The display owner supplies identity, not an ioctl payload. Only
+    // the anonymous staging area ID is returned to the kernel caller.
+    int32_t (*open)(const n150_cpu_binding&,int32_t*);
+    int32_t (*publish)(const n150_cpu_update&);
+    int32_t (*pause)(const n150_cpu_binding&);
+    int32_t (*resume)(const n150_cpu_binding&,uint64_t,uint64_t,uint64_t);
+    int32_t (*close)(const n150_cpu_binding&);
+};
 constexpr uint32_t kN150ScanoutVersion=4;
 #else
 #define RENKU_SCANOUT_GATE_ITEM "renku/n150/scanout-gate/v3"

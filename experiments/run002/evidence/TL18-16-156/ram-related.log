@@ -1,0 +1,12 @@
+PASS joined Live 10 Jam targets match the native ELF inventory, joined package and both ISC checks selected
+PASS: CP37-D BFS extraction validates host output prerequisites and keeps HPKG plus --after-boot copies in single relative-path bfs_shell sessions
+PASS CP37-D GOP service, display, platform and profile dependencies
+PASS TL17 no native timer callback across last authorization, MMIO store and posting read
+PASS corrupted CPU capture (sparse, dense, EXEC), no user bytes, DMA quarantined, replay refused
+PASS early stop before clone, cancel, finish ioctl and post-work reboot and poweroff, late VFS free
+PASS Desktop model handoff canary=1 returned=7 VT-d=restored
+PASS M2 Linux model service runs=4
+PRIMARY_MAP spec=0x20000004 protection=0x3 fixed=0x33 user=1 clones=0 starts=0 before_read=1
+PASS primary mutation direct rejected rc=92 before first read
+PRIMARY_MAP spec=0x20000004 protection=0x3 fixed=0x33 user=1 clones=0 starts=0 before_read=1
+PASS primary mutation indirect rejected rc=92 before first read

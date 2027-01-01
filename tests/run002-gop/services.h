@@ -83,7 +83,11 @@ static void pauseMark(bool after)
     changed.wait(l,[]{return released;});
 }
 static uint64_t system_time() { return 1; }
+#ifdef N150_DESKTOP_SESSION
+#include "ram-storage.inc"
+#else
 static int32_t delete_area(int32_t) { return -1; }
+#endif
 #define N150_GATE_HOST_MARK pauseMark
 #define N150_GATE_DEFINE
 #if BAD_HISTORY
@@ -313,12 +317,21 @@ static bool team_current_is_jailed() { return false; }
 static void debug_stop_screen_debug_output() {}
 static bool debug_screen_output_enabled() { return false; }
 
+#ifdef N150_DESKTOP_SESSION
+static n150_cpu_display* ramService=nullptr;
+#endif
 static bool failInstall;
 static void* fbRecord=nullptr;
 static n150_scanout_gate* service=nullptr;
 static n150_ggtt_gate* reservation=nullptr;
 static int add_boot_item(const char* name,void* p,size_t bytes)
 {
+#ifdef N150_DESKTOP_SESSION
+    if (!strcmp(name,RENKU_CPU_DISPLAY_ITEM)) {
+        assert(!ramService && bytes==sizeof(n150_cpu_display));
+        ramService=static_cast<n150_cpu_display*>(p);
+    }
+#endif
     if (!strcmp(name,FRAME_BUFFER_BOOT_INFO)) fbRecord=p;
     if (!strcmp(name,RENKU_GGTT_GATE_ITEM)) {
         assert(bytes==sizeof(*reservation)); reservation=(n150_ggtt_gate*)p;

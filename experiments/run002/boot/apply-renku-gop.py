@@ -26,6 +26,11 @@ def prepend(s, function, code):
 def console(s):
     # This file is also compiled for _BOOT_MODE. Keep every hook out of it.
     s = sub(s, '#include <vesa_info.h>', INCLUDE + '#include <vesa_info.h>')
+    s = sub(s, INCLUDE, INCLUDE + """#if defined(N150_DESKTOP_SESSION) && !defined(_BOOT_MODE)
+#include <team.h>
+namespace n150_gate { static n150_cpu_display& cpuService(); }
+#endif
+""")
     for fn in ('console_move_cursor', 'console_put_glyph', 'console_fill_glyph',
                'console_blit', 'console_clear'):
         s = prepend(s, fn, '''#ifndef _BOOT_MODE
@@ -115,10 +120,15 @@ def console(s):
 			&n150_gate::sGgttService, sizeof(n150_gate::sGgttService));
 		if (installed != B_OK)
 			return installed;
+#if defined(N150_DESKTOP_SESSION) && !defined(_BOOT_MODE)
+        installed = add_boot_item(RENKU_CPU_DISPLAY_ITEM,
+            &n150_gate::cpuService(), sizeof(n150_cpu_display));
+        if (installed != B_OK)
+            return installed;
+#endif
 	}''')
-    # A private primitive for the pre-TAKE CPU path. No new syscall, boot
-    # table field or public mapping. The display owner must still supply an
-    # authenticated, serialized ingress and pin a completed private snapshot.
+    # Console-local store primitives. The separate kernel-only CPU service
+    # owns their cursors and the immutable staging copy.
     s += '''
 #if defined(N150_DESKTOP_SESSION) && !defined(_BOOT_MODE)
 namespace n150_gate {
@@ -174,6 +184,11 @@ publishSnapshot(PassiveCursor& owner, const PassiveFrame frame,
     if (!writer.active() || !replace(generation | Writing, locked))
         return B_BUSY;
     struct EndChange { ~EndChange() { clear(Changing); } } change;
+    // A remap could have completed while preparing the private copy.
+    // Revalidate the incarnation under Changing, not just its area id.
+    if (get(state.ramPublisher) && (get(state.ramPublisher) != owner.publisher
+        || get(state.ramPanel) != get(state.panelSerial) || get(state.ramPaused)))
+        return B_NOT_ALLOWED;
     if (token && (get(state.returnedToken) != token || !state.holderSerial
         || get(state.panelSerial) != state.holderSerial
         || state.publisher != owner.publisher || state.epoch != epoch
@@ -227,6 +242,12 @@ struct ReturnedCursor {
             || next <= prior.generation || !e || !t || t > UINT32_MAX
             || token || epoch || sample() != t * Generation
             || get(state.returnedToken) != t) return false;
+        if (!replace(t * Generation, t * Generation | Changing)) return false;
+        struct EndArm { ~EndArm() { clear(Changing); } } change;
+        if (state.epoch != e || state.publisher != prior.publisher
+            || state.holderSerial != get(state.panelSerial)
+            || prior.panel != get(state.panel)) return false;
+        set(state.ramPaused, false);
         cursor = {prior.publisher, next, 0, prior.panel};
         epoch = e;
         token = t;
@@ -241,6 +262,7 @@ struct ReturnedCursor {
 } // namespace n150_gate
 #endif
 '''
+    s += (HERE / 'N150CpuDisplay.inc').read_text()
     # This dedicated map was committed only after strong WC succeeded.
     # Do not request a second memory-type operation after module startup.
     return prepend(s, 'frame_buffer_console_init_post_modules',

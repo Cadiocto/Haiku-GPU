@@ -50,6 +50,8 @@ struct State {
     // Panel numbers may be recycled. An old FINISH must never authorize a
     // replacement mapping, even if the new area has the same numeric id.
     uint64_t panelSerial,holderSerial,returnedToken;
+    uint64_t ramPublisher,ramPanel;
+    bool ramPaused;
 #endif
     n150_gate_backing trial,backing;
     bool bound,overflow;
@@ -343,6 +345,16 @@ inline int32_t acquire(uint64_t publisher,uint64_t epoch,uint64_t pa,uint64_t by
         if (gop<0 || panel<0 || gop==panel || get(state.gop)!=gop
             || get(state.panel)!=panel || (w&Unknown)) { error=N150_GATE_ALIAS; break; }
         if (w&Revoked) { error=N150_GATE_LOST; break; }
+#ifdef N150_DESKTOP_SESSION
+        // RAM mode has no physical clone. Only its publisher can take
+        // the display, after the last accepted CPU frame has drained.
+        if (get(state.ramPublisher) && (!get(state.ramPaused)
+                || get(state.ramPublisher)!=publisher
+                || get(state.ramPanel)!=get(state.panelSerial))) {
+            error=N150_GATE_BUSY;
+            break;
+        }
+#endif
         if (!(w&Writing)) {
             uint64_t next=((w&~Closing)|Held)+Generation;
 #ifdef N150_DESKTOP_SESSION
@@ -929,7 +941,20 @@ inline int32_t share(int32_t id)
         if (get(state.panel)!=id) return N150_GATE_ALIAS;
         // The first user grant permanently consumes admission, even if the
         // clone fails, is removed, or the panel is later opened again.
+#ifdef N150_DESKTOP_SESSION
+        // Serialize the decision with registering the RAM owner. Testing
+        // a separate owner field before a CAS on w alone would allow ABA.
+        if (!replace(w,w|Changing)) continue;
+        if (get(state.ramPublisher) || get(state.panel)!=id) {
+            clear(Changing);
+            return N150_GATE_BUSY;
+        }
+        const bool ok=replace(w|Changing,w|Shared|MayClone);
+        if (!ok) clear(Changing);
+        return ok ? N150_GATE_OK:N150_GATE_BUSY;
+#else
         if (replace(w,w|Shared|MayClone)) return N150_GATE_OK;
+#endif
     }
 }
 #ifdef N150_DESKTOP_SESSION
@@ -940,7 +965,7 @@ inline int32_t present(uint64_t publisher,uint64_t epoch,uint64_t token,int32_t 
     GgttLock lock(epoch);
     uint64_t w=sample();
     auto& g=state.ggtt;
-    if (!lock.live() || validate(w,token,false)!=N150_GATE_OK || !publisher
+    if (!lock.live() || validate(w,token,false)!=N150_GATE_OK || !publisher || get(state.ramPublisher)
         || publisher!=state.publisher || id<0 || id!=get(state.panel)
         || w&(Pins|Revoking|Changing|Shared|MayClone) || g.phase!=Ggtt::Claimed
         || g.ownerEpoch!=epoch || g.ownerToken!=token || !get(g.areas[1])

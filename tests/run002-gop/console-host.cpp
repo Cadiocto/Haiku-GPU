@@ -275,6 +275,7 @@ static void ggttScenario(const char* which)
 
 #ifdef N150_DESKTOP_SESSION
 #include "return.inc"
+#include "ram-publish.inc"
 static void passiveRows(const char* mode)
 {
     using namespace n150_gate;
@@ -388,6 +389,7 @@ int main(int argc,char** argv)
         return 0;
     }
 #ifdef N150_DESKTOP_SESSION
+    if (!strncmp(which,"ram-",4)) { ramPublish(which); return 0; }
     if (!strncmp(which,"return-",7)) { returnedRows(which); return 0; }
     if (!strcmp(which,"passive") || !strcmp(which,"passive-revoke") || !strcmp(which,"passive-share")) {
         passiveRows(which);
