@@ -173,7 +173,7 @@ inline int save(const char* root,const char* dest)
 	static constexpr const char* names[]={
 		"SUMMARY.txt","BUILD.txt","RESULTS.tsv",
 		"RENKU-N150-EARLY.txt","RENKU-N150-RUN002.txt","RENKU-N150-ROUTE.txt",
-		"activate.log","restore.log","returnview.log",
+		"activate.log","restore.log","returnview.log","keepactive.log","keepback.log",
 		"metrics.txt","protocol.txt","kernel.log","before.log","desktop.log","after.log",
 		"view.log","cpu.log","server.log","rcs.log","vcs.log","resume.log","return.log",
 		"loader.log","compute.log","draw.log","texture.log","triangle.log","blend.log","depth.log","present.log","av.log","av24.log","av30.log","av60.log","reference.log","video.log","mixed.log","mixed-kernel.log","finish.log","final.log",

@@ -44,6 +44,36 @@ def replace(text, old, new):
     return text.replace(old, new)
 
 
+def launcher(text):
+    require(sha256(text.encode()).hexdigest() ==
+            'e10087d176bb36247ee25acff85e8b03023d986322ff3eb71c3dd1988c91ffca', 'launcher drift')
+    text = replace(text, '#include <Alert.h>','#include <Alert.h>\n#include "drawing/N150RetainedWindow.h"')
+    text = replace(text, 'int launch()\n{','int launch(n150_retained::Session& retained)\n{')
+    text = replace(text, 'const int start=notice(','''struct CloseWindow {
+        n150_retained::Session& target;
+        ~CloseWindow() { target.close(); }
+    } closing{retained};
+    if (!retained.open()) {
+        retained.close();
+        notice("Не удалось проверить исходное окно. Испытания не запущены.",false,true);
+        return 1;
+    }
+    const int start=notice(''')
+    text = replace(text, 'int status;\n\tpid_t waited;', 'retained.attach(child);\n\tint status;\n\tpid_t waited;')
+    text = replace(text, 'if (waited!=child) return report(1,false);','''const bool complete=retained.close();
+    if (waited!=child || !complete) return report(1,false);''')
+    text = replace(text, 'void Pulse() override { if (finished.load()) Quit(); }','''void Pulse() override { if (finished.load()) Quit(); }
+    void MessageReceived(BMessage* message) override {
+        if (!retained.dispatch(message)) BApplication::MessageReceived(message);
+    }''')
+    text = replace(text, 'self->result=launch();','self->result=launch(self->retained);')
+    text = replace(text, 'pthread_t worker{};', 'n150_retained::Session retained;\n\tpthread_t worker{};')
+    text = replace(text, 'if (suite::requested(argc,argv))', '''if (argc==2 && !strcmp(argv[1],"--retained-active")) return n150_retained::request(false);
+    if (argc==2 && !strcmp(argv[1],"--retained-returned")) return n150_retained::request(true);
+    if (suite::requested(argc,argv))''')
+    return text
+
+
 def stage(tree, manifest):
     entries = {}
     before = manifest.read_bytes()
@@ -82,25 +112,30 @@ def stage(tree, manifest):
     if (argc==2 && !strcmp(argv[1],"--stop-desktop")) return panelCommand(false);
     if (suite::requested(argc,argv))''')
     }
-    created = False
+    output[tool] = launcher(output[tool])
+    retained = APP/'drawing/N150RetainedWindow.h'
+    require(not (tree / retained).exists() and (tree / retained).resolve() == tree / retained,
+            'window header already exists')
+    created = []
     try:
-        with (tree / extra).open('xb') as f:
-            created = True
-            f.write((HERE / extra.name).read_bytes())
+        for path in (extra, retained):
+            with (tree / path).open('xb') as f:
+                created.append(path)
+                f.write((HERE / path.name).read_bytes())
         for rel, text in output.items():
             (tree / rel).write_text(text)
-        for rel in (*output, extra):
+        for rel in (*output, extra, retained):
             entries[rel] = sha256((tree / rel).read_bytes()).hexdigest()
         manifest.write_text(''.join(f'{entries[p]}  {p}\n' for p in sorted(entries)))
         subprocess.run(['sha256sum', '--quiet', '-c', manifest], cwd=tree, check=True)
     except BaseException:
         for rel, text in old.items():
             (tree / rel).write_text(text)
-        if created:
-            (tree / extra).unlink()
+        for path in created:
+            (tree / path).unlink()
         manifest.write_bytes(before)
         raise
-    print('RAM_CONTROL_STAGED files=35 endpoint=AS_CREATE_APP hardware=NOT_RUN')
+    print('RAM_CONTROL_STAGED files=36 window=RETAINED endpoint=AS_CREATE_APP hardware=NOT_RUN')
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ import zlib
 # no extra fields, descriptors, directories, comments or OS-specific flags.
 MEMBERS = """SUMMARY.txt BUILD.txt RESULTS.tsv
 RENKU-N150-EARLY.txt RENKU-N150-RUN002.txt RENKU-N150-ROUTE.txt
-activate.log restore.log returnview.log
+activate.log restore.log returnview.log keepactive.log keepback.log
 metrics.txt protocol.txt kernel.log before.log desktop.log after.log
 view.log cpu.log server.log rcs.log vcs.log resume.log return.log
 loader.log compute.log draw.log texture.log triangle.log blend.log depth.log
@@ -26,7 +26,7 @@ vldready.log vld-start.log vld60.log vldback.log vld-kernel.log
 video/SUMMARY.txt video/player.log video/window.log video/h264-ip.log
 video/hevc-main.log video/hevc-main10.log video/vp9-8.log video/vp9-10.log
 video/av1-8.log video/av1-10.log""".split()
-REQUIRED = set(MEMBERS[:9]) | {'protocol.txt', 'before.log', 'desktop.log', 'kernel.log',
+REQUIRED = set(MEMBERS[:11]) | {'protocol.txt', 'before.log', 'desktop.log', 'kernel.log',
                               'finish.log', 'final.log'}
 LIMIT = 128 * 1024 * 1024
 MAX_ZIP = LIMIT + sum(76 + 2*len(name) for name in MEMBERS) + 22
@@ -97,7 +97,7 @@ def rows(files, name):
 
 # Pin the OS and the exact 17 entries produced by files_for_launcher().
 # The candidate revision is checked independently of this immutable suffix.
-MANIFEST_SHA = '1dd4481a0c7e0a023bbcd4584a9073c03673e3ba2acec2398f2a110f0d7c67a9'
+MANIFEST_SHA = '964476834ca5ccc76cd635cd60333fd1ea38854c3b8d5b543ebc0d862c95e6ab'
 
 
 def ledger(files, build):
@@ -140,6 +140,17 @@ def ledger(files, build):
 
 
 def returnview(files):
+    identity = None
+    for name, stage, old, new in (('keepactive.log', 'active', 'b007332e45e42725', '35a3b51d34d7e725'),
+                                  ('keepback.log', 'returned', '35a3b51d34d7e725', '99707f5c8cbd8f25')):
+        reports = rows(files, name)
+        require(len(reports) == 1, 'retained window framing')
+        key = match(rf'N150_RETAINED stage={stage} team=({POS}) thread=({POS}) '
+                    'x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 '
+                    f'old_bgr_fnv64={old} new_bgr_fnv64={new} scanout=UNMEASURED',
+                    reports[0], 'retained window RGB')
+        require(max(map(int,key)) <= 2147483647 and identity in (None, key), 'window changed')
+        identity = key
     view = rows(files, 'returnview.log')
     require(len(view) == 2 and view[0] == VIEW, 'returnview RGB result or framing')
     sync, read = match(r'TL18_VIEW_TIMES screen=1920x1200 sync_us=([0-9/]{31,143}) '
@@ -325,7 +336,7 @@ def protocol(files, build, sid, frames, counters, samples):
                 commands.append(label)
             elif action == 'end':
                 require(label == running and status and status.startswith(' rc='), 'command pairing')
-                if label in ('activate', 'view', 'server', 'finish', 'restore', 'returnview'):
+                if label in ('activate', 'view', 'server', 'finish', 'restore', 'keepactive', 'keepback', 'returnview'):
                     require(status == ' rc=0', 'failed command '+label)
                 running = None
             else:
@@ -358,12 +369,12 @@ def protocol(files, build, sid, frames, counters, samples):
                   r'|window_rgba gen=[0-9]+ client=[0-9]+ seq=[0-9]+/[0-9]+ blend=[0-9]+,[0-9]+ '
                   r'depth=[0-9]+,[0-9]+ bytes=131072/131072|vld60_pid=[0-9]+)',
                   line, 'unknown protocol record')
-    require(not running and commands[:4] == ['activate', 'cpu', 'view', 'server'] and
-            commands[-7:] == ['finish', 'restore', 'returnview', 'av', 'av24', 'av30', 'av60'],
+    require(not running and commands[:5] == ['activate', 'keepactive', 'cpu', 'view', 'server'] and
+            commands[-8:] == ['finish', 'restore', 'keepback', 'returnview', 'av', 'av24', 'av30', 'av60'],
             'command order')
-    start = ['begin activate', 'end activate', 'started', 'begin cpu', 'end cpu',
+    start = ['begin activate', 'end activate', 'started', 'begin keepactive', 'end keepactive', 'begin cpu', 'end cpu',
              'before', 'begin view', 'end view', 'begin server', 'end server', 'desktop']
-    tail = ['begin restore', 'end restore', 'stopped', 'begin returnview', 'end returnview',
+    tail = ['begin restore', 'end restore', 'stopped', 'begin keepback', 'end keepback', 'begin returnview', 'end returnview',
             'frames', 'confirmed', *[a+' '+cmd for cmd in commands[-4:] for a in ('begin', 'end')]]
     i = trace.index('begin finish')
     finals = trace[i+2:-len(tail)]

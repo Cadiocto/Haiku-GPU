@@ -56,8 +56,10 @@ SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" 
 grep -Fxq 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
 python3 -B "$repo/tests/run002-iris/check-panel-pages.py" >"$out/iris-panel-pages.log"
 grep -Fxq 'IRIS_PANEL_POOL=PASS snapshots=78 old_refusals=8 boundary_refusals=234 max_tables=30 max_inputs=4304 max_outputs=2562 bind=0 GPU=NOT_RUN' "$out/iris-panel-pages.log"
+bash "$repo/tests/run002-tl18-desktop/check-retained-window.sh" >"$out/retained-window-host.log"
+grep -Fxq 'HOST_RETAINED_MODEL=PASS cases=27 same_window=1 samples=5 rgb_pixels=30720 physical_scanout=UNMEASURED hardware=NOT_RUN' "$out/retained-window-host.log"
 python3 -B "$repo/tests/run002-tl18-desktop/check-ram-suite.py" >"$out/ram-suite-host.log"
-grep -Fxq 'HOST_RAM_SUITE=PASS archives=73 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
+grep -Fxq 'HOST_RAM_SUITE=PASS archives=79 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
 python3 -B "$run/app_server/stage-ram-suite.py" "$out/ram-suite" >"$out/ram-suite.sha256"
 (cd "$out/ram-suite" && sha256sum --quiet -c "$out/ram-suite.sha256")
 python3 -B "$run/boot/media/stage-ram-data.py" "$out/ram-data" "$out/ram-suite" \
@@ -65,7 +67,7 @@ python3 -B "$run/boot/media/stage-ram-data.py" "$out/ram-data" "$out/ram-suite" 
 (cd "$out/ram-data" && sha256sum --quiet -c <(tail -n +3 BUILD.txt) && sha256sum * >"$out/ram-data.sha256")
 cmp "$out/ram-suite/N150-Run.sh" "$out/ram-data/N150-Run.sh"
 python3 -B "$repo/tests/run002-tl18-desktop/check-ram-return.py" >"$out/ram-return-host.log"
-grep -Fxq 'HOST_RAM_RETURN=PASS consistent=6 rejected=67 mutations=73 bad_build=4 fixtures=synthetic hardware=NOT_RUN' "$out/ram-return-host.log"
+grep -Fxq 'HOST_RAM_RETURN=PASS consistent=6 rejected=73 mutations=79 bad_build=4 fixtures=synthetic hardware=NOT_RUN' "$out/ram-return-host.log"
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
@@ -140,15 +142,6 @@ for name in intel_extreme_n150_candidate n150_display_owner n150_platform_46d4_c
     if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.elf"; then exit 1; fi
     cp "${files[0]}" "$out/$name"
     (cd "$out" && sha256sum "$name") >>"$out/desktop-elf.sha256"
-done
-mapfile -t writers < <(find "$root" -name n150_suite_report -type f)
-test "${#writers[@]}" = 1
-cp "${writers[0]}" "$out/n150_suite_report.control"
-readelf -h -d "$out/n150_suite_report.control" >"$out/n150_suite_report.control.elf"
-grep -q 'Advanced Micro Devices X86-64' "$out/n150_suite_report.control.elf"
-if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/n150_suite_report.control.elf"; then exit 1; fi
-for marker in activate.log restore.log returnview.log /boot/home/Desktop/N150-Results.zip; do
-    grep -aFq "$marker" "$out/n150_suite_report.control"
 done
 for name in app_server n150_desktop_run; do
     grep -aFq '/boot/system/bin/n150_desktop_run' "$out/$name"
@@ -257,6 +250,15 @@ trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +
 jam -j4 app_server n150_desktop_run n150_suite_report
 CONTROL
 (cd "$os" && sha256sum --quiet -c "$out/desktop-control.sha256" "$out/ram-report-source.sha256" "$out/panel-ram.sha256" "$out/console-source.sha256")
+mapfile -t writers < <(find "$root" -name n150_suite_report -type f)
+test "${#writers[@]}" = 1
+cp "${writers[0]}" "$out/n150_suite_report.control"
+readelf -h -d "$out/n150_suite_report.control" >"$out/n150_suite_report.control.elf"
+grep -q 'Advanced Micro Devices X86-64' "$out/n150_suite_report.control.elf"
+if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/n150_suite_report.control.elf"; then exit 1; fi
+for marker in activate.log restore.log returnview.log keepactive.log keepback.log /boot/home/Desktop/N150-Results.zip; do
+    grep -aFq "$marker" "$out/n150_suite_report.control"
+done
 for name in app_server n150_desktop_run; do
     mapfile -t pair < <(find "$root" -name "$name" -type f)
     test "${#pair[@]}" = 1
@@ -268,7 +270,7 @@ for name in app_server n150_desktop_run; do
         grep -aFq "$marker" "$out/$name.control"
     done
 done
-for arg in --start-desktop --stop-desktop; do grep -aFq -- "$arg" "$out/n150_desktop_run.control"; done
+for arg in --start-desktop --stop-desktop --retained-active --retained-returned; do grep -aFq -- "$arg" "$out/n150_desktop_run.control"; done
 nm -uC "$out/n150_desktop_run.control" >"$out/desktop-control.imports"
 if grep -Eq ' (open|ioctl|_kern_open|_kern_ioctl)(@|$)' "$out/desktop-control.imports"; then exit 1; fi
 (cd "$out" && sha256sum app_server.control n150_desktop_run.control n150_suite_report.control > control-elf.sha256 \

@@ -81,7 +81,7 @@ def main():
         candidate = (base/'source.txt').read_text().splitlines()[0].removeprefix('CANDIDATE=')
         origin, _, tail = (data/'BUILD.txt').read_bytes().partition(b'\n')
         require(origin.decode() == candidate and sha256(tail).hexdigest() ==
-                '1dd4481a0c7e0a023bbcd4584a9073c03673e3ba2acec2398f2a110f0d7c67a9',
+                '964476834ca5ccc76cd635cd60333fd1ea38854c3b8d5b543ebc0d862c95e6ab',
                 'unexpected RAM manifest')
     n = sum(verify(base / sub, base / sub / (prefix + '.sha256'))
             for sub, names in checks.items() for prefix in names)

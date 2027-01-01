@@ -24,6 +24,19 @@ exe = suite['executable']
 # Only the two panel operations, their syslog chronology and the report
 # utilities are new mocks. The ZIP allowlist is used without modification.
 PANEL = r'''
+    --retained-active)
+        if [[ $FAULT == keep_start ]]; then exit 1; fi
+        echo 'N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED' ;;
+    --retained-returned)
+        row='N150_RETAINED stage=returned team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=35a3b51d34d7e725 new_bgr_fnv64=99707f5c8cbd8f25 scanout=UNMEASURED'
+        case $FAULT in
+            keep_thread) row=${row/thread=11/thread=12} ;;
+            keep_team) row=${row/team=100/team=101} ;;
+            keep_rgb) row=${row/bad_rgb=0/bad_rgb=1} ;;
+            keep_repeated) echo "$row" ;;
+            keep_refused) exit 1 ;;
+        esac
+        echo "$row" ;;
     --start-desktop)
         iris='N150_IRIS authority=absent delegated=0'
         media='N150_MEDIA authority=absent delegated=0 profiles=0'
@@ -206,11 +219,12 @@ PRE = ('passive', 'boot_frame_missing', 'boot_frame_bad', 'old_route', 'boot_dup
 START = ('bind_refused', 'no_bind', 'start_bad_status', 'start_twice', 'bind_twice', 'start_partial', 'start_output', 'start_nul',
          'start_rc', 'before_bind', 'changed_sid', 'bad_order', 'no_pci', 'late_service',
          'early_end', 'start_stderr', 'duplicate_activate')
-WORK = ('no_gui', 'no_bcs', 'lost_server', 'change_owner')
+WORK = ('keep_start', 'no_gui', 'no_bcs', 'lost_server', 'change_owner')
 FINISH = ('finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'duplicate_finish')
 STOP = ('stop_output', 'stop_rc', 'stop_failed', 'stop_refused', 'no_resume_row', 'resume_refused',
         'stop_twice', 'reversed_return', 'work_after_stop', 'changed_prefix', 'stop_drop',
         'stop_stderr', 'stop_nul', 'late_end', 'duplicate_restore')
+KEPT = ('keep_thread', 'keep_team', 'keep_rgb', 'keep_repeated', 'keep_refused')
 PROOF = ('active_missing', 'stale_generation', 'wrong_publisher', 'reordered',
          'view_failed', 'late_bcs', 'bad_area', 'off_screen', 'stale_seq',
          'wrong_session', 'dirty_twice', 'no_dirty')
@@ -322,14 +336,17 @@ def run(work, fault):
                 assert set(calls[1:before])<=allowed, (fault, calls)
             if fault not in GOOD:
                 assert release[4:6]==['FAIL', 'protocol.txt'], (fault, calls, release, protocol[-1600:])
-                assert calls[before+1:]==(['--check-view'] if fault in PROOF else []), (fault, calls)
+                after = ['--retained-returned'] if fault in PROOF+KEPT else []
+                if fault in PROOF:
+                    after.append('--check-view')
+                assert calls[before+1:]==after, (fault, calls)
             else:
-                assert release[4:6]==['PASS', 'finish.log'] and calls[before+1:before+3]==['--check-view', '--suite-av'], (fault, release, calls, protocol[-1600:])
+                assert release[4:6]==['PASS', 'finish.log'] and calls[1]=='--retained-active' and calls[before+1:before+4]==['--retained-returned', '--check-view', '--suite-av'], (fault, release, calls, protocol[-1600:])
                 assert [l.split('stage=')[1].split()[0] for l in kernel.splitlines()
                         if l.startswith('n150_sid=')] == route
                 assert kernel.count('N150_RAM_FRAME ') == 4
                 assert 'panel_frames publisher=71 returned_generation=2 full=2304000 dirty=1 CPU=1 scanout=UNMEASURED' in protocol
-                for name in ('activate.log', 'restore.log', 'returnview.log'):
+                for name in ('activate.log', 'restore.log', 'returnview.log', 'keepactive.log', 'keepback.log'):
                     assert z.read(name), (fault, name)
                 assert kernel.index('N150_DESKTOP_END ')<kernel.index('stage=ram_stop ')
                 assert z.read('final.log') in z.read('kernel.log')
@@ -346,11 +363,11 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         prepare(work)
-        for group in (GOOD, PRE, START, WORK, FINISH, STOP, PROOF):
+        for group in (GOOD, PRE, START, WORK, FINISH, STOP, KEPT, PROOF):
             for fault in group:
                 run(work, fault)
             print('PASS RAM-SUITE', *group, flush=True)
         run(work, 'abort_after_click')
-        count = sum(map(len, (GOOD, PRE, START, WORK, FINISH, STOP, PROOF)))
+        count = sum(map(len, (GOOD, PRE, START, WORK, FINISH, STOP, KEPT, PROOF)))
         print(f'HOST_RAM_SUITE=PASS archives={count} early_exit_cleanup=1 '
               'boot=sh launch=bash ZIP=production GPU=NOT_RUN')

@@ -1,5 +1,5 @@
 diff --git a/N150-Run.sh b/N150-Run.sh
-index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281589c8a42 100644
+index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c74b91fe0f 100644
 --- a/N150-Run.sh
 +++ b/N150-Run.sh
 @@ -24,0 +25,9 @@ run() {
@@ -105,7 +105,7 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281
 -    if [[ $stage != 6 || $current_iris == unknown || $current_media == unknown ]]; then
 +    if [[ $stage != "$ram_target" || ( $ram_target != 5 &&
 +          ( $current_iris == unknown || $current_media == unknown || $epoch == 0 ) ) ]]; then
-@@ -424,0 +469,80 @@ stable() { ((gen==g && client==c && seq>0)); }
+@@ -424,0 +469,101 @@ stable() { ((gen==g && client==c && seq>0)); }
 +# Preserve exact command replies in their own ZIP members as well
 +# as checking the return code, output framing and stderr here.
 +panel_reply() {
@@ -186,21 +186,45 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281
 +    ((count==4)) || return 2
 +    log "panel_frames publisher=$publisher returned_generation=$generation full=2304000 dirty=1 CPU=1 scanout=UNMEASURED"
 +}
-@@ -427,0 +552,8 @@ snapshot kernel
++# The launcher owns a single ordinary BWindow before the consent dialog.
++# Both checks must come from the same process and window looper. This is
++# logical RGB readback only, independent of BCS and physical scanout.
++retained_team= retained_thread=
++retained_view() {
++    local tag=$1 stage=$2 before=$3 after=$4 text=
++    local re="^N150_RETAINED stage=$stage team=([1-9][0-9]{0,9}) thread=([1-9][0-9]{0,9}) "
++    re+="x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 "
++    re+="old_bgr_fnv64=$before new_bgr_fnv64=$after scanout=UNMEASURED"$'\n''$'
++    run "$tag" "$bin" "--retained-$stage"
++    ((rc==0)) || return 1
++    if IFS= read -r -d '' text <"$tag.log"; then return 1; fi
++    [[ $text =~ $re ]] || return 1
++    local team=${BASH_REMATCH[1]} thread=${BASH_REMATCH[2]}
++    ((team<=2147483647 && thread<=2147483647)) || return 1
++    if [[ $stage == active && -z $retained_team ]]; then
++        retained_team=$team retained_thread=$thread
++    else
++        [[ $stage == returned && $retained_team == "$team" && $retained_thread == "$thread" ]]
++    fi
++}
+@@ -427,0 +573,11 @@ snapshot kernel
 +if [[ -z $fatal ]] && ! frame_proof boot; then fatal=panel_cpu_boot; fi
 +if [[ -z $fatal ]]; then
 +    trap panel_cleanup EXIT
 +    run activate "$bin" --start-desktop
 +    ram_target=7
 +    if ! panel_reply activate start; then fatal=panel_start_failed
-+    elif ! panel_wait; then fatal=${fatal:-panel_start_unconfirmed}; fi
++    elif ! panel_wait; then fatal=${fatal:-panel_start_unconfirmed}
++    elif ! retained_view keepactive active b007332e45e42725 35a3b51d34d7e725; then
++        fatal=panel_existing_window
++    fi
 +fi
-@@ -1510 +1641,0 @@ finish_session() {
+@@ -1510 +1665,0 @@ finish_session() {
 -        summary "Release NOT TESTED  ${fatal:-no_desktop_owner}"
-@@ -1542 +1673 @@ finish_session() {
+@@ -1542 +1697 @@ finish_session() {
 -        summary "Release PASS  gen=$g client=$c seq=$ok restored=1 CPU"
 +        finished_seq=$ok
-@@ -1544,0 +1676,47 @@ finish_session() {
+@@ -1544,0 +1700,48 @@ finish_session() {
 +    fi
 +}
 +# Preserve FINISH evidence unchanged. A replayed/truncated syslog must
@@ -214,6 +238,7 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281
 +}
 +returned_window() {
 +    local attempt
++    retained_view keepback returned 35a3b51d34d7e725 99707f5c8cbd8f25 || return 1
 +    run returnview "$bin" --check-view
 +    ((rc==0)) && view_ok returnview || return 1
 +    for ((attempt=0;attempt<=6;++attempt)); do
@@ -248,12 +273,12 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..7dfb561c95832e53dd4ed3d1bbd2c281
 +    else
 +        released=0
 +        fatal=${saved:-${fatal:-release_unconfirmed}}
-@@ -1548 +1726 @@ finish_session() {
+@@ -1548 +1751 @@ finish_session() {
 -released=0
 +released=0 finished_seq=0
-@@ -1549,0 +1728 @@ finish_session
+@@ -1549,0 +1753 @@ finish_session
 +restore_panel
-@@ -1645 +1824,3 @@ result_index() {
+@@ -1645 +1849,3 @@ result_index() {
 -            Release) layer=session backend=owner trace=finish.log ;;
 +            Release)
 +                layer=session backend=owner trace=protocol.txt

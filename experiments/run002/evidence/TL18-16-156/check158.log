@@ -1,0 +1,41 @@
+1c8e26b692edcbc52da4de7411b9efbcee241dc0e4295856f238a2c2fc1618ae  ../native158.zip
+PASS native-iris/IRIS.sha256 7
+PASS native-mesa/MESA.sha256 17
+PASS native-direct/DIRECT.sha256 26
+PASS native-desktop/desktop-elf.sha256 7
+NATIVE_IRIS_CLIENT=PASS
+NATIVE_MESA_BUILD=PASS
+DESKTOP_COMPILE_RC=0
+DESKTOP_CLEANUP_RC=0
+DIRECT_PLAYER_LINK=PASS CLAIM_EXPORT=PASS PLUGIN_LOOKUP=STATIC
+CANDIDATE=e6800eac1e5b40ae8261afa701e4344b8c200d52
+TREE=88087b9d5a232e5d6e0d3e2ce33a0cce5efe8b07
+RUN_ID=53124392460
+ATTEMPT=1
+COMPONENTS_VERIFIED=1 GPU=NOT_RUN
+native-components/HOST.sha256 entries=10 OK
+native-components/OUTPUTS.sha256 entries=9 OK
+media/DECODER.sha256 entries=3 OK
+media/MEDIA.sha256 entries=6 OK
+media/PLAYER.sha256 entries=3 OK
+media/STREAMS.sha256 entries=3 OK
+media/DIRECT-HEADERS.sha256 entries=1 OK
+native-desktop/desktop-elf.sha256 entries=7 OK
+native-desktop/bound-elf.sha256 entries=1 OK
+native-desktop/console-elf.sha256 entries=2 OK
+native-desktop/private-object.sha256 entries=1 OK
+native-desktop/ram-elf.sha256 entries=2 OK
+native-direct/DIRECT.sha256 entries=26 OK
+native-iris/IRIS.sha256 entries=7 OK
+native-mesa/MESA.sha256 entries=17 OK
+native-direct/baseline.sha256 entries=4 OK
+DIRECT_ARCHIVE sources=328 matched=1 extra_unqualified=42
+ARTIFACT_CONTENTS=PASS manifest_entries=98 baseline_refs=4 profile=ram GPU=NOT_RUN
+REPRODUCED desktop entries=32
+REPRODUCED service entries=180
+REPRODUCED controls entries=193
+REPRODUCED console-source entries=1
+REPRODUCED desktop-bound entries=33
+REPRODUCED desktop-ram entries=34
+REPRODUCED panel-ram entries=5
+NATIVE_RAM_PAIR=PASS CLIENT=LINKED DEVICE=LINKED INSTALLED=0 HW=NOT_RUN

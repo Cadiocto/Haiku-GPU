@@ -1,0 +1,17 @@
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+N150_RETAINED stage=returned team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=35a3b51d34d7e725 new_bgr_fnv64=99707f5c8cbd8f25 scanout=UNMEASURED
+HOST_RETAINED_MODEL=PASS cases=27 same_window=1 samples=5 rgb_pixels=30720 physical_scanout=UNMEASURED hardware=NOT_RUN
+HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN
+HOST_RAM_CARD=PASS refused_queries=7 controller=MODEL GPU=NOT_RUN
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+56080a559b98e870ed5753c5ac0af4dc9cee6d6da0b5df0dbfa0f4f25afebfe4  live-capture-bcs0.sh
+PASS RAM-RETURN GOOD count=6
+PASS RAM-RETURN PRE count=14
+PASS RAM-RETURN START count=17
+PASS RAM-RETURN WORK count=5
+PASS RAM-RETURN FINISH count=5
+PASS RAM-RETURN STOP count=15
+PASS RAM-RETURN KEPT count=5
+PASS RAM-RETURN PROOF count=12
+HOST_RAM_RETURN=PASS consistent=6 rejected=73 mutations=79 bad_build=4 fixtures=synthetic hardware=NOT_RUN
+HOST_RAM_SUITE=PASS archives=79 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN

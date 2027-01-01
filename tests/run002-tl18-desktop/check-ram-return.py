@@ -83,6 +83,10 @@ def mutations(blob):
         reject(pack(changed), name+' '+old)
 
     for name, old, new in (
+        ('keepactive.log', 'team=100', 'team=101'),
+        ('keepback.log', 'thread=11', 'thread=12'),
+        ('keepback.log', 'bad_rgb=0', 'bad_rgb=1'),
+        ('keepactive.log', 'b007332e45e42725', '0000000000000000'),
         ('BUILD.txt', build, '0'*40),
         ('BUILD.txt', '1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d', 'f'*40),
         ('BUILD.txt', 'N150-Run.sh', 'old-Run.sh'),
@@ -150,7 +154,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         suite['prepare'](work)
-        for group in ('GOOD', 'PRE', 'START', 'WORK', 'FINISH', 'STOP', 'PROOF'):
+        for group in ('GOOD', 'PRE', 'START', 'WORK', 'FINISH', 'STOP', 'KEPT', 'PROOF'):
             for fault in suite[group]:
                 suite['run'](work, fault)
                 path = work/'boot/home/Desktop/N150-Results.zip'
