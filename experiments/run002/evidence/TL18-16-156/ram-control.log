@@ -1,0 +1,18 @@
+PANEL_COMMAND=PASS package_cases=7 requests_refused=16 replies_refused=6 duplicate=1 lost=1 devices=NONE
+HOST_RAM_CARD case=turn90 angle=90 queries=3 starts=1 stops=1 publishes=6 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=turn270 angle=270 queries=3 starts=1 stops=1 publishes=6 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=portrait angle=0 queries=3 starts=1 stops=1 publishes=5 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=delayed angle=90 queries=3 starts=1 stops=1 publishes=6 online_copies=2 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=rejected angle=0 queries=2 starts=1 stops=0 publishes=4 online_copies=0 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=cancelled angle=0 queries=2 starts=1 stops=0 publishes=4 online_copies=0 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=bind angle=0 queries=3 starts=1 stops=1 publishes=4 online_copies=0 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=probe angle=0 queries=3 starts=1 stops=1 publishes=4 online_copies=0 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=stop angle=0 queries=4 starts=1 stops=2 publishes=5 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=unknown no_replay=1 no_proof=1 no_cpu_publish=1
+HOST_RAM_CARD case=stale angle=0 queries=3 starts=1 stops=1 publishes=4 online_copies=0 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=lost stale_return=1 no_cpu_publish=1
+HOST_RAM_CARD case=write no_partial=1 no_activation=1
+HOST_RAM_CARD case=rollback angle=0 queries=3 starts=1 stops=1 publishes=6 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CARD case=retry angle=0 queries=4 starts=1 stops=1 publishes=5 online_copies=1 first=full after=full+partial console=HOST ioctl=MODEL GPU=NOT_RUN
+HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN
+HOST_RAM_CARD=PASS refused_queries=7 controller=MODEL GPU=NOT_RUN

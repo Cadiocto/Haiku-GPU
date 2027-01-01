@@ -223,7 +223,7 @@ def stage(tree, manifest, desktop=False):
         for file in [package, *sorted(extra), *(target/name for name in sorted(entries.keys() | checked))]:
             print(hashlib.sha256(file.read_bytes()).hexdigest(), file.relative_to(tree), sep='  ', file=out)
     if desktop:
-        print('LIVE_RENDER=desktop owner v8, service v7, media_port/v1, Iris owner, authorization required, frame ABI v1, GPU=NOT_RUN')
+        print('LIVE_RENDER=desktop owner v9, service v7, media_port/v1, Iris owner, authorization required, frame ABI v1, GPU=NOT_RUN')
         return
     print('LIVE_RENDER=single boot owner, service v3, exclusive M2, desktop CPU fallback')
 

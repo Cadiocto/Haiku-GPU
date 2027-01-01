@@ -155,6 +155,16 @@ int fixtureControl(int fd,unsigned long op,void* arg,size_t length)
 	return B_OK;
 }
 
+#ifdef RAM_PANEL_BRIDGE
+bool panelRequest(bool,void*,uint64_t (*)(void*),bool (*)(void*,uint64_t),bool (*)(void*));
+static bool control(Desktop& desktop,bool start)
+{
+    return panelRequest(start,&desktop,
+        [](void* p)->uint64_t {return static_cast<Desktop*>(p)->PendingCompositionEpoch();},
+        [](void* p,uint64_t epoch){return static_cast<Desktop*>(p)->VerifyBoundComposition(epoch);},
+        [](void* p){return static_cast<Desktop*>(p)->StopBoundComposition();});
+}
+#endif
 int main(int argc,char** argv)
 {
 	mode=argc==1 ? "invalid":argv[1];
@@ -202,14 +212,20 @@ int main(int argc,char** argv)
 	if (is("probe")) fault=FailOpen;
 	auto before=sends;
 	model.audit=true;
-	const bool ok=d.VerifyBoundComposition(epoch);
+#ifdef RAM_PANEL_BRIDGE
+    const bool ok=control(d,true);
+    const auto stop=[&](){return control(d,false);};
+#else
+    const bool ok=d.VerifyBoundComposition(epoch);
+    const auto stop=[&](){return d.StopBoundComposition();};
+#endif
 	const bool refused=is("rejected") || is("cancelled") || is("bind")
 		|| is("probe") || is("unknown") || is("stale");
 	assert(ok!=refused && starts==1 && !d.PendingCompositionEpoch());
 	assert(!d.VerifyBoundComposition(epoch) && starts==1);
 	if (is("unknown")) {
 		assert(!hw.fRamOutput.submit && !model.opens && sends==before);
-		assert(!d.StopBoundComposition() && !hw.fRamOutput.submit && sends==before);
+		assert(!stop() && !hw.fRamOutput.submit && sends==before);
 		puts("HOST_RAM_CARD case=unknown no_replay=1 no_proof=1 no_cpu_publish=1");
 		return 0;
 	}
@@ -228,15 +244,15 @@ int main(int argc,char** argv)
 		before=sends;
 		if (hw.fRotation) assert(hw.fFrameClient.traffic().verified==2);
 		if (is("stop")) {
-			assert(!d.StopBoundComposition() && !hw.fRamOutput.submit && sends==before);
+			assert(!stop() && !hw.fRamOutput.submit && sends==before);
 		}
 	}
 	if (is("lost")) {
-		assert(!d.StopBoundComposition() && !hw.fRamOutput.submit && sends==before);
+		assert(!stop() && !hw.fRamOutput.submit && sends==before);
 		puts("HOST_RAM_CARD case=lost stale_return=1 no_cpu_publish=1");
 		return 0;
 	}
-	assert(d.StopBoundComposition() && d.StopBoundComposition());
+	assert(stop() && d.StopBoundComposition());
 	assert(hw.fRamOutput.submit && sends==before+1 && d.fCompositor.p==c);
 	assert(last.width==H && last.height==W && !last.x && !last.y);
 	if (is("rejected")) assert(state.phase==Cpu && state.completed==sends && !stops);

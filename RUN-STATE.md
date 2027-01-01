@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Явная активация в app_server
+
+[15 сценариев](experiments/run002/evidence/TL18-16-156/ram-control.log) на Linux прошли с командой и методом окна. Отдельно проверен синтаксис двух единиц на заголовках ОС с заменой FreeType. Нужна следующая нативная проверка и разделённая хронология загрузки и ручного запуска. В №158 этой команды ещё нет.
+
+[Вход e6800eac1e](https://github.com/Cadiocto/Haiku-GPU/commit/e6800eac1e5b40ae8261afa701e4344b8c200d52)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Клиент RAM через fCardFD и нативная проверка пары
 
 [№157](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53121482014) на a96757b6 успешна. Контейнер артефакта e3b182f049298cd28cf36473d684be40ed45f05763b33ba69441824aa5e1b1c8. Проверены ELF, kernel_x86_64, frame_buffer_console.o и app_server.bound. Девять групп host --full прошли. Новая сборка проверяет дополнительно RAM-клиент, драйвер, владельца v9 и звук.

@@ -18,3 +18,5 @@ fi
 "${CXX:-g++}" "${flags[@]}" "$here/qualification-epoch.cpp" "$app/"{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/check"
 "$work/check"
+"${CXX:-g++}" "${flags[@]}" "$here/panel-command.cpp" -o "$work/command"
+"$work/command"

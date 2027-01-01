@@ -18,7 +18,7 @@ while read -r hash file; do
     cp "$os/$file" "$work/$file"
 done < <(awk '{print $1, "headers/"$2}' "$here/../run002-bview/renku-headers.git"; cat "$desk/regions.git")
 model_unit=probe.cpp
-if [[ $# == 2 && $2 == --ram-panel ]]; then
+if [[ $# == 2 && ( $2 == --ram-panel || $2 == --ram-control ) ]]; then
     python3 -B "$here/prepare.py" "$os" "$work" --late
     python3 -B "$here/prepare-bound.py" "$os" "$work" --ram-panel
     model_unit=probe-card.cpp
@@ -51,6 +51,12 @@ for dir in "$h/os" "$h/os/"{app,kernel,support,interface,storage,add-ons/graphic
     kit+=(-isystem "$dir")
 done
 cxx=${CXX:-g++}
+if [[ ${2:-} == --ram-control ]]; then
+    python3 -B "$run/app_server/stage-ram-control.py" "$work/tree" "$work/desktop.sha256" --stage-ram-control
+    flags+=(-DRAM_PANEL_BRIDGE)
+    "$cxx" "${flags[@]}" -Wall -Wextra -Werror -I"$work/ports" \
+        -c "$here/panel-command.cpp" -o "$work/panel-command.o"
+fi
 if [[ $model_unit == probe-bound.cpp || $model_unit == probe-card.cpp ]]; then
     mkdir "$work/console"
     python3 -B "$here/../run002-gop/prepare.py" "$work/console"
@@ -82,6 +88,9 @@ if [[ $model_unit == probe-card.cpp ]]; then
     for scenario in turn90 turn270 portrait delayed rejected cancelled bind probe stop unknown stale lost write rollback retry; do
         "$work/model" "$scenario"
     done
+    if [[ ${2:-} == --ram-control ]]; then
+        echo 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN'
+    fi
 elif [[ $model_unit == probe-bound.cpp ]]; then
     # Fresh simulated boot for each handback. Reopening a retired
     # publisher in a single process would bypass the one-use gate.

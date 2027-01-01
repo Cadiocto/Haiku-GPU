@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Явная активация в app_server
+
+ASan+UBSan без LSan, вызовы app_server на модели, семь проверок пакета, 16 отказов запроса и шесть отказов ответа. [Окна №43](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53124392370) прошли 112 CPU-кадров и 224 смены буфера. В №157 дополнительно проверены [96 записей манифестов и 328 исходников Direct](evidence/TL18-16-156/extra157.log).
+
+[Вход e6800eac1e](https://github.com/Cadiocto/Haiku-GPU/commit/e6800eac1e5b40ae8261afa701e4344b8c200d52)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Клиент RAM через fCardFD и нативная проверка пары
 
 [Проверки клиента](evidence/TL18-16-156/card158.log) ASan+UBSan без LSan, 15 сценариев и 7 отказов Query с кодом консоли и моделью ioctl. [Результаты №157](evidence/TL18-16-156/check157.log), [локальный прогон](evidence/TL18-16-156/host157.log). Новый RAM-клиент не входил в №157. Аппаратные тесты не проводились.

@@ -51,6 +51,9 @@ SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" 
 grep -Fxq 'HOST_RAM_CARD=PASS refused_queries=7 controller=MODEL GPU=NOT_RUN' "$out/ram-card-host.log"
 SANITIZE=undefined bash "$repo/tests/run002-panel/check-ram-owner.sh" --publisher >"$out/ram-driver-host.log"
 test "$(grep -c '^RAM_PUBLISHER ' "$out/ram-driver-host.log")" = 11
+SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --ram-control \
+    >"$out/ram-control-host.log"
+grep -Fxq 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
@@ -220,4 +223,33 @@ grep -aFq 'renku/n150/cpu-display/v2' "$out/n150_display_owner"
 (cd "$out" && sha256sum app_server.ram intel_extreme_n150_candidate.ram >ram-elf.sha256 \
     && sha256sum --quiet -c ram-elf.sha256 -c bound-elf.sha256 -c desktop-elf.sha256 -c console-elf.sha256)
 printf 'NATIVE_RAM_PAIR=PASS CLIENT=LINKED DEVICE=LINKED INSTALLED=0 HW=NOT_RUN\n'
+# Compile the authenticated application request separately. Keep the RAM
+# pair without an activation endpoint as an independent comparison.
+cp "$out/desktop-ram.sha256" "$out/desktop-control.sha256"
+python3 -B "$run/app_server/stage-ram-control.py" "$os" "$out/desktop-control.sha256" --stage-ram-control
+git -C "$os" diff --check
+docker run --rm -i -v "$os:/src" -w /src/generated.x86_64 -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+    "$image" bash -euo pipefail -s <<'CONTROL' 2>&1 | tee "$out/container-control.log"
+trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +' EXIT
+jam -j4 app_server n150_desktop_run
+CONTROL
+(cd "$os" && sha256sum --quiet -c "$out/desktop-control.sha256" "$out/panel-ram.sha256" "$out/console-source.sha256")
+for name in app_server n150_desktop_run; do
+    mapfile -t pair < <(find "$root" -name "$name" -type f)
+    test "${#pair[@]}" = 1
+    cp "${pair[0]}" "$out/$name.control"
+    readelf -h -d "$out/$name.control" >"$out/$name.control.elf"
+    grep -q 'Advanced Micro Devices X86-64' "$out/$name.control.elf"
+    if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/$name.control.elf"; then exit 1; fi
+    for marker in n150.tl18.panel application/x-vnd.RenkuOS-N150Panel /boot/system/bin/n150_desktop_run; do
+        grep -aFq "$marker" "$out/$name.control"
+    done
+done
+for arg in --start-desktop --stop-desktop; do grep -aFq -- "$arg" "$out/n150_desktop_run.control"; done
+nm -uC "$out/n150_desktop_run.control" >"$out/desktop-control.imports"
+if grep -Eq ' (open|ioctl|_kern_open|_kern_ioctl)(@|$)' "$out/desktop-control.imports"; then exit 1; fi
+(cd "$out" && sha256sum app_server.control n150_desktop_run.control > control-elf.sha256 \
+    && sha256sum --quiet -c control-elf.sha256 -c ram-elf.sha256 -c desktop-elf.sha256 -c bound-elf.sha256)
+printf 'NATIVE_PANEL_CONTROL=PASS TOOL=LINKED SERVER=LINKED INSTALLED=0 HW=NOT_RUN\n'
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'
