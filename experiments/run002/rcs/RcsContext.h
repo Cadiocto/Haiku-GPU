@@ -43,12 +43,36 @@ inline bool irisColdControlSlot(unsigned slot,uint64_t sequence)
 // An independent validator must admit the complete private command stream
 // and its indirect objects before the owner can bind the snapshot.
 struct RcsIrisResources {
+	// Identity within one authenticated per-open VM. No pointers survive
+	// release. Reusing an address does not allow a different GEM object.
+	struct Image {
+		uint64_t va=0;
+		uint32_t handle=0,bytes=0;
+		bool present() const { return va && handle && bytes; }
+		bool same(const Image& b) const {
+			return va==b.va && handle==b.handle && bytes==b.bytes;
+		}
+		template<class Job> bool matches(const Job& job,bool write) const {
+			if (!present() || !job.objects || job.count!=12) return false;
+			bool found=false;
+			for (unsigned i=0;i<job.count;++i) {
+				const auto& b=job.objects[i];
+				if (b.handle!=handle && b.gpuVa!=va) continue;
+				if (found || !i || b.handle!=handle || b.gpuVa!=va || b.bytes!=bytes
+					|| b.writable!=write) return false;
+				found=true;
+			}
+			return found;
+		}
+	};
 	uint64_t aux,pool,curbe,idd,shader,table,surface,buffer;
 	uint32_t triangle=0,blend=0,depth=0,shared=0;
+	Image image{};
 	bool same(const RcsIrisResources& r) const {
 		return aux==r.aux && pool==r.pool && curbe==r.curbe && idd==r.idd
 			&& shader==r.shader && table==r.table && surface==r.surface && buffer==r.buffer
-			&& triangle==r.triangle && blend==r.blend && depth==r.depth && shared==r.shared;
+			&& triangle==r.triangle && blend==r.blend && depth==r.depth && shared==r.shared
+			&& image.same(r.image);
 	}
 };
 // This record is internal and advances only after the previous submission
@@ -65,7 +89,8 @@ struct RcsIrisStep {
 	RcsIrisResources state;
 	uint32_t seed=0,poolBo=0,surfaceBo=0,dynamicBo=0;
 	bool resultXor=false;
-	uint32_t reader=0,readerBo=0,sharedScene=0,sharedBo=0;
+	uint32_t reader=0,readerBo=0,sharedScene=0;
+	RcsIrisResources::Image sharedImage{};
 	uint64_t readerFence=0;
 	// By value. No pointer into a retired snapshot may escape.
 	uint32_t writer=0;
@@ -74,7 +99,8 @@ struct RcsIrisStep {
 	// at the first return to the reader. All four signals must be distinct.
 	bool firstPairRetired() const {
 		if (sequence!=5 || !reader || !writer || reader==writer || context!=reader
-			|| !sharedScene || sharedScene!=state.shared || !sharedBo
+			|| !sharedScene || sharedScene!=state.shared || !sharedImage.present()
+			|| !sharedImage.same(state.image)
 			|| fineBo!=readerBo || fine!=readerFence || fineSequence!=2
 			|| !readerBo || !readerFence) return false;
 		const RcsIrisLane lanes[]={{fine,fineBo,fineSequence},readerCompute,writerRender,writerCompute};

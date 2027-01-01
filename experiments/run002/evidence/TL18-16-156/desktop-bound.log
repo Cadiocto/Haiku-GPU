@@ -1,0 +1,65 @@
+TL18 #16 late window policy on f6c325b94e63f0036624936a6f32bc4856a619a3
+RenkuOS=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+host=Linux x86_64 g++ (Debian 14.2.0-19) 14.2.0
+Target service, CPU publisher and display NOT_RUN. Local post-bind callback. Model ioctl and recursive window mutex.
+
+bash tests/run002-verified-compositor/check.sh "$OS"
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=0
+HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256=2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=30 refused=9 input_unchanged=1
+HOST_VERIFIED_COMPOSITOR=PASS panel_pixels=5093600 IOCTL=WRAPPED SETTINGS_WRITTEN=0 GPU=NOT_RUN
+rc=0
+
+bash tests/run002-verified-compositor/check.sh "$OS" --late
+app_server TL18 compose_probe angle=90 epoch=2 gen=7 client=3 completed=1 verified_px=256 restored_B=1024 panel_B=0
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=1
+HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256=2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=32 refused=11 input_unchanged=1
+HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED
+HOST_VERIFIED_COMPOSITOR=PASS panel_pixels=88037600 IOCTL=WRAPPED SETTINGS_WRITTEN=0 GPU=NOT_RUN
+rc=0
+
+bash tests/run002-verified-compositor/check.sh "$OS" --bound
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=1
+HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256=2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=32 refused=11 input_unchanged=1
+TL18_BOUND_COMPOSITOR=STAGED files=33 early_probe=0 activation_endpoint=NONE GPU=NOT_RUN
+HOST_BOUND_STAGE=PASS old_files=32 new_files=33 refused=8 input_unchanged=1
+BOUND_POLICY angle=0 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=0 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_POLICY angle=90 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=90 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_POLICY angle=270 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=270 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_PORTRAIT probe_px=256 probe_display_writes=0 window_retained=1 turn=90 verified=2
+BOUND_MODE pre_click_rotation=1 stale_epoch=REFUSED post_probe_remap=CPU
+BOUND_LIFECYCLE angle=90 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=90 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN
+rc=0
+
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined bash tests/run002-verified-compositor/check.sh "$OS" --bound
+HOST_VERIFIED_PROFILE=PASS CLI_MATCH=1 INVALID_ENV=2 LATE_ROTATION=1
+HOST_CURSOR_ALPHA_LIVE=PASS explicit=1 profile=1 sha256=2e2cb0aa38e64bf5e9e27c78e0cd9d526f97eecb87b3b15a93ded8430e53731a
+HOST_VERIFIED_STAGE=PASS original_files=27 optional_files=32 refused=11 input_unchanged=1
+TL18_BOUND_COMPOSITOR=STAGED files=33 early_probe=0 activation_endpoint=NONE GPU=NOT_RUN
+HOST_BOUND_STAGE=PASS old_files=32 new_files=33 refused=8 input_unchanged=1
+BOUND_POLICY angle=0 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=0 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_POLICY angle=90 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=90 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_POLICY angle=270 cases=20 early_opens=0 early_attempts=0
+BOUND_FAILURE angle=270 open_acquire_probe=9 no_retry=1 restored=1
+BOUND_PORTRAIT probe_px=256 probe_display_writes=0 window_retained=1 turn=90 verified=2
+BOUND_MODE pre_click_rotation=1 stale_epoch=REFUSED post_probe_remap=CPU
+BOUND_LIFECYCLE angle=90 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=90 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN
+rc=0
+
+The legacy stage still auto-probes. Only explicit --stage-bound-windows uses the new lifecycle.
+LSan disabled. No native build of this stage, activation endpoint, physical scanout or hardware result.

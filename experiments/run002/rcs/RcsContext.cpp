@@ -462,28 +462,72 @@ bool sharedUpload(const rcs_file::Binding& b,unsigned seed,unsigned layer)
 	return true;
 }
 
+// Serial comes from the authenticated opening and the pair number, never
+// from returned pixels. The viewport stays 32x32 when the draw target grows.
+struct SharedShape {
+	unsigned width,height,pitch,rows;
+	SharedShape(unsigned serial,bool texture)
+	{
+		const unsigned group=((serial-1)%16)/4;
+		width=texture ? 128:group==1 ? 40:32;
+		height=texture ? 128:group==2 ? 36:32;
+		pitch=(width+31)&~31u;
+		rows=(height+31)&~31u;
+	}
+};
+
+uint32_t sharedRgba(unsigned serial,bool texture,unsigned x,unsigned y)
+{
+	if (!texture) {
+		// Pixel centers in quarter-pixel coordinates. For the client's
+		// four triples of corners the diagonal alternates between
+		// X-Y=1 and X+Y=129. No center lies exactly on either edge.
+		bool hit;
+		switch (serial%4) {
+			case 0: hit=y>=4 && x<28 && x>y; break;
+			case 1: hit=x<28 && y<28 && x+y>=32; break;
+			case 2: hit=x>=4 && y<28 && y>=x; break;
+			default: hit=x>=4 && y>=4 && x+y<32; break;
+		}
+		return hit ? 0xff0000ffu|(serial<<8):0xffff0000u;
+	}
+	unsigned u=x/4,v=y/4;
+	for (unsigned i=0;i<serial%4;++i) {
+		const unsigned next=31-u;
+		u=v;
+		v=next;
+	}
+	const auto bg=layerPixel(serial,0,x/2,y/2);
+	const auto fg=layerPixel(serial,1,u,v);
+	const unsigned a=fg>>24;
+	uint32_t expected=0xff000000u;
+	for (unsigned i=0;i<24;i+=8)
+		expected|=(((bg>>i&255)*(255-a)+(fg>>i&255)*a+127)/255)<<i;
+	return expected;
+}
+
 // The same BO changes from writable to read-only after the producer
 // has retired. Check every used pixel on both sides, plus all padding.
-bool sharedPixels(const rcs_file::Binding& b,unsigned seed,bool texture,bool linear)
+bool sharedPixels(const rcs_file::Binding& b,unsigned serial,bool texture,bool linear)
 {
-	const unsigned width=texture ? 128:32;
+	if (!serial || serial>32 || !b.storage || uintptr_t(b.storage)%8) return false;
+	const SharedShape shape(serial,texture);
+	const unsigned pitch=linear ? shape.width:shape.pitch;
+	const unsigned rows=linear ? shape.height:shape.rows;
 	const auto* pixels=static_cast<const volatile uint32_t*>(b.storage);
-	if (b.bytes<4*width*width || !allZero(static_cast<const uint32_t*>(b.storage)+width*width,
-		b.bytes-4*width*width)) return false;
-	for (unsigned y=0;y<width;++y) for (unsigned x=0;x<width;++x) {
-		uint32_t expected;
-		if (texture) {
-			const auto bg=layerPixel(seed,0,x/2,y/2);
-			const auto fg=layerPixel(seed,1,y/4,31-x/4);
-			const unsigned a=fg>>24;
-			expected=0xff000000u;
-			for (unsigned i=0;i<24;i+=8)
-				expected|=(((bg>>i&255)*(255-a)+(fg>>i&255)*a+127)/255)<<i;
-		} else {
-			const bool hit=4*x+2<113 && 4*y+2<112 && 4*x+4*y+4>129;
-			expected=hit ? (0xff0000ffu|(seed<<8)):0xffff0000u;
-		}
-		if (pixels[linear ? y*width+x:y0Index(width,x,y)]!=expected) return false;
+	// The PBO is reused, not reallocated at resize. A shrink after
+	// 40x32 leaves the clear colour from rows below the triangle through
+	// pixel 1279. Bytes outside the high-water mark must stay zero.
+	const unsigned used=rows*pitch;
+	const unsigned high=linear && !texture && (serial-1)%16>=8 ? 40*32:used;
+	if (b.bytes<4*high || !allZero(static_cast<const uint32_t*>(b.storage)+high,b.bytes-4*high))
+		return false;
+	for (unsigned i=used;i<high;++i)
+		if (pixels[i]!=0xffff0000u) return false;
+	for (unsigned y=0;y<rows;++y) for (unsigned x=0;x<pitch;++x) {
+		const uint32_t expected=x<shape.width && y<shape.height
+			? sharedRgba(serial,texture,x,y):0;
+		if (pixels[linear ? y*pitch+x:y0Index(pitch,x,y)]!=expected) return false;
 	}
 	return true;
 }
@@ -591,22 +635,105 @@ bool sharedDraw(const rcs_file::Job& job,RcsIrisResources& refs,uint64_t fine,ui
 	}
 	if (!seed) return false;
 	refs.aux=job.objects[10].gpuVa;
+	refs.image={table[out].va,job.objects[out].handle,table[out].size};
 	refs.shared=seed|(texture ? 0x100u:0u)|(separate ? kSeparateStorage:0u);
 	scratch=job.objects[1].gpuVa+128;
 	return true;
 }
 
+// Descriptor and result checks are separate from command admission. All
+// storage must already be in the private VM snapshot. Resolve by address
+// and permission: #6/#7 move image and PBO in the exec array, and resize
+// changes the image itself. The owner must independently prove the object
+// lifetime and the matching waits before publishing anything.
+const rcs_file::Binding* sharedObject(const rcs_file::Job& job,uint64_t va,unsigned size,bool write)
+{
+	const rcs_file::Binding* result=nullptr;
+	for (unsigned i=1;i<job.count;++i) {
+		const auto& b=job.objects[i];
+		if (b.gpuVa!=va) continue;
+		if (result || !b.storage || uintptr_t(b.storage)%8 || !b.handle || b.bytes!=size
+			|| b.writable!=write) return nullptr;
+		result=&b;
+	}
+	return result;
+}
+
+// Carry the checked producer identity by value. A later frame may reuse
+// the same image, but it does not have the same content serial.
+struct SharedVersion {
+	uint64_t generation;
+	uint32_t vm,scene,serial;
+	RcsIrisResources::Image image;
+};
+
+bool sharedDescriptor(const rcs_file::Binding& state,unsigned offset,uint64_t va,
+	const SharedShape& shape,bool linear)
+{
+	// Mesa 236dab66a3 Gen120 RENDER_SURFACE_STATE. The PBO is a
+	// four-byte RGBA element buffer, not a 2D surface with a Y pitch.
+	if (state.bytes<64 || offset>state.bytes-64 || (offset&63)) return false;
+	const auto* d=static_cast<const uint32_t*>(state.storage)+offset/4;
+	const unsigned dims=linear ? (shape.width*shape.height/128-1)<<16 | 127u
+		:((shape.height-1)<<16)|(shape.width-1);
+	return d[0]==(linear ? 0x831d4000u:0x231df000u)
+		&& d[1]==(linear ? 0x4000000u:0xe0000000u|shape.height/4)
+		&& d[2]==dims && d[3]==(linear ? 3u:4*shape.pitch-1)
+		&& !d[4] && d[5]==(linear ? 0u:0x100u) && !d[6] && d[7]==0x9770000
+		&& (uint64_t(d[9])<<32|d[8])==va && allZero(d+10,24);
+}
+
+bool sharedFrameResult(const rcs_file::Job& job,const SharedVersion& v,bool done)
+{
+	using namespace shared_ref;
+	if (!job.objects || job.count!=12 || job.slot || job.start || !job.context
+		|| !v.generation || job.generation!=v.generation || !v.vm || job.vm!=v.vm
+		|| job.sequence<3 || job.sequence==4 || job.sequence>35
+		|| bool(job.previousCookie)!=(job.sequence>=5) || (v.scene&~0x3ffu)) return false;
+	const bool reader=job.sequence>=5 && (job.sequence&1);
+	const unsigned pair=job.sequence==3 ? 0:unsigned(job.sequence-4)/2;
+	const unsigned first=v.scene&255;
+	const bool texture=(v.scene&0x100)!=0,separate=(v.scene&kSeparateStorage)!=0;
+	if ((first!=1 && first!=17) || v.serial!=first+pair || (pair && !separate)) return false;
+	const auto* table=reader ? (texture ? textureReader:drawReader)
+		:(texture ? textureWriter:drawWriter);
+	const auto& layout=table[reader || texture ? 6:5];
+	const auto* state=sharedObject(job,layout.va,layout.size,false);
+	const auto* fence=sharedObject(job,table[11].va,4096,true);
+	const auto* scratch=sharedObject(job,table[1].va,4096,true);
+	const SharedShape shape(v.serial,texture);
+	const auto& original=table[reader || texture ? 5:7];
+	const auto* image=sharedObject(job,v.image.va,separate ? shape.rows*shape.pitch*4:original.size,!reader);
+	if (!state || !fence || !scratch || !image || !v.image.matches(job,!reader)
+		|| image==fence || image==scratch || image==state) return false;
+	const unsigned descriptor=reader ? 192+256*pair:texture ? 128:192+64*pair+128*(pair/4);
+	if (!sharedDescriptor(*state,descriptor,v.image.va,shape,false)) return false;
+	const auto* out=image;
+	if (reader) {
+		out=sharedObject(job,table[7].va,table[7].size,true);
+		if (!out || !sharedDescriptor(*state,64+256*pair,out->gpuVa,shape,true)
+			|| !sharedPixels(*image,v.serial,texture,false)) return false;
+	}
+	for (unsigned i=0;i<job.count;++i) {
+		const auto* b=job.objects+i;
+		if (b->writable && b!=scratch && b!=fence && b!=out) return false;
+	}
+	const auto* signal=static_cast<const uint64_t*>(fence->storage);
+	if (signal[0]!=pair+unsigned(reader)+unsigned(done) || !allZero(signal+1,4096-8)) return false;
+	if (done) return sharedPixels(*out,v.serial,texture,reader);
+	// The writer gets a new zeroed image after resize. The reader
+	// always keeps its original PBO, including across all three resizes.
+	if (!pair || (!reader && !texture && !(pair%4))) return allZero(out->storage,out->bytes);
+	return sharedPixels(*out,v.serial-1,texture,reader);
+}
+
 bool sharedResult(const rcs_file::Job& job,const RcsIrisResources& refs,uint32_t& seed,bool done)
 {
-	if (job.count!=12 || (job.sequence!=3 && job.sequence!=5)) return false;
+	// Only the first pair has full command and input validation today.
+	if (job.sequence!=3 && job.sequence!=5) return false;
 	if (!done) seed=refs.shared&255;
-	const bool texture=(refs.shared&0x100)!=0,reader=job.sequence==5;
-	const auto& output=job.objects[reader || !texture ? 7:5];
-	const auto& fence=job.objects[11];
-	const auto* signal=static_cast<const uint64_t*>(fence.storage);
-	if (seed!=(refs.shared&255) || fence.bytes!=4096 || signal[0]!=unsigned(reader)+unsigned(done)
-		|| !allZero(signal+1,4096-8)) return false;
-	return done ? sharedPixels(output,seed,texture,reader):allZero(output.storage,output.bytes);
+	const SharedVersion version{job.generation,job.vm,refs.shared,seed,refs.image};
+	return sharedFrameResult(job,version,done);
 }
 
 template<class Obj,class Row,size_t N>
@@ -953,7 +1080,8 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 			|| last.programBo || last.targetBo || last.state.buffer || fResources.buffer
 			|| last.state.triangle || last.state.blend || last.state.depth) return false;
 		if (setup) {
-			if (!last.sharedScene || !last.sharedBo || last.state.shared!=last.sharedScene
+			if (!last.sharedScene || !last.sharedImage.present() || last.state.shared!=last.sharedScene
+				|| !last.sharedImage.same(last.state.image)
 				|| last.context!=fContextId || !computeSetupOnly() || fBytes!=360
 				|| vm.expanded() || fResources.shared) return false;
 		} else {
@@ -963,11 +1091,11 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 				|| !vm.independent(shared_ref::textureWriter,sizeof(shared_ref::textureWriter))
 				|| !vm.independent(shared_ref::drawReader,sizeof(shared_ref::drawReader))
 				|| !vm.independent(shared_ref::textureReader,sizeof(shared_ref::textureReader))) return false;
-			if (writer && (last.sharedScene || last.sharedBo || last.context!=last.reader
+			if (writer && (last.sharedScene || last.sharedImage.present() || last.context!=last.reader
 				|| last.context==fContextId || vm.expanded() || last.state.shared)) return false;
 			if (reader && (!vm.expanded() || last.reader!=fContextId || last.context==fContextId
 				|| last.readerFence!=fFineAddress || last.readerBo!=fine->handle
-				|| last.sharedScene!=fResources.shared || last.sharedBo!=job.objects[5].handle))
+				|| last.sharedScene!=fResources.shared || !last.sharedImage.same(fResources.image)))
 				return false;
 		}
 		if (!reader && (last.readerFence==fFineAddress || last.readerBo==fine->handle))
@@ -985,7 +1113,7 @@ bool RcsIrisContext::controlStep(const NativeRcsIrisVm& vm,const rcs_file::Ticke
 		next.readerFence=last.readerFence;
 		next.readerBo=last.readerBo;
 		next.sharedScene=writer ? fResources.shared:last.sharedScene;
-		next.sharedBo=writer ? job.objects[(fResources.shared&0x100) ? 5:7].handle:last.sharedBo;
+		next.sharedImage=writer ? fResources.image:last.sharedImage;
 		next.seed=next.sharedScene&255;
 		return true;
 	}

@@ -1,0 +1,5 @@
+IRIS_SHARED_RESULT=PASS descriptors=MODEL views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+IRIS_SNAPSHOTS=storage-renew jobs=140 pairs=64 BO_permissions=recorded GPU=NOT_RUN
+IRIS_SHARED_RESULT=PASS descriptors=MESA_TRACE views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+IRIS_SNAPSHOTS=cold-renew jobs=140 pairs=64 BO_permissions=recorded GPU=NOT_RUN
+IRIS_SHARED_RESULT=PASS descriptors=MESA_TRACE views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN

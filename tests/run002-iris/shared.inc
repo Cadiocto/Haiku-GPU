@@ -41,6 +41,7 @@ static void scene(bool texture,unsigned seed,Binding* setup)
 	memset(surface,0,sizeof(surface));
 	memset(signal,0,sizeof(signal));
 	signal[0]=1;
+	static Binding writerView[12]{};
 	for (unsigned seq:{3u,5u}) {
 		const bool reader=seq==5;
 		const auto* table=reader ? (texture ? textureReader:drawReader)
@@ -165,7 +166,31 @@ static void scene(bool texture,unsigned seed,Binding* setup)
 			const auto* linear=static_cast<const uint32_t*>(list[7].storage);
 			for (unsigned y=0;y<width;++y) for (unsigned x=0;x<width;++x)
 				assert(linear[y*width+x]==expected(seed,texture,x,y));
+			// Compare only immutable role metadata after the reader was
+			// returned. No command, storage pointer or lease is provided.
+			Job hint{9,6,2,1,0,0,12,writerView,0,ticket.cookie};
+			auto& image=writerView[texture ? 5:7];
+			const RcsIrisLane priorLane{writerView[11].gpuVa,writerView[11].handle,1};
+			const auto same=[&] { return owner.matchesSecondWriter(hint,ticket,1,priorLane); };
+			assert(same());
+			const auto reject=[&](auto& member,auto wrong) {
+				const auto saved=member;
+				member=wrong;
+				assert(!same());
+				member=saved;
+				assert(same() && owner.releasable());
+			};
+			reject(image.handle,95u);
+			reject(image.bytes,image.bytes+4096);
+			reject(image.gpuVa,image.gpuVa+4096);
+			reject(image.writable,false);
+			reject(writerView[2].handle,image.handle);
+			reject(writerView[2].gpuVa,image.gpuVa);
+			reject(hint.count,11u);
+			reject(hint.objects,nullptr);
 		} else {
+			memcpy(writerView,list,sizeof(writerView));
+			for (auto& b:writerView) b.storage=nullptr;
 			setup[0].handle=10;
 			setup[0].gpuVa=0x7effdbb000;
 			setup[3].handle=9;

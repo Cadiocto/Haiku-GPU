@@ -1,0 +1,6 @@
+HOST_BOUND_STAGE=PASS old_files=32 new_files=33 refused=8 input_unchanged=1
+BOUND_LIFECYCLE angle=90 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=90 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=0 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+BOUND_LIFECYCLE angle=270 saved_on=1 window=retained first_cpu=1 opens_before=0 race_winner=1 verified_probe=256 model_fill=5760 model_scroll=612801 model_layers=2 cpu_frame=2304000 cpu_partial=5760 owner_return=NOT_RUN panel=NOT_RUN
+HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN

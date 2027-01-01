@@ -1,0 +1,304 @@
+diff --git a/src/servers/app/Desktop.cpp b/src/servers/app/Desktop.cpp
+index 4505c71b9671e5ede8e48618754598e2a66ad7a8..d04d4d76930772747b028d11e812733e3e12c1c5 100644
+--- a/src/servers/app/Desktop.cpp
++++ b/src/servers/app/Desktop.cpp
+@@ -487,0 +488,2 @@ Desktop::~Desktop()
++	if (fWindowInterface != NULL && !StopBoundComposition())
++		debug_printf("app_server TL18 compose_stop unconfirmed=1\n");
+@@ -572,3 +574,5 @@ Desktop::Init()
+-		const bool probe = !configured && fSettings->NoCompositorSetting();
+-		const bool verified = probe && HWInterface()->VerifyDesktopComposition();
+-		if (configured || verified) {
++		// Windows get a drawing engine only at creation. Allocate CPU
++		// window buffers now, but do not touch the frame service here.
++		const bool prepared = (configured || fSettings->NoCompositorSetting())
++			&& HWInterface()->PendingDesktopEpoch() != 0;
++		if (configured || prepared) {
+@@ -579 +583,2 @@ Desktop::Init()
+-				if (verified)
++				if (prepared) {
++					fWindowInterface = HWInterface();
+@@ -581 +586 @@ Desktop::Init()
+-				else
++				} else
+@@ -587,3 +592,3 @@ Desktop::Init()
+-		if (probe) {
+-			debug_printf("app_server TL18 compose_start verified=%d enabled=%d\n",
+-				int(verified), int(fCompositor.IsSet()));
++		if (prepared) {
++			debug_printf("app_server TL18 compose_prepared windows=%d verified=0\n",
++				int(fCompositor.IsSet()));
+@@ -1166,0 +1172,51 @@ Desktop::SetScreenRotation(int32 id, int32 degrees)
++// A display epoch identifies a local mapping, not an authorization.
++// No port message or application setting can invoke the bound probe.
++uint64
++Desktop::PendingCompositionEpoch()
++{
++	AutoWriteLocker windows(fWindowLock);
++	if (!windows.IsLocked() || fCompositionClosed || !fCompositor.IsSet()
++		|| fWindowInterface == NULL || fWindowInterface != HWInterface()
++		|| _IsSafeMode() || (!fSettings->CompositedDesktop() && !fSettings->NoCompositorSetting())
++		|| fDirectScreenLock.LockWithTimeout(0) != B_OK)
++		return 0;
++	const uint64 epoch = IsDirectScreenLocked() ? 0 : fWindowInterface->PendingDesktopEpoch();
++	fDirectScreenLock.Unlock();
++	return epoch;
++}
++
++
++bool
++Desktop::VerifyBoundComposition(uint64 epoch)
++{
++	AutoWriteLocker windows(fWindowLock);
++	if (!windows.IsLocked() || !epoch || fCompositionClosed || !fCompositor.IsSet()
++		|| fWindowInterface == NULL || fWindowInterface != HWInterface()
++		|| _IsSafeMode() || (!fSettings->CompositedDesktop() && !fSettings->NoCompositorSetting())
++		|| fDirectScreenLock.LockWithTimeout(0) != B_OK)
++		return false;
++	const bool ok = !IsDirectScreenLocked()
++		&& fWindowInterface->VerifyDesktopComposition(epoch);
++	fDirectScreenLock.Unlock();
++	return ok;
++}
++
++
++bool
++Desktop::StopBoundComposition()
++{
++	// This is an app_server admission fence only. It cannot certify
++	// kernel STOP, release of the display or a completed CPU repaint.
++	AutoWriteLocker windows(fWindowLock);
++	if (!windows.IsLocked())
++		return false;
++	fCompositionClosed = true;
++	if (fWindowInterface == NULL)
++		return true;
++	if (fWindowInterface != HWInterface() || !fWindowInterface->StopDesktopSubmissions())
++		return false;
++	fWindowInterface = NULL;
++	return true;
++}
++
++
+@@ -3250,0 +3307 @@ Desktop::_PrepareQuit()
++	StopBoundComposition();
+@@ -3423,0 +3481 @@ Desktop::_DispatchMessage(int32 code, BPrivate::LinkReceiver& link)
++			StopBoundComposition();
+diff --git a/src/servers/app/Desktop.h b/src/servers/app/Desktop.h
+index 84c540fa176bcd745b82e85e8b6b03104879c1c7..6cec08a44c6e1a4a9f681c4574e04dc2febdc164 100644
+--- a/src/servers/app/Desktop.h
++++ b/src/servers/app/Desktop.h
+@@ -145,0 +146,6 @@ public:
++			// Internal only. The publisher must have authenticated the live
++			// session and bound this team before verification is requested.
++			uint64				PendingCompositionEpoch();
++			bool				VerifyBoundComposition(uint64 epoch);
++			bool				StopBoundComposition();
++
+@@ -413,0 +420,2 @@ private:
++			::HWInterface*		fWindowInterface = NULL;
++			bool				fCompositionClosed = false;
+diff --git a/src/servers/app/DesktopSettings.cpp b/src/servers/app/DesktopSettings.cpp
+index e4e57cd96e209a3e58f8aa57e9dbcb1dc196abc9..748cc5d70a1bff83f2add1a5de5153f20a8aef23 100644
+--- a/src/servers/app/DesktopSettings.cpp
++++ b/src/servers/app/DesktopSettings.cpp
+@@ -525 +525,4 @@ DesktopSettingsPrivate::Save(uint32 mask)
+-			settings.AddBool("composited desktop", fCompositedDesktop);
++			// A colors/font-only save must not turn a missing preference
++			// into a permanent explicit "off".
++			if (!fNoCompositorSetting)
++				settings.AddBool("composited desktop", fCompositedDesktop);
+@@ -1364,0 +1368,4 @@ LockedDesktopSettings::SetCompositedDesktop(bool composited)
++	// Existing WindowBuffers remain valid on the CPU until restart.
++	// The outer LockedDesktopSettings already owns the window write lock.
++	if (!composited)
++		fDesktop->StopBoundComposition();
+diff --git a/src/servers/app/drawing/BitmapDrawingEngine.cpp b/src/servers/app/drawing/BitmapDrawingEngine.cpp
+index 73f05f1ffd2ee1c7cba6656371e5b401da95aab6..0e2c3f885f956b2c97db71ce4a30435a260cfda3 100644
+--- a/src/servers/app/drawing/BitmapDrawingEngine.cpp
++++ b/src/servers/app/drawing/BitmapDrawingEngine.cpp
+@@ -108,12 +108,2 @@ BitmapDrawingEngine::FillRect(BRect rect, const rgb_color& color)
+-	if (!fHasRendererOffset && fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
+-		&& fBitmap->BitsLength() > 0) {
+-		BRect clipped;
+-		if (GetSingleClippedFillRect(rect, fBitmap->Bounds(), clipped)
+-			&& n150_try_offscreen_solid_fill(fBitmap->Bits(), fBitmap->BitsLength(),
+-				fBitmap->Width(),
+-				fBitmap->Height(), fBitmap->BytesPerRow(), fColorSpace, clipped,
+-				color))
+-			return;
+-	}
+-
+-	// Any unsupported or unqualified request retains the original CPU path.
++	// A temporary bitmap has no bound desktop. Do not open the separate
++	// offscreen service on behalf of an unowned surface in this profile.
+@@ -127,7 +116,0 @@ BitmapDrawingEngine::CopyRect(BRect rect, int32 xOffset, int32 yOffset) const
+-	BRect touched;
+-	if (!fHasRendererOffset && fBitmap.IsSet() && fHWInterface.IsSet() && fColorSpace == B_RGB32
+-		&& fBitmap->BitsLength() > 0
+-		&& n150_try_offscreen_copy(fBitmap->Bits(), fBitmap->BitsLength(),
+-			fBitmap->Width(), fBitmap->Height(), fBitmap->BytesPerRow(),
+-			fColorSpace, rect, xOffset, yOffset, touched))
+-		return touched;
+diff --git a/src/servers/app/drawing/HWInterface.h b/src/servers/app/drawing/HWInterface.h
+index e83e77a0606ca5cc487e1252d7b5bba0830b5d75..dc3c7a75179358f60face71f51931d86544ef4ef 100644
+--- a/src/servers/app/drawing/HWInterface.h
++++ b/src/servers/app/drawing/HWInterface.h
+@@ -195 +195,3 @@ public:
+-	virtual	bool				VerifyDesktopComposition() { return false; }
++	virtual	uint64				PendingDesktopEpoch() { return 0; }
++	virtual	bool				VerifyDesktopComposition(uint64) { return false; }
++	virtual	bool				StopDesktopSubmissions() { return false; }
+diff --git a/src/servers/app/drawing/N150FrameClient.h b/src/servers/app/drawing/N150FrameClient.h
+index 91c3e4f928815c8cf879c7c5f94afc425072df66..5681c8080fb71bede617e2464e202c6ba84ab370 100644
+--- a/src/servers/app/drawing/N150FrameClient.h
++++ b/src/servers/app/drawing/N150FrameClient.h
+@@ -85,0 +86 @@ public:
++	bool stopped() const { return fStopped; }
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+index 9b00fd9114c3d783d9482e312c001f185d8fd842..c8d67f99ac6316676e5052a623b688ceef524960 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.cpp
+@@ -1798,4 +1798,2 @@ desktop_view(RenderingBuffer* buffer)
+-/*!	Before any window is created, prove a nonempty frame through the actual
+-	desktop stream. The kernel admits the publisher only after BCS retirement
+-	and a panel clone. Neither opening the file nor ACQUIRE proves a frame.
+-*/
++// Display write lock and floating overlays lock held. There is no
++// file open, allocation, control, frame, page flip or pixel write here.
+@@ -1803 +1801 @@ bool
+-AccelerantHWInterface::VerifyDesktopComposition()
++AccelerantHWInterface::_CanPrepareDesktop()
+@@ -1805,8 +1803,4 @@ AccelerantHWInterface::VerifyDesktopComposition()
+-#if !defined(N150_DESKTOP_QUALIFY) || N150_DESKTOP_QUALIFY != 1
+-	return false;
+-#else
+-	if (use_fail_safe_video_mode())
+-		return false;
+-	AutoWriteLocker screen(this);
+-	if (!screen.IsLocked() || !IsDoubleBuffered() || fFlipping || fPageFlippingWanted
+-		|| fVerifiedDesktop != 0 || fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
++	if (__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
++		|| !IsDoubleBuffered() || fFlipping || fPageFlippingWanted
++		|| fVerifiedDesktop != 0 || fPendingDesktop != 0
++		|| fDesktopGeneration == 0 || fDesktopGeneration == UINT64_MAX
+@@ -1815,3 +1808,0 @@ AccelerantHWInterface::VerifyDesktopComposition()
+-	BAutolock overlays(fFloatingOverlaysLock);
+-	if (!overlays.IsLocked())
+-		return false;
+@@ -1831,4 +1822,77 @@ AccelerantHWInterface::VerifyDesktopComposition()
+-	// A window gets its drawing engine once. Before creating any window
+-	// at 0 degrees, exercise the prospective quarter-turn geometry on a
+-	// separate logical image. Neither display buffer is borrowed as scratch.
+-	// This proves the running engine only. It never presents or rotates.
++	return fRotation == 0
++		? current.width == panel.width && current.height == panel.height
++		: current.width == N150_FRAME_WIDTH && current.height == N150_FRAME_HEIGHT;
++}
++
++
++uint64
++AccelerantHWInterface::PendingDesktopEpoch()
++{
++#if !defined(N150_DESKTOP_QUALIFY) || N150_DESKTOP_QUALIFY != 1
++	return 0;
++#else
++	if (use_fail_safe_video_mode())
++		return 0;
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked())
++		return 0;
++	BAutolock overlays(fFloatingOverlaysLock);
++	return overlays.IsLocked() && _CanPrepareDesktop() ? fDesktopGeneration : 0;
++#endif
++}
++
++
++bool
++AccelerantHWInterface::StopDesktopSubmissions()
++{
++	// Refuse any new work even if a lock below fails. A false result
++	// still requires a retry before the publisher can claim a drain.
++	__atomic_store_n(&fDesktopClosing, true, __ATOMIC_RELEASE);
++	// Every frame and small-tile route checks this state under the same
++	// lock. Take the display lock first, as in the probe, to serialize
++	// with SetRotation. Keep pending damage and the CPU window surfaces.
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked())
++		return false;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked())
++		return false;
++	fVerifiedDesktop = UINT64_MAX;
++	fPendingDesktop = 0;
++	return true;
++}
++
++
++bool
++AccelerantHWInterface::_DesktopSubmissionAllowed()
++{
++	return !__atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
++		&& fVerifiedDesktop && fVerifiedDesktop != UINT64_MAX
++		&& fVerifiedDesktop == fDesktopGeneration && !fPendingDesktop
++		&& !fFlipping && !fPageFlippingWanted
++		&& !fFrameClient.stopped() && !fFrameClient.traffic().failed;
++}
++
++
++bool
++AccelerantHWInterface::VerifyDesktopComposition(uint64 epoch)
++{
++#if !defined(N150_DESKTOP_QUALIFY) || N150_DESKTOP_QUALIFY != 1
++	return false;
++#else
++	if (use_fail_safe_video_mode())
++		return false;
++	AutoWriteLocker screen(this);
++	if (!screen.IsLocked() || !epoch || epoch != fDesktopGeneration)
++		return false;
++	BAutolock overlays(fFloatingOverlaysLock);
++	if (!overlays.IsLocked() || !_CanPrepareDesktop())
++		return false;
++	// From this point a failed allocation, open or probe is terminal.
++	// Only the fully verified and restored result below can unlock work.
++	fVerifiedDesktop = UINT64_MAX;
++	const auto current = desktop_view(BackBuffer()), panel = desktop_view(FrontBuffer());
++	const auto& t = fFrameClient.traffic();
++
++	// At 0 degrees exercise the future quarter-turn geometry without
++	// writing into either display buffer.
+@@ -1910,3 +1974 @@ AccelerantHWInterface::TryWindowBatch(const n150_render::WindowBatch& batch)
+-	if (fDesktopGeneration && fDesktopGeneration != UINT64_MAX
+-		&& fVerifiedDesktop == fDesktopGeneration && !fPendingDesktop
+-		&& !fFlipping && !fFrameClient.traffic().failed
++	if (_DesktopSubmissionAllowed()
+@@ -1941 +2003,3 @@ AccelerantHWInterface::TryDesktopLayers(RenderingBuffer* buffer,
+-	if (!fFloatingOverlaysLock.IsLocked())
++	if (!fFloatingOverlaysLock.IsLocked() || __atomic_load_n(&fDesktopClosing, __ATOMIC_ACQUIRE)
++		|| !fVerifiedDesktop || fPageFlippingWanted
++		|| fFrameClient.stopped())
+@@ -1998 +2062 @@ AccelerantHWInterface::TryDesktopBatch(RenderingBuffer* buffer, const BRegion& r
+-	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
+@@ -2057 +2121 @@ AccelerantHWInterface::TryDesktopMove(RenderingBuffer* buffer, const BRegion& re
+-	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
+@@ -2102 +2166 @@ AccelerantHWInterface::TryDesktopBlt(RenderingBuffer* buffer, const BRect& r,
+-	if (!overlays.IsLocked() || fFlipping || (fRotation != 90 && fRotation != 270)
++	if (!overlays.IsLocked() || !_DesktopSubmissionAllowed() || (fRotation != 90 && fRotation != 270)
+diff --git a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+index 785899a70d081408d140acf9027cff1348376243..09a097cfd6f201679a793eb810e08b1a75f84eb4 100644
+--- a/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
++++ b/src/servers/app/drawing/interface/local/AccelerantHWInterface.h
+@@ -102 +102,3 @@ public:
+-	virtual	bool				VerifyDesktopComposition() override;
++	virtual	uint64				PendingDesktopEpoch() override;
++	virtual	bool				VerifyDesktopComposition(uint64 epoch) override;
++	virtual	bool				StopDesktopSubmissions() override;
+@@ -225 +227,4 @@ private:
+-			// Zero for the configured path. UINT64_MAX pins the extra path to CPU.
++			bool				fDesktopClosing = false;
++			bool				_CanPrepareDesktop();
++			bool				_DesktopSubmissionAllowed();
++			// Zero before the one-shot probe. UINT64_MAX pins all paths to CPU.

@@ -71,5 +71,15 @@ rm -f SeriesExchange.h server-source.cpp server-source
     python3 -B "$here/series-state.py" "$out" mesa/src/intel/genxml --cold | tee "$out/server16-comparison.txt"
     python3 -B "$here/image-storage.py" "$out" mesa/src/intel/genxml --compare | tee "$out/server16-storage.txt"
     bash "$here/../../../../tests/run002-iris/check-file-traces.sh" "$out" | tee "$out/server16-file-replay.txt"
+    # The final artifact manifest is written after capture. Use a private
+    # list for the in-flight comparison, then discard the temporary copies.
+    (
+        subset=$(mktemp -d "$PWD/roles.XXXXXXXX")
+        trap 'rm -rf -- "$subset"' EXIT
+        cp "$out"/server16-{storage,cold}-renew-{draw,texture}-{1,17}{,-state}.txt "$subset/"
+        (cd "$subset" && sha256sum *.txt > SHA256SUMS)
+        bash "$here/../../../../tests/run002-iris/check-shared-series.sh" "$subset" \
+            | tee "$out/server16-pixels.txt"
+    )
     rm -f SeriesExchange.h server-source.cpp server-source
 )

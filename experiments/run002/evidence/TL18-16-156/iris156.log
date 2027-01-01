@@ -1,0 +1,104 @@
+TL18 after native #156. Linux x86_64, no GPU, no session admission for #6 or later.
+f6c325b94e63f0036624936a6f32bc4856a619a3
+7844bae876795fb8d5e6f9cd22a783548ab16b17
+g++ (Debian 14.2.0-19) 14.2.0
+aed425ea4499cc521409cd69a4e3c6954b06fa841a78866019731ab036a69d3b  ../i45.zip
+Iris #45, 173 internal SHA256 verified. CPU trace.
+BEFORE: baseline LEAD154/check-iris-second.py original oracle (rc=0 means old defect reproduced)
+seed=1 texture=0 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=0 seq=2 modeled_linear=0 modeled_tiled=0
+seed=1 texture=1 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=1 seq=2 modeled_linear=0 modeled_tiled=0
+seed=17 texture=0 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=0 seq=18 modeled_linear=0 modeled_tiled=0
+seed=17 texture=1 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=1 seq=18 modeled_linear=0 modeled_tiled=0
+FIRST_ACCEPTED=4/4 SECOND_REFUSED=4/4 CPU_PREDICATES_ONLY=1 GPU=NOT_RUN
+AFTER: same supplementary probe with only verdict changed to require both frames (historical file unchanged)
+seed=1 texture=0 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=0 seq=2 modeled_linear=1 modeled_tiled=1
+seed=1 texture=1 seq=1 modeled_linear=1 modeled_tiled=1
+seed=1 texture=1 seq=2 modeled_linear=1 modeled_tiled=1
+seed=17 texture=0 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=0 seq=18 modeled_linear=1 modeled_tiled=1
+seed=17 texture=1 seq=17 modeled_linear=1 modeled_tiled=1
+seed=17 texture=1 seq=18 modeled_linear=1 modeled_tiled=1
+FIRST_ACCEPTED=4/4 SECOND_ACCEPTED=4/4 CPU_PREDICATES_ONLY=1 GPU=NOT_RUN
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=address,undefined (shell tests), standalone Python replay flags as shipped
+check-file.sh rc=0, including retained image identity mutations in shared.inc
+PASS Iris shared reader three retired waits, seven invalid dependencies, GPU=NOT_RUN
+PASS Iris shared two contexts 35 submits, three ordered waits, 62 invalid sequences, GPU=NOT_RUN
+PASS RCS file 36272 bytes off stack, device, topology, 39-bit VM, legacy Iris, RCS0 selectors and context chain, GEM, CPU map, EXECBUFFER2, syncobj, GEM_WAIT, BUSY, timestamp, reset, next-batch GEM while pending, deferred close, bounded drain, release retry, 32 modeled receipts, 2 opens, cross-team refusal, stale retained, GPU=NOT_RUN
+PASS Iris VM snapshots, fresh serial, stale ticket and replay refused, 39-bit sparse walk, 1026 PTEs, 18 refusals, 15 table drifts, 256 BOs across 512 GiB, RAM only GPU=NOT_RUN
+PASS Iris shared draw and texture, two contexts, 4x5 RAM jobs, GPU=NOT_RUN
+PASS Iris separate storage, 4x5 additional RAM jobs, 8 mixed readers refused, GPU=NOT_RUN
+PASS Iris D24 3984+360 bytes, 13+4 BOs, Y0 color, depth and PBO 2x16384, mutations refused, RAM only GPU=NOT_RUN
+PASS Iris 2192+360-byte layers and setup, 14+4 BOs, independent 2x16384 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris 3032+360-byte triangle and setup, 14+4 BOs, independent 2x1024 pixel oracle, stale and mutated output refused, RAM only GPU=NOT_RUN
+PASS Iris draw initialization 448+360 bytes, 90 word changes and 5 role refusals, RAM only DRAW=NOT_RUN GPU=NOT_RUN
+PASS Iris render slot 0 request 3, 2464 bytes, 12 BOs, 1316 pages, 7 post-sync fields, refused before LOAD, GPU=NOT_RUN
+PASS Iris repeat metadata, 5 snapshots, 3 standalone short batches refused, 138 word edits, 39 data edits, 18 sync faults, captured commands with synthetic objects, GPU=NOT_RUN
+PASS Iris ioctl 2 opens, 10 RAM jobs, 6 expanded repeats, 24576 words, 324 PTEs, GPU=NOT_RUN
+PASS Iris ioctl -> private desktop queue, 2 opens, 4 RAM jobs, 6144 words, 108 PTEs, GPU=NOT_RUN
+PASS Iris same context full-state repeats, 2 opens, 12 RAM jobs, 30720 words, 396 PTEs, GPU=NOT_RUN
+PASS Iris after fixed draw, descriptor tags 2..5, epoch/STOP/exhaustion/replay refused, GPU=NOT_RUN
+PASS Iris desktop 34 pinned pages, 4 RAM jobs, 2 missing programs refused, 108 PTEs restored, GPU=NOT_RUN
+PASS Iris queue four RAM submissions, 55 retained faults, 12 refused, CSB STOP unbind, 6144 words, GPU=NOT_RUN
+PASS bound Iris render -> compute twice, 6144 words, stale eviction and post-bind drift quarantined, private scrub, simulated GPU writes
+PASS render -> compute binding, 2 crossed slots, 11 predecessor changes, 6 AUX, 5 program drifts, aliases refused, CPU fixture
+PASS four cold Iris contexts 448/744 and 448/768, 61 XML instructions, 289 primary and 41 indirect word edits, 224 AUX bit edits, 3072 SSBO drifts, scratch roles, high PPGTT roots, 36 aliases, 68 drifts, stale replay, 256 final PIPE_CONTROL variants and retained ring, metadata only GPU=NOT_RUN
+PASS bound Iris fine fence and eviction both required before copyback, fixture only
+PASS Iris first pre-LOAD cancellation, full scrub, stale epoch, prior ticket, DMA drift, GPU=NOT_RUN
+PASS Iris private arena 139 pages 36 runs, 73 RO 66 RW, VT-d 4-level plan, 8 refusals, drift, full scrub, reopen and detached retry, RAM only GPU=NOT_RUN
+PASS restricted GEM snapshot 8192 word mutations, 17 layout faults, 9 return paths, 7 client checks, host Picture double only GPU=NOT_RUN
+IRIS_SHARED_RESULT=PASS descriptors=MODEL views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+check-shared-series.sh IRIS45 rc=0, identical private server-series.sh subset replay
+IRIS_SHARED_RESULT=PASS descriptors=MODEL views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+IRIS_SNAPSHOTS=storage-renew jobs=140 pairs=64 BO_permissions=recorded GPU=NOT_RUN
+IRIS_SHARED_RESULT=PASS descriptors=MESA_TRACE views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+IRIS_SNAPSHOTS=cold-renew jobs=140 pairs=64 BO_permissions=recorded GPU=NOT_RUN
+IRIS_SHARED_RESULT=PASS descriptors=MESA_TRACE views=128 second=8 matched_pixels=1120256 resizes=6 refused=4900 images=HOST lease=NOT_RUN GPU=NOT_RUN
+check-file-traces.sh IRIS45 rc=0
+CAPTURED_FILE_REPLAY=PASS traces=8 requests=280 refused=144 malformed=32 MODEL_RETIREMENT=1 COMMAND_VALIDATION=NOT_RUN GPU=NOT_RUN
+LEAD150/check-first-frame.py rc=0
+server16-uncompressed-draw-1 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-draw-17 RO=286 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-uncompressed-texture-1 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-uncompressed-texture-17 RO=309 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-cold-renew-draw-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-draw-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=12
+server16-cold-renew-texture-1 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-cold-renew-texture-17 RO=294 independent_primaryWrites=11110000000000000000000000000000000 seq3_refused=23
+server16-storage-renew-draw-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-draw-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=12 seq5_refused=9
+server16-storage-renew-texture-1 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+server16-storage-renew-texture-17 RO=294 independent_primaryWrites=11111000000000000000000000000000000 seq3_refused=23 seq5_refused=9
+RO_HASHES=3542 PRIMARY_HASHES=420 INDEPENDENT_CALLS=1 GPU=NOT_RUN RETIREMENT=NOT_RUN IDENTITY_AND_FIRST_READER_PIXELS=MODEL
+MUTATIONS_REFUSED=282/282 COLD_SAME_WRITER=4/4 COLD_READER_REFUSED=4/4
+LEAD152/check-history.py rc=0
+server16-storage-renew-draw-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-draw-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-1 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+server16-storage-renew-texture-17 input_hashes=294 writer_history=match wrong_metadata_refused=13 retired=5 first_refused=6 rejection=before_lease release=1 clears=90 GPU=NOT_RUN
+HISTORY=4/4 CHANGES_REFUSED=52/52 WRITER6=NOT_SUBMITTED GPU=NOT_RUN
+Linux g++ -O2 -Wframe-larger-than=4096 -ffreestanding -fno-exceptions -fno-rtti -mno-red-zone -fstack-usage -DN150_DESKTOP_IRIS; not the native stack audit
+new
+experiments/run002/rcs/RcsContext.cpp:1053:20:n150_copy::RcsIrisContext::controlStep frame=8 static
+experiments/run002/rcs/RcsContext.cpp:64:6:bool n150_copy::{anonymous}::contextImage frame=1312 static
+experiments/run002/rcs/RcsContext.cpp:511:6:bool n150_copy::{anonymous}::sharedPixels frame=104 static
+experiments/run002/rcs/RcsContext.cpp:836:6:bool n150_copy::{anonymous}::controlWords frame=160 static
+experiments/run002/rcs/RcsContext.cpp:876:6:bool n150_copy::{anonymous}::primaryWrites frame=368 static
+experiments/run002/rcs/RcsContext.cpp:956:6:bool n150_copy::RcsIrisContext::stage frame=304 dynamic,bounded
+experiments/run002/rcs/RcsContext.cpp:1042:6:bool n150_copy::RcsIrisContext::controlStep frame=224 static
+functions=30 max_frame=1312 nonstatic=4
+old
+experiments/run002/rcs/RcsContext.cpp:926:20:n150_copy::RcsIrisContext::controlStep frame=8 static
+experiments/run002/rcs/RcsContext.cpp:64:6:bool n150_copy::{anonymous}::contextImage frame=1312 static
+experiments/run002/rcs/RcsContext.cpp:467:6:bool n150_copy::{anonymous}::sharedPixels frame=88 static
+experiments/run002/rcs/RcsContext.cpp:709:6:bool n150_copy::{anonymous}::controlWords frame=72 static
+experiments/run002/rcs/RcsContext.cpp:749:6:bool n150_copy::{anonymous}::primaryWrites frame=352 static
+experiments/run002/rcs/RcsContext.cpp:829:6:bool n150_copy::RcsIrisContext::stage frame=288 dynamic,bounded
+experiments/run002/rcs/RcsContext.cpp:915:6:bool n150_copy::RcsIrisContext::controlStep frame=208 static
+functions=27 max_frame=1312 nonstatic=4
+During integration the local test writer metadata array exceeded the 4096-byte host fixture frame limit under ASan (4192). Moved it to static fixture storage. The original limit remains in force.
+No new native execution, GPU, scanout or frame cadence evidence. #6 client lease still denied before submission.

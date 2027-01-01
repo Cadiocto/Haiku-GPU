@@ -40,3 +40,4 @@ fi
 	-I"$d/boot" -I"$d/owner" -I"$d/acpi" -I"$d/pci" \
 	"$t/restricted.cpp" "$d/kernel/NativeCache.cpp" "$d/rcs/RcsStage.cpp" -o "$w/restricted"
 "$w/restricted"
+bash "$t/check-shared-series.sh"

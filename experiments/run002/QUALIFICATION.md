@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Iris · результат второго кадра и поздняя привязка окон
+
+Linux GCC 14.2, SANITIZE=address,undefined, LSan отключён. tests/run002-iris/check-shared-series.sh с №45 и tests/run002-verified-compositor/check.sh с пином OS и --bound, оба rc=0. В каждой из двух серий 1120256 пикселей, 4900 отрицательных проверок. В модели окна 60 комбинаций настроек, 27 отказов, гонка активации, заливка 5760, прокрутка 612801 и обновление CPU после выхода. Логи в evidence/TL18-16-156.
+
+[Вход 9a073dedc8](https://github.com/Cadiocto/Haiku-GPU/commit/9a073dedc82d337db8df0cce7ddbf20607e06e1d)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · N150Player · фаза PCM при 44,1 и 48 кГц
 
 Linux, tests/run002-tl18-desktop/check-direct-native.sh на временной копии, ASan/UBSan и float-cast-overflow, LSan отключён, rc=0. В 32665 блоках проверены 13853592 отсчёта, 270 переходов, по 70 секунд непрерывно и выборочно позиции до суток. Повтор на объединённом дереве дал wrong=0 и span_mismatch=0. См. evidence/TL18-16-156/audio.log и audio-repeat.log.

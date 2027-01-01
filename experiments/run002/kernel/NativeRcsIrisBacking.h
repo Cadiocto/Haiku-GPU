@@ -136,7 +136,7 @@ public:
 			&& job.vm && job.vm==last.vm && job.generation==last.generation
 			&& prior.sequence==4 && last.sequence==4 && last.cookie==prior.cookie
 			&& prior.generation==last.generation && last.root==fPool.tables.device.start
-			&& last.fineSequence==1 && last.sharedScene && last.sharedBo
+			&& last.fineSequence==1 && last.sharedScene && last.sharedImage.present()
 			&& job.sequence==5 && !job.slot && job.previousCookie==prior.cookie;
 	}
 	// Diagnostic predicate only. It never authorizes a submission, mapping
@@ -153,7 +153,8 @@ public:
 			&& j.generation==last.generation && prior.sequence==last.sequence
 			&& prior.cookie && prior.cookie==last.cookie && j.previousCookie==last.cookie
 			&& !j.slot && j.sequence==6 && last.writerRender.bo==writerPrior.bo
-			&& last.writerRender.fence==writerPrior.fence && last.writerRender.value==writerPrior.value;
+			&& last.writerRender.fence==writerPrior.fence && last.writerRender.value==writerPrior.value
+			&& last.sharedImage.matches(j,true);
 	}
 	// The owner must retain the GGTT pages until restore. Keep a value
 	// copy so a temporary description cannot outlive its storage.
@@ -409,7 +410,7 @@ private:
 		const auto& last=fRetired;
 		if (fHaveSetup || !last.cookie || job.previousCookie!=last.cookie
 			|| last.generation!=job.generation || last.reader!=job.context
-			|| last.context==job.context || !last.sharedScene || !last.sharedBo
+			|| last.context==job.context || !last.sharedScene || !last.sharedImage.matches(job,false)
 			|| last.vm!=job.vm || last.root!=fVm.root() || last.sequence!=4
 			|| job.count!=12 || job.bytes!=1288 || job.objects[0].bytes!=131072)
 			return false;

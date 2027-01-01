@@ -42,6 +42,10 @@ run=$repo/experiments/run002
 SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --late \
     | tee "$out/verified-late-host.log"
 grep -q '^HOST_VERIFIED_COMPOSITOR=PASS .* GPU=NOT_RUN$' "$out/verified-late-host.log"
+SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --bound \
+    >"$out/verified-bound-host.log"
+grep -Fxq 'HOST_BOUND_WINDOWS=PASS IOCTL=WRAPPED service=MODEL activation=LOCAL_CALL GPU=NOT_RUN' \
+    "$out/verified-bound-host.log"
 bash "$run/boot/stage-bcs0.sh" "$os"
 python3 -B "$run/boot/stage-live-desktop.py" "$os" "$out/desktop.sha256"
 python3 -B "$run/app_server/stage-desktop-session.py" "$os" "$out/desktop.sha256"
@@ -147,4 +151,28 @@ TL18_PROFILE=1 python3 -B "$run/app_server/verify-desktop-session.py" "$out/app_
 python3 -B "$run/app_server/verify-desktop-run.py" "$out/n150_desktop_run" "$out/app_server" \
     --native-dir "$out" | tee "$out/desktop-pair.txt"
 (cd "$out" && sha256sum --quiet -c desktop-elf.sha256)
+# The original late build above stays independently verified. Compile the
+# delayed-window variant from the same pinned checkout without installing it.
+grep -aFq 'renku/n150/cpu-display/v1' "$out/frame_buffer_console.o"
+grep -aFq 'renku/n150/cpu-display/v1' "$out/kernel_x86_64"
+cp "$out/desktop.sha256" "$out/desktop-bound.sha256"
+python3 -B "$run/app_server/stage-bound-compositor.py" "$os" "$out/desktop-bound.sha256" --stage-bound-windows
+git -C "$os" diff --check
+docker run --rm -i -v "$os:/src" -w /src/generated.x86_64 -e HOME=/tmp -e TERM=dumb -e N150_OWNER="$(id -u):$(id -g)" \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+    "$image" bash -euo pipefail -s <<'BOUND' 2>&1 | tee "$out/container-bound.log"
+trap 'find /src/generated.x86_64 -xdev -type d -exec chown -h "$N150_OWNER" {} +' EXIT
+jam -j4 app_server
+BOUND
+(cd "$os" && sha256sum --quiet -c "$out/desktop-bound.sha256" "$out/console-source.sha256")
+mapfile -t bound < <(find "$root" -name app_server -type f)
+test "${#bound[@]}" = 1
+cp "${bound[0]}" "$out/app_server.bound"
+readelf -h -d "$out/app_server.bound" >"$out/app_server.bound.elf"
+grep -q 'Advanced Micro Devices X86-64' "$out/app_server.bound.elf"
+if grep -Eq 'NEEDED.*\[(libc\.so|libpthread\.so|ld-linux)' "$out/app_server.bound.elf"; then exit 1; fi
+grep -aFq 'app_server TL18 compose_prepared windows=' "$out/app_server.bound"
+if grep -aFq 'app_server TL18 compose_start verified=' "$out/app_server.bound"; then exit 1; fi
+(cd "$out" && sha256sum app_server.bound >bound-elf.sha256 && sha256sum --quiet -c desktop-elf.sha256)
+printf 'NATIVE_BOUND_WINDOWS=PASS ACTIVE_PUBLISHER=NOT_TESTED HW=NOT_RUN\n'
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'

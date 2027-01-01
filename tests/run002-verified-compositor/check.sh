@@ -17,7 +17,14 @@ while read -r hash file; do
     mkdir -p "$work/$(dirname "$file")"
     cp "$os/$file" "$work/$file"
 done < <(awk '{print $1, "headers/"$2}' "$here/../run002-bview/renku-headers.git"; cat "$desk/regions.git")
-python3 -B "$here/prepare.py" "$os" "$work" "${@:2}"
+model_unit=probe.cpp
+if [[ $# == 2 && $2 == --bound ]]; then
+    python3 -B "$here/prepare.py" "$os" "$work" --late
+    python3 -B "$here/prepare-bound.py" "$os" "$work"
+    model_unit=probe-bound.cpp
+else
+    python3 -B "$here/prepare.py" "$os" "$work" "${@:2}"
+fi
 draw="$work/tree/src/servers/app/drawing"
 sed -n '/^status_t transferRegions(/,/^}/p' "$run/kernel/NativeRenderService.cpp" >"$work/transfer.inc"
 cat > "$work/types.h" <<'CPP'
@@ -44,7 +51,7 @@ for unit in "$work"/src/kits/interface/{Rect,Region,RegionSupport}; do
     "$cxx" "${flags[@]}" "${kit[@]}" -c "$unit.cpp" -o "$work/${unit##*/}.o"
 done
 "$cxx" "${flags[@]}" "${kit[@]}" -Wall -Wextra -Werror -Wno-deprecated-copy \
-    -c "$here/probe.cpp" -o "$work/probe.o"
+    -c "$here/$model_unit" -o "$work/probe.o"
 "$cxx" "${flags[@]}" -Wall -Wextra -Werror -I"$work/ports" -no-pie "$work"/*.o "$work/service.cpp" \
     "$draw"/{N150FrameClient,N150TiledRenderer,N150ScreenDamage}.cpp \
     -Wl,--gc-sections,--wrap=open,--wrap=close,--wrap=ioctl -o "$work/model"
