@@ -22,10 +22,24 @@ for tree in src/apps/mediaplayer src/add-ons/media/plugins/ffmpeg src/kits/media
 	cp -R "$os/$tree" "copy/$tree"
 done
 python3 -B "$root/boot/media/stage-direct-video.py" copy >/dev/null
+# Every private rate/gain source is pinned before any app file changes.
+for unit in AudioResampler.cpp AudioResampler.h AudioVolumeConverter.cpp SampleBuffer.h AudioFormatConverter.cpp; do
+    path=src/apps/mediaplayer/media_node_framework/audio/$unit
+    cp "copy/$path" saved-unit
+    printf '\n' >>"copy/$path"
+    if python3 -B "$root/boot/media/stage-direct-app.py" copy >audio-reject.log 2>&1; then
+        echo "accepted modified $unit" >&2
+        exit 1
+    fi
+    grep -Fq "unexpected staged blob $path" audio-reject.log
+    mv saved-unit "copy/$path"
+done
+echo HOST_AUDIO_PIN=PASS rejected=5
 python3 -B "$root/boot/media/stage-direct-app.py" copy >/dev/null
 python3 -B "$tests/check-playback.py" "$os" copy
 python3 -B "$tests/check-player-routes.py" "$os" copy
 python3 -B "$tests/check-playback-trace.py" copy
+bash "$tests/check-audio-phase.sh" copy
 python3 -B "$tests/check-av-session.py" copy
 (cd copy && sha256sum --quiet -c "$tmp/ok/DIRECT-SOURCES.sha256")
 # Exercise the exact staged geometry contract without needing a GPU.

@@ -1,0 +1,333 @@
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp
+@@ -8,0 +9,2 @@
++#include <new>
++#include <stdint.h>
+@@ -9,0 +12 @@
++#include <string.h>
+@@ -69,0 +73,118 @@
++// At normal speed the adapter's input coordinate is absolute. Derive
++// both its integral and fractional parts after every seek or split.
++// Recomputing the fraction from zero for each block changes the sound.
++template<typename Sample>
++static inline Sample
++blend_sample(Sample left, Sample right, uint32 phase, uint32 rate)
++{
++	const int64 sum = (int64)left * (rate - phase) + (int64)right * phase;
++	const int64 half = rate / 2;
++	return (Sample)((sum + (sum < 0 ? -half : half)) / rate);
++}
++
++
++static inline float
++blend_sample(float left, float right, uint32 phase, uint32 rate)
++{
++	return (float)(((double)left * (rate - phase) + (double)right * phase) / rate);
++}
++
++
++template<typename Sample>
++static void
++convert_block(const char* input, char* output, uint32 channels, int64 frames,
++	uint32 phase, uint32 inRate, uint32 outRate)
++{
++	const size_t stride = sizeof(Sample) * channels;
++	for (int64 i = 0; i < frames; i++) {
++		for (uint32 c = 0; c < channels; c++) {
++			const char* from = input + c * sizeof(Sample);
++			Sample a, b;
++			memcpy(&a, from, sizeof(a));
++			if (phase != 0) {
++				memcpy(&b, from + stride, sizeof(b));
++				a = blend_sample(a, b, phase, outRate);
++			}
++			memcpy(output, &a, sizeof(a));
++			output += sizeof(a);
++		}
++		if (i + 1 == frames)
++			break;
++		phase += inRate;
++		input += (phase / outRate) * stride;
++		phase %= outRate;
++	}
++}
++
++
++static status_t
++read_at_normal_speed(AudioReader* source, const media_raw_audio_format& raw,
++	void* buffer, int64 pos, int64 frames, int64 inOffset, int64 outOffset,
++	uint32 inRate, uint32 outRate, char*& input, size_t& capacity)
++{
++	const uint32 channels = raw.channel_count;
++	if (channels == 0 || frames > INT32_MAX / channels
++		|| __builtin_add_overflow(pos, outOffset, &pos) || pos < 0
++		|| pos > INT64_MAX - frames)
++		return B_BAD_VALUE;
++
++	// Split before multiplying. The input and output rates are integral
++	// and at most 1 MHz. The remainder products fit in int64.
++	int64 start;
++	const int64 residual = (pos % outRate) * inRate;
++	const uint32 phase = residual % outRate;
++	const int64 last = phase + (frames - 1) * inRate;
++	const int64 count = last / outRate + 1 + (last % outRate != 0);
++	if (__builtin_mul_overflow(pos / outRate, inRate, &start)
++		|| __builtin_add_overflow(start, residual / outRate, &start)
++		|| __builtin_add_overflow(start, inOffset, &start)
++		|| start < 0 || start > INT64_MAX - count || count > INT32_MAX / channels)
++		return B_BAD_VALUE;
++	if (inRate == outRate)
++		return source->Read(buffer, start, frames);
++
++	// Read just the endpoints which actually contribute to this block.
++	// An integral last position doesn't need the next buffer in the cache.
++	const size_t bytes = raw.format & media_raw_audio_format::B_AUDIO_SIZE_MASK;
++	if (bytes == 0 || size_t(count * channels) > SIZE_MAX / bytes)
++		return B_BAD_VALUE;
++	// ProxyAudioSupplier serializes reads and source replacement under
++	// fSupplierLock. Retain the scratch allocation, never the source
++	// position or samples, across blocks. A failed growth leaves the
++	// previous allocation available to the next small request.
++	const size_t required = count * channels * bytes;
++	if (required > capacity) {
++		char* larger = new (std::nothrow) char[required];
++		if (larger == NULL)
++			return B_NO_MEMORY;
++		delete[] input;
++		input = larger;
++		capacity = required;
++	}
++	status_t status = source->Read(input, start, count);
++	if (status == B_OK) {
++		char* out = static_cast<char*>(buffer);
++		switch (raw.format) {
++			case media_raw_audio_format::B_AUDIO_FLOAT:
++				convert_block<float>(input, out, channels, frames, phase, inRate, outRate);
++				break;
++			case media_raw_audio_format::B_AUDIO_INT:
++				convert_block<int32>(input, out, channels, frames, phase, inRate, outRate);
++				break;
++			case media_raw_audio_format::B_AUDIO_SHORT:
++				convert_block<int16>(input, out, channels, frames, phase, inRate, outRate);
++				break;
++			case media_raw_audio_format::B_AUDIO_UCHAR:
++				convert_block<uint8>(input, out, channels, frames, phase, inRate, outRate);
++				break;
++			case media_raw_audio_format::B_AUDIO_CHAR:
++				convert_block<int8>(input, out, channels, frames, phase, inRate, outRate);
++				break;
++			default:
++				status = B_BAD_VALUE;
++		}
++	}
++	return status;
++}
++
++
+@@ -78 +199,3 @@
+-	fInOffset(0)
++	fInOffset(0),
++	fRateBuffer(NULL),
++	fRateCapacity(0)
+@@ -89 +212,3 @@
+-	fInOffset(0)
++	fInOffset(0),
++	fRateBuffer(NULL),
++	fRateCapacity(0)
+@@ -98,0 +224 @@
++	delete[] fRateBuffer;
+@@ -118,0 +245,23 @@
++	if (frames == 0)
++		return B_OK;
++	const media_raw_audio_format& raw = fFormat.u.raw_audio;
++	const media_raw_audio_format& input = fSource->Format().u.raw_audio;
++	const float from = input.frame_rate;
++	const float to = raw.frame_rate;
++	if (buffer == NULL || frames < 0 || raw.channel_count == 0
++		|| fSource->Format().type != B_MEDIA_RAW_AUDIO || raw.byte_order != input.byte_order
++		|| raw.channel_count != input.channel_count || raw.format != input.format
++		|| !(from > 0 && from <= 1000000 && to > 0 && to <= 1000000))
++		return B_BAD_VALUE;
++	if (raw.format != media_raw_audio_format::B_AUDIO_FLOAT
++		&& raw.format != media_raw_audio_format::B_AUDIO_INT
++		&& raw.format != media_raw_audio_format::B_AUDIO_SHORT
++		&& raw.format != media_raw_audio_format::B_AUDIO_UCHAR
++		&& raw.format != media_raw_audio_format::B_AUDIO_CHAR)
++		return B_BAD_VALUE;
++	if (fTimeScale == 1.0f && from == uint32(from) && to == uint32(to)) {
++		return read_at_normal_speed(fSource, raw, buffer, pos, frames,
++			fInOffset, fOutOffset, uint32(from), uint32(to),
++			fRateBuffer, fRateCapacity);
++	}
++
+@@ -142 +291,2 @@
+-	int32 sampleSize = media_raw_audio_format::B_AUDIO_SIZE_MASK;
++	const size_t sampleSize = fFormat.u.raw_audio.format
++		& media_raw_audio_format::B_AUDIO_SIZE_MASK;
+@@ -144 +294,5 @@
+-	char* inBuffer = new char[sourceFrames * channelCount * sampleSize];
++	if (!sampleSize || uint64(sourceFrames) > SIZE_MAX / channelCount / sampleSize)
++		return B_BAD_VALUE;
++	char* inBuffer = new (std::nothrow) char[sourceFrames * channelCount * sampleSize];
++	if (inBuffer == NULL)
++		return B_NO_MEMORY;
+@@ -146,0 +301 @@
++		delete[] inBuffer;
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp
+@@ -8,0 +9 @@
++#include <stdint.h>
+@@ -23,4 +24,18 @@
+-template<typename SampleType>
+-static void
+-convert(SampleType* buffer, const int32 samples, const float volume,
+-	const float rounding)
++// Controller permits up to 2x gain. A full-scale int32 rounds to 2^31
++// in float even at unity. Clamp signed PCM before narrowing.
++template<typename Sample>
++static inline Sample
++scaled_sample(Sample sample, float volume)
++{
++	const int64 limit = int64(1) << (sizeof(Sample) * 8 - 1);
++	const double value = double(sample) * volume;
++	if (value >= limit - 1)
++		return Sample(limit - 1);
++	if (value <= -limit)
++		return Sample(-limit);
++	return Sample(value < 0 ? value - 0.5 : value + 0.5);
++}
++
++
++static inline uint8
++scaled_sample(uint8 sample, float volume)
+@@ -28,4 +43,8 @@
+-	for (int32 i = 0; i < samples; i++) {
+-		*buffer = (SampleType)(*buffer * volume + rounding);
+-		buffer++;
+-	}
++	return uint8(scaled_sample(int8(int(sample) - 128), volume) + 128);
++}
++
++
++static inline float
++scaled_sample(float sample, float volume)
++{
++	return sample * volume;
+@@ -37,2 +56 @@
+-convert(SampleType* buffer, const int32 frames, const int32 channels,
+-	const float volume1, const float volume2, const float rounding)
++convert(SampleType* buffer, int32 frames, int32 channels, float start, float end)
+@@ -40 +58 @@
+-	float volumeDiff = volume2 - volume1;
++	const float change = end - start;
+@@ -42 +60,2 @@
+-		float volume = volume1 + volumeDiff * (i / (frames - 1));
++		const float volume = start == end || i + 1 == frames ? end
++			: start + change * (float(i) / float(frames - 1));
+@@ -44 +63 @@
+-			*buffer = (SampleType)(*buffer * volume + rounding);
++			*buffer = scaled_sample(*buffer, volume);
+@@ -90,2 +109,8 @@
+-	pos += fOutOffset;
+-
++	if (frames == 0)
++		return B_OK;
++	const auto& format = fSource->Format().u.raw_audio;
++	if (buffer == NULL || frames < 0 || !format.channel_count
++		|| frames > INT32_MAX / format.channel_count
++		|| !(fVolume >= 0 && fVolume <= 2 && fPreviousVolume >= 0 && fPreviousVolume <= 2)
++		|| __builtin_add_overflow(pos, fOutOffset, &pos))
++		return B_BAD_VALUE;
+@@ -93,2 +118 @@
+-	if (fPreviousVolume == 1.0 && fVolume == 1.0) {
+-		TRACE("AudioVolumeConverter::Read() done 2\n");
++	if (ret != B_OK || (fPreviousVolume == 1.0 && fVolume == 1.0))
+@@ -96,4 +119,0 @@
+-	}
+-
+-	int32 channelCount = fFormat.u.raw_audio.channel_count;
+-	int32 samples = frames * channelCount;
+@@ -101,2 +121,2 @@
+-	// apply volume
+-	switch (fSource->Format().u.raw_audio.format) {
++	const int32 channels = format.channel_count;
++	switch (format.format) {
+@@ -104,5 +124 @@
+-			if (fVolume != fPreviousVolume) {
+-				convert((float*)buffer, frames, channelCount,
+-					fPreviousVolume, fVolume, 0.0);
+-			} else
+-				convert((float*)buffer, samples, fVolume, 0.0);
++			convert((float*)buffer, frames, channels, fPreviousVolume, fVolume);
+@@ -111,5 +127 @@
+-			if (fVolume != fPreviousVolume) {
+-				convert((int32*)buffer, frames, channelCount,
+-					fPreviousVolume, fVolume, 0.5);
+-			} else
+-				convert((int32*)buffer, samples, fVolume, 0.5);
++			convert((int32*)buffer, frames, channels, fPreviousVolume, fVolume);
+@@ -118,5 +130 @@
+-			if (fVolume != fPreviousVolume) {
+-				convert((int16*)buffer, frames, channelCount,
+-					fPreviousVolume, fVolume, 0.5);
+-			} else
+-				convert((int16*)buffer, samples, fVolume, 0.5);
++			convert((int16*)buffer, frames, channels, fPreviousVolume, fVolume);
+@@ -124,8 +132,2 @@
+-		case media_raw_audio_format::B_AUDIO_UCHAR: {
+-			// handle this extra, because center != 0
+-			// (also ignores ramping the volume)
+-			uchar* b = (uchar*)buffer;
+-			for (int32 i = 0; i < samples; i++) {
+-				*b = (uchar)(((float)*b - 128) * fVolume + 128.5);
+-				b++;
+-			}
++		case media_raw_audio_format::B_AUDIO_UCHAR:
++			convert((uint8*)buffer, frames, channels, fPreviousVolume, fVolume);
+@@ -133 +134,0 @@
+-		}
+@@ -135,5 +136 @@
+-			if (fVolume != fPreviousVolume) {
+-				convert((int8*)buffer, frames, channelCount,
+-					fPreviousVolume, fVolume, 0.0);
+-			} else
+-				convert((int8*)buffer, samples, fVolume, 0.5);
++			convert((int8*)buffer, frames, channels, fPreviousVolume, fVolume);
+@@ -140,0 +138,2 @@
++		default:
++			return B_BAD_VALUE;
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.h b/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.h
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.h
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.h
+@@ -52,0 +53,5 @@
++			char*				fRateBuffer;
++			size_t				fRateCapacity;
++
++								AudioResampler(const AudioResampler&) = delete;
++			AudioResampler&		operator=(const AudioResampler&) = delete;
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/SampleBuffer.h b/src/apps/mediaplayer/media_node_framework/audio/SampleBuffer.h
+--- a/src/apps/mediaplayer/media_node_framework/audio/SampleBuffer.h
++++ b/src/apps/mediaplayer/media_node_framework/audio/SampleBuffer.h
+@@ -142 +142 @@
+-		return (sample_t)*((char*)fBuffer) / (sample_t)127;
++		return (sample_t)*((int8*)fBuffer) / (sample_t)127;
+@@ -146 +146 @@
+-		*((uchar*)fBuffer) = uchar(value * (sample_t)127);
++		*((int8*)fBuffer) = int8(value * (sample_t)127);
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioFormatConverter.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioFormatConverter.cpp
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioFormatConverter.cpp
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioFormatConverter.cpp
+@@ -9,0 +10 @@
++#include <new>
+@@ -231 +232,3 @@
+-		reformatBuffer = new char[frames * inFrameSize];
++		reformatBuffer = new (std::nothrow) char[frames * inFrameSize];
++		if (reformatBuffer == NULL)
++			return B_NO_MEMORY;
+@@ -234,0 +238,4 @@
++	if (error != B_OK) {
++		delete[] reformatBuffer;
++		return error;
++	}

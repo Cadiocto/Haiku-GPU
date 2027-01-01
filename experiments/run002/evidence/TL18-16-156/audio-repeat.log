@@ -1,0 +1,6 @@
+HOST_PCM_CACHE=PASS stereo_cases=3075 mismatched=0 long_position_cases=1025 long_mismatched=0 sync_refill=48/48 error_reported=1 suffix_intact=1 hits=4096 temporary_list_adds=0 mixer=MOCK speaker=UNMEASURED
+HOST_PLAYBACK_TRACE=PASS transitions=play-pause-seek-resume reopen=1 replay=1 concurrent=2000 overflow=REJECTED prefetch=1 cache_miss=1 mixer=MOCK panel=UNMEASURED
+HOST_PCM_RATE 44100->48000 blocks=16927 samples=7219296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_RATE 48000->44100 blocks=15738 samples=6634296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_PHASE=PASS seconds_per_direction=70 formats=5 seek_24h=sampled stable_reuse=4096 gain=PASS S16_FLOAT=PASS errors=PASS devices=NONE
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN

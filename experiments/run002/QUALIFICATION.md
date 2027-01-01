@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · N150Player · фаза PCM при 44,1 и 48 кГц
+
+Linux, tests/run002-tl18-desktop/check-direct-native.sh на временной копии, ASan/UBSan и float-cast-overflow, LSan отключён, rc=0. В 32665 блоках проверены 13853592 отсчёта, 270 переходов, по 70 секунд непрерывно и выборочно позиции до суток. Повтор на объединённом дереве дал wrong=0 и span_mismatch=0. См. evidence/TL18-16-156/audio.log и audio-repeat.log.
+
+[Вход 88040c19cd](https://github.com/Cadiocto/Haiku-GPU/commit/88040c19cdd53749377a78d51c1e094822571cc2)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Закреплённый снимок RAM и возврат консоли
 
 Повтор из корня проекта через bash tests/run002-gop/run.sh, bash tests/run002-panel/run.sh, python3 tests/run002_bcs0_contract.py и bash tests/run002-tl18/check.sh, Linux x86_64, rc=0. ASan и UBSan, без LSan, отдельно для 14 режимов консоли. Изменение всех байтов источника после первой строки не изменило выдачу снимка. 15 отказов подготовки памяти, блокировка повторного открытия после неудачи удаления. Логи ram*.log в evidence/TL18-16-156. Настоящие страницы, панель и GPU ещё не проверены.

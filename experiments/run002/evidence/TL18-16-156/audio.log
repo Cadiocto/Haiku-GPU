@@ -1,0 +1,43 @@
+RUN002 TL18 audio phase / Linux x86_64 / CPU fixture
+BASE=f6c325b94e63f0036624936a6f32bc4856a619a3
+RENKUOS=1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
+g++ (Debian 14.2.0-19) 14.2.0
+PATCH_SHA256=bc1cb1a7207d017a23eac21e10bbd628f1145c4b42a55ede863b8bfb831a8590
+Only the disposable N150Player overlay changes. Full private app rebuild required.
+The Media Kit type declarations and PCM source are fixtures. Actual staged reader, adapter, resampler, volume, sample, channel and format code compiled. PCM positions and values checked against 128-bit absolute indices.
+ASAN_OPTIONS=detect_leaks=0. LSan not exercised.
+BEFORE: PLAYBACK_FLAGS="-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -no-pie" bash tests/run002-tl18-desktop/check-audio-phase.sh "$pristine_os" rc=1 expected
+HOST_PCM_RATE 44100->48000 blocks=16927 samples=7219296 wrong=7178346 span_mismatch=15925 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_RATE 48000->44100 blocks=15738 samples=6634296 wrong=6585150 span_mismatch=15711 seeks=135 mixer=MOCK speaker=UNMEASURED
+The original private app before this patch and the pristine OS share these five input files. Counts include the deliberately strict signed nearest-rounding checks.
+Additional prior failures. Sanitizer excerpts, including incremental isolation with one converter reverted.
+Signed PCM8 through the unmodified converter, -fsanitize=float-cast-overflow, rc=1
+SampleBuffer.h:146:36: runtime error: -2 is outside the range of representable values of type 'unsigned char'
+Single-frame volume transition from 1 to 0.25, original source, UBSan rc=1
+AudioVolumeConverter.cpp:42:44: runtime error: division by zero
+Conversion of full-scale S32 on volume increase, before integer saturation, -fsanitize=float-cast-overflow, rc=1
+AudioVolumeConverter.cpp:45:44: runtime error: 2.14748e+09 is outside the range of representable values of type 'int'
+Read refusal with S16 input and float mixer, before error propagation from AudioFormatConverter, rc=134 expected
+audio-phase.cpp:272: void sourceConversion(): Assertion `speed.Read(samples, 0, 37) == B_ERROR' failed.
+AFTER: bash tests/run002-tl18-desktop/check-playback-headers.sh "$pristine_os" rc=0
+HOST_MEDIA_HEADERS=PASS gcc=x86_64-linux-gnu-14 units=19 TARGET_LINK=NOT_RUN GPU=NOT_RUN
+AFTER: bash tests/run002-tl18-desktop/check-audio-phase.sh "$staged_private_os" rc=0 (-O2 UBSan float-cast-overflow)
+HOST_PCM_RATE 44100->48000 blocks=16927 samples=7219296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_RATE 48000->44100 blocks=15738 samples=6634296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_PHASE=PASS seconds_per_direction=70 formats=5 seek_24h=sampled stable_reuse=4096 gain=PASS S16_FLOAT=PASS errors=PASS devices=NONE
+AFTER: PLAYBACK_FLAGS="-g -O1 -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -fno-pie -no-pie" bash tests/run002-tl18-desktop/check-direct-native.sh "$staged_live_media_os" rc=0 filtered
+AV_CLOSE_WATCHDOG_HOST=PASS joined=1 blocked=7 helper_error=1 unstarted=1 deadline=ABSOLUTE host_wait=SHORTENED native_ports=NOT_RUN GPU=NOT_RUN
+HOST_AUDIO_PIN=PASS rejected=5
+HOST_PLAYER private=0 audio_minus_video_base_us=100000 buffers=12000 short=2017 crossed_guard=2008 wrong_offset=6983 devices=NONE
+HOST_PLAYER private=1 audio_minus_video_base_us=0 buffers=12000 short=0 crossed_guard=0 wrong_offset=0 devices=NONE
+HOST_PLAYER_ROUTE private=0 stride_first_pts=33333 failed_attempts=2 invalid_audio_rejected=0 registry=MOCK clock=MOCK hardware=NOT_RUN
+HOST_PLAYER_ROUTE private=1 stride_first_pts=0 failed_attempts=1 invalid_audio_rejected=8 registry=MOCK clock=MOCK hardware=NOT_RUN
+HOST_PCM_CACHE=PASS stereo_cases=3075 mismatched=0 long_position_cases=1025 long_mismatched=0 sync_refill=48/48 error_reported=1 suffix_intact=1 hits=4096 temporary_list_adds=0 mixer=MOCK speaker=UNMEASURED
+HOST_PLAYBACK_TRACE=PASS transitions=play-pause-seek-resume reopen=1 replay=1 concurrent=2000 overflow=REJECTED prefetch=1 cache_miss=1 mixer=MOCK panel=UNMEASURED
+HOST_PCM_RATE 44100->48000 blocks=16927 samples=7219296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_RATE 48000->44100 blocks=15738 samples=6634296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_PHASE=PASS seconds_per_direction=70 formats=5 seek_24h=sampled stable_reuse=4096 gain=PASS S16_FLOAT=PASS errors=PASS devices=NONE
+AV_CLOSE_WATCHDOG_HOST=PASS joined=1 blocked=7 helper_error=1 unstarted=1 deadline=ABSOLUTE host_wait=SHORTENED native_ports=NOT_RUN GPU=NOT_RUN
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN
+70 contiguous seconds of stereo float per direction plus four integer formats and seeks. Positions up to 24h and past 2^53 sampled. No 24h wall-clock test. Non-unit playback retains legacy phase; signed-byte check additionally exercises 1.5x.
+GPU=NOT_RUN PANEL=UNMEASURED SPEAKER=UNMEASURED physical_A_V_drift=UNMEASURED

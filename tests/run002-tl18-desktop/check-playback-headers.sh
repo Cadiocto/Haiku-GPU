@@ -59,7 +59,7 @@ for file in "$work"/src/kits/media/{MediaRoster,PluginManager}.cpp; do
 done
 objects=()
 
-for unit in MainApp Controller VideoView playlist/PlaylistItem playlist/FilePlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier supplier/MediaFileTrackSupplier supplier/MediaTrackVideoSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,video/VideoProducer,video/VideoConsumer}; do
+for unit in MainApp Controller VideoView playlist/PlaylistItem playlist/FilePlaylistItem supplier/ProxyAudioSupplier supplier/MediaTrackAudioSupplier supplier/MediaFileTrackSupplier supplier/MediaTrackVideoSupplier media_node_framework/{NodeManager,PlaybackManager,audio/AudioProducer,audio/AudioReader,audio/AudioFormatConverter,audio/AudioAdapter,audio/AudioResampler,audio/AudioVolumeConverter,video/VideoProducer,video/VideoConsumer}; do
     obj="$tmp/${unit##*/}.o"
     "$cxx" "${flags[@]}" -c "$app/$unit.cpp" -o "$obj"
     objects+=("$obj")

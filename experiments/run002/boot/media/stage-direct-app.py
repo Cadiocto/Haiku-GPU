@@ -21,6 +21,11 @@ PIN = {
     APP+"media_node_framework/NodeManager.h": "9f1b8f51507d55523b96499458f39704e6fce38ab257e441b983b8dc0da460d7",
     APP+"media_node_framework/PlaybackManager.cpp": "459b146c04488c26662af3354fd8e90c8c357dc2a669139984dd10ae82deac5e",
     APP+"media_node_framework/PlaybackManager.h": "91213a7b2d3976ec429d38a7ab82d958bcbd609e898bc1a291adc6a089d2b337",
+    APP+"media_node_framework/audio/AudioFormatConverter.cpp": "00f670bb0b089c128bebbc16822d215bdc09fb2de965cf1918b28afb7b2a119d",
+    APP+"media_node_framework/audio/SampleBuffer.h": "e430d32cc4261b07b1bc1861d94e2ce5e39ec39cfe039e8ad9094d76181d4baa",
+    APP+"media_node_framework/audio/AudioResampler.h": "b16abee8129da16dd10f7aca12c882575cadce55d9a2aaf1ceea392b6cd64869",
+    APP+"media_node_framework/audio/AudioResampler.cpp": "25d363801cbb4d03919650740e5bb7b2788a1d7615a84db263ccc4aa8f0582c5",
+    APP+"media_node_framework/audio/AudioVolumeConverter.cpp": "38111756d52b83745edcc7e3b04c1235cc4b2697ad8b09d55f22bb6d256d0998",
     APP+"media_node_framework/audio/AudioProducer.cpp": "381185444a155465e56ca395f4dff8150e106f4c30e569677fb1648048e44fcf",
     APP+"media_node_framework/audio/AudioProducer.h": "6fa8a3fa9a5437085576f203a793efc9773a857a766ed0378e480d390ad2c964",
     APP+"media_node_framework/video/VideoConsumer.cpp": "ccd2544401902213cfa163742544b9318c936c0809902ec6611a5e54f192b40e",
@@ -127,6 +132,9 @@ def stage(root):
     routes = apply[:-1]+[str(HERE/"private-routes.patch")]
     subprocess.run(routes+["--check"], check=True)
     subprocess.run(routes, check=True)
+    audio = apply[:-1]+[str(HERE/"private-audio.patch")]
+    subprocess.run(audio+["--check"], check=True)
+    subprocess.run(audio, check=True)
     # Verify the exact post-route source before the terminal lifecycle patch.
     terminal_pin = {
         APP+"Controller.cpp": "0ae3e35fb4ecb92b0231d42e27210cb98f14a81f529c690396da1a9485de0162",
