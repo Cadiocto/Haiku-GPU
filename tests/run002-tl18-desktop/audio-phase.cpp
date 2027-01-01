@@ -63,12 +63,12 @@ struct Source : AudioReader {
 // no incremental phase or local block cursor in common with the converter.
 struct Point {
     int64 left;
-    unsigned fraction, rate;
-    Point(int64 output, unsigned from, unsigned to, int64 offset = 0) : rate(to)
+    uint64 fraction, rate;
+    Point(int64 output, uint64 from, uint64 to, int64 offset = 0) : rate(to)
     {
         const __int128 absolute = __int128(output) * from;
         left = int64(absolute / to) + offset;
-        fraction = unsigned(absolute % to);
+        fraction = uint64(absolute % to);
     }
     template<class T> T value(unsigned c) const {
         const double a = sample<T>(left, c);
@@ -287,7 +287,6 @@ sourceConversion()
 static void
 signedByteSpeed()
 {
-    // At non-unit speed the legacy interpolator still uses SampleBuffer.
     // The negative values of signed PCM must never convert via unsigned char.
     Source<int8> track(format(48000, Raw::B_AUDIO_CHAR));
     AudioResampler speed(&track, 48000, 1.5f);
@@ -296,7 +295,7 @@ signedByteSpeed()
     for (unsigned n = 0; n < 16; ++n) {
         const Point point(n, 3, 2);
         for (unsigned c = 0; c < 2; ++c)
-            assert(std::abs(int(out[2*n + c]) - point.value<int8>(c)) <= 1);
+            assert(out[2*n + c] == point.value<int8>(c));
     }
     track.status = B_ERROR;
     assert(speed.Read(out, 16, 16) == B_ERROR);
@@ -325,6 +324,9 @@ gain()
     assert(volume.Read(out, 0, INT64_MAX) == B_BAD_VALUE);
 }
 
+#include "schedule.inc"
+#include "audio-speed.h"
+
 int main()
 {
     bool valid = true;
@@ -339,6 +341,9 @@ int main()
         t.report(from, to);
         valid &= t.ok();
     }
+    for (int fps : {24,30,60}) valid &= intervals::check(fps);
+    valid &= speedCases(44100,48000);
+    valid &= speedCases(48000,44100);
     if (!valid) return 1;
     Totals unity;
     timeline<float>(unity, 48000, 48000, Raw::B_AUDIO_FLOAT, 2, 1);
@@ -347,6 +352,8 @@ int main()
     faults();
     sourceConversion();
     signedByteSpeed();
+    speedFaults();
+    intervals::duration();
     gain();
     peaks<int32>(Raw::B_AUDIO_INT);
     peaks<int16>(Raw::B_AUDIO_SHORT);

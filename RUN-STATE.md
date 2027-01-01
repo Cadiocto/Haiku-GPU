@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · N150Player · фаза звука и границы повторов
+
+[Регрессии звука](experiments/run002/evidence/TL18-16-156/pcm-interval.log) на Linux прошли. Для 24, 30 и 60 кадр/с ошибок на границах и при разбиении 44,1 кГц не найдено. Результат на микшере ноутбука и фактический дрейф A/V неизвестны.
+
+[Вход 1282b26f63](https://github.com/Cadiocto/Haiku-GPU/commit/1282b26f6396c777d0727ddf1a234c51583535dc)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · Связка NativeDisplayOwner v9, RAM и службы рендера
 
 [11 проверок владельца](experiments/run002/evidence/TL18-16-156/v9-final.log) и [28 возвратов службы](experiments/run002/evidence/TL18-16-156/v9-service-summary.log) прошли на модели. Запускать SANITIZE=address,undefined bash tests/run002-panel/check-ram-owner.sh и N150_TEST_RAM_OWNER=1 bash tests/run002-tl18/check.sh. Нужен фактический вызов app_server через файл панели.

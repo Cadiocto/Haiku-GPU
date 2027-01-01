@@ -50,6 +50,7 @@ cat >"$tmp/ByteOrder.h" <<'CPP'
 enum { B_ANY_TYPE, B_INT16_TYPE, B_INT32_TYPE, B_FLOAT_TYPE, B_SWAP_ALWAYS };
 inline void swap_data(type_code, void*, size_t, int) { abort(); }
 CPP
+python3 -B "$here/audio-interval.py" "$app" "$tmp/schedule.inc"
 read -r -a flags <<< "${PLAYBACK_FLAGS:--fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all}"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -fno-strict-aliasing -O2 \
     -I"$tmp" -I"$audio" "${flags[@]}" "$here/audio-phase.cpp" \

@@ -6,31 +6,42 @@ diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp 
 +#include <stdint.h>
 @@ -9,0 +12 @@
 +#include <string.h>
-@@ -69,0 +73,118 @@
-+// At normal speed the adapter's input coordinate is absolute. Derive
+@@ -36 +39,29 @@
+-template<typename Buffer>
++// The output coordinate is absolute even across a seek. Derive
 +// both its integral and fractional parts after every seek or split.
 +// Recomputing the fraction from zero for each block changes the sound.
 +template<typename Sample>
 +static inline Sample
-+blend_sample(Sample left, Sample right, uint32 phase, uint32 rate)
++blend_sample(Sample left, Sample right, uint64 phase, uint64 rate)
 +{
-+	const int64 sum = (int64)left * (rate - phase) + (int64)right * phase;
++	// Both signed endpoints may be INT32_MIN. Keep the weighted sum
++	// signed, including on the rare path for wide binary ratios.
++	if (rate > UINT32_MAX) {
++		const __int128 sum = (__int128)left * (rate - phase)
++			+ (__int128)right * phase;
++		const __int128 half = rate / 2;
++		return (Sample)((sum + (sum < 0 ? -half : half)) / rate);
++	}
++	const int64 sum = (int64)left * int64(rate - phase) + (int64)right * int64(phase);
 +	const int64 half = rate / 2;
-+	return (Sample)((sum + (sum < 0 ? -half : half)) / rate);
++	return (Sample)((sum + (sum < 0 ? -half : half)) / int64(rate));
 +}
 +
 +
 +static inline float
-+blend_sample(float left, float right, uint32 phase, uint32 rate)
++blend_sample(float left, float right, uint64 phase, uint64 rate)
 +{
 +	return (float)(((double)left * (rate - phase) + (double)right * phase) / rate);
 +}
 +
 +
 +template<typename Sample>
-+static void
+@@ -38,2 +69,32 @@
+-resample_linear(void* _inBuffer, void* _outBuffer, uint32 channelCount,
+-	double inFrameRate, double outFrameRate, int32 frames)
 +convert_block(const char* input, char* output, uint32 channels, int64 frames,
-+	uint32 phase, uint32 inRate, uint32 outRate)
++	uint64 phase, uint64 inRate, uint64 outRate)
 +{
 +	const size_t stride = sizeof(Sample) * channels;
 +	for (int64 i = 0; i < frames; i++) {
@@ -47,17 +58,73 @@ diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp 
 +		}
 +		if (i + 1 == frames)
 +			break;
-+		phase += inRate;
-+		input += (phase / outRate) * stride;
-+		phase %= outRate;
++		const uint64 next = phase + inRate;
++		input += (next / outRate) * stride;
++		phase = next % outRate;
 +	}
 +}
 +
 +
++// Use the actual binary float scale, not a decimal approximation. The
++// product of two finite positive float significands fits in double.
++// Doubling only adjusts the exponent. Each term must fit in 63 bits
++// so phase + numerator fits in a 64-bit unsigned integer.
++static bool
++sample_ratio(float from, float to, float scale, uint64& numerator,
++	uint64& denominator)
+@@ -41,24 +102,16 @@
+-	typedef double sample_t;
+-	Buffer inBuffer(_inBuffer);
+-	Buffer outFrameBuf(_outBuffer);
+-	for (sample_t outFrame = 0; outFrame < frames; outFrame++) {
+-		// time of the out sample
+-		sample_t outTime = outFrame / outFrameRate;
+-		// first in frame
+-		int64 inFrame = int64(outTime * inFrameRate);
+-		// time of the first and the second in frame
+-		sample_t inTime1 = (sample_t)inFrame / inFrameRate;
+-		sample_t inTime2 = (sample_t)(inFrame + 1) / inFrameRate;
+-		// differences between the out frame time and the in frame times
+-		sample_t timeDiff1 = outTime - inTime1;
+-		sample_t timeDiff2 = inTime2 - outTime;
+-		sample_t timeDiff = timeDiff1 + timeDiff2;
+-		// pointer to the first and second in frame
+-		Buffer inFrameBuf1 = inBuffer + inFrame * channelCount;
+-		Buffer inFrameBuf2 = inFrameBuf1 + channelCount;
+-		for (uint32 c = 0; c < channelCount;
+-			 c++, inFrameBuf1++, inFrameBuf2++, outFrameBuf++) {
+-			// sum weighted according to the distance to the respective other
+-			// in frame
+-			outFrameBuf.WriteSample((timeDiff2 * inFrameBuf1.ReadSample()
+-				+ timeDiff1 * inFrameBuf2.ReadSample()) / timeDiff);
++	if (scale == 1 && from == uint32(from) && to == uint32(to)) {
++		numerator = uint32(from);
++		denominator = uint32(to);
++		return true;
++	}
++	double step = double(from) * scale;
++	double base = to;
++	const double limit = double(uint64(1) << 63);
++	while (step < limit && base < limit) {
++		const uint64 a = uint64(step);
++		const uint64 b = uint64(base);
++		if (step == a && base == b) {
++			const uint64 common = gcd(a, b);
++			numerator = a / common;
++			denominator = b / common;
++			return true;
+@@ -65,0 +119,2 @@
++		step *= 2;
++		base *= 2;
+@@ -66,0 +122,84 @@
++	return false;
++}
++
++
 +static status_t
-+read_at_normal_speed(AudioReader* source, const media_raw_audio_format& raw,
++read_at_rate(AudioReader* source, const media_raw_audio_format& raw,
 +	void* buffer, int64 pos, int64 frames, int64 inOffset, int64 outOffset,
-+	uint32 inRate, uint32 outRate, char*& input, size_t& capacity)
++	uint64 inRate, uint64 outRate, bool reverse, char*& input, size_t& capacity)
 +{
 +	const uint32 channels = raw.channel_count;
 +	if (channels == 0 || frames > INT32_MAX / channels
@@ -65,18 +132,30 @@ diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp 
 +		|| pos > INT64_MAX - frames)
 +		return B_BAD_VALUE;
 +
-+	// Split before multiplying. The input and output rates are integral
-+	// and at most 1 MHz. The remainder products fit in int64.
-+	int64 start;
-+	const int64 residual = (pos % outRate) * inRate;
-+	const uint32 phase = residual % outRate;
-+	const int64 last = phase + (frames - 1) * inRate;
-+	const int64 count = last / outRate + 1 + (last % outRate != 0);
-+	if (__builtin_mul_overflow(pos / outRate, inRate, &start)
-+		|| __builtin_add_overflow(start, residual / outRate, &start)
-+		|| __builtin_add_overflow(start, inOffset, &start)
-+		|| start < 0 || start > INT64_MAX - count || count > INT32_MAX / channels)
++	// Reverse playback reads the ascending interval whose first point
++	// is the exclusive output end mapped backwards. Use mathematical
++	// floor even at fractional coordinates, then reverse once on success.
++	if (reverse)
++		pos += frames;
++	// The N150 private target is x86_64. A 63 by 63 bit product
++	// fits even after adding the signed input offset.
++	const __int128 scaled = (__int128)pos * inRate;
++	uint64 phase = uint64(scaled % outRate);
++	__int128 first = scaled / outRate;
++	if (reverse) {
++		first = -first;
++		if (phase != 0) {
++			first--;
++			phase = outRate - phase;
++		}
++	}
++	first += inOffset;
++	const __int128 last = phase + (__int128)(frames - 1) * inRate;
++	const __int128 span = 1 + (last + outRate - 1) / outRate;
++	if (first < 0 || first > INT64_MAX - span || span > INT32_MAX / channels)
 +		return B_BAD_VALUE;
++	const int64 start = int64(first);
++	const int64 count = int64(span);
 +	if (inRate == outRate)
 +		return source->Read(buffer, start, frames);
 +
@@ -122,22 +201,28 @@ diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp 
 +		}
 +	}
 +	return status;
-+}
-+
-+
-@@ -78 +199,3 @@
+@@ -78 +217,3 @@
 -	fInOffset(0)
 +	fInOffset(0),
 +	fRateBuffer(NULL),
 +	fRateCapacity(0)
-@@ -89 +212,3 @@
+@@ -89 +230,3 @@
 -	fInOffset(0)
 +	fInOffset(0),
 +	fRateBuffer(NULL),
 +	fRateCapacity(0)
-@@ -98,0 +224 @@
+@@ -98,0 +242 @@
 +	delete[] fRateBuffer;
-@@ -118,0 +245,23 @@
+@@ -119,9 +263,20 @@
+-	// calculate position and frames in the source data
+-	int64 sourcePos = ConvertToSource(pos);
+-	int64 sourceFrames = ConvertToSource(pos + frames) - sourcePos;
+-	// check the frame counts
+-	if (sourceFrames == frames) {
+-		TRACE("AudioResampler::Read() done2\n");
+-		return fSource->Read(buffer, sourcePos, sourceFrames);
+-	}
+-	if (sourceFrames == 0) {
 +	if (frames == 0)
 +		return B_OK;
 +	const media_raw_audio_format& raw = fFormat.u.raw_audio;
@@ -155,25 +240,72 @@ diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioResampler.cpp 
 +		&& raw.format != media_raw_audio_format::B_AUDIO_UCHAR
 +		&& raw.format != media_raw_audio_format::B_AUDIO_CHAR)
 +		return B_BAD_VALUE;
-+	if (fTimeScale == 1.0f && from == uint32(from) && to == uint32(to)) {
-+		return read_at_normal_speed(fSource, raw, buffer, pos, frames,
-+			fInOffset, fOutOffset, uint32(from), uint32(to),
-+			fRateBuffer, fRateCapacity);
-+	}
-+
-@@ -142 +291,2 @@
--	int32 sampleSize = media_raw_audio_format::B_AUDIO_SIZE_MASK;
-+	const size_t sampleSize = fFormat.u.raw_audio.format
-+		& media_raw_audio_format::B_AUDIO_SIZE_MASK;
-@@ -144 +294,5 @@
--	char* inBuffer = new char[sourceFrames * channelCount * sampleSize];
-+	if (!sampleSize || uint64(sourceFrames) > SIZE_MAX / channelCount / sampleSize)
++	if (!__builtin_isfinite(fTimeScale) || frames > INT32_MAX / raw.channel_count)
 +		return B_BAD_VALUE;
-+	char* inBuffer = new (std::nothrow) char[sourceFrames * channelCount * sampleSize];
-+	if (inBuffer == NULL)
-+		return B_NO_MEMORY;
-@@ -146,0 +301 @@
-+		delete[] inBuffer;
++	if (fTimeScale == 0) {
+@@ -129 +283,0 @@
+-		TRACE("AudioResampler::Read() done3\n");
+@@ -132,46 +286,9 @@
+-	// check, if playing backwards
+-	bool backward = false;
+-	if (sourceFrames < 0) {
+-		sourceFrames = -sourceFrames;
+-		sourcePos -= sourceFrames;
+-		backward = true;
+-	}
+-
+-	// we need at least two frames to interpolate
+-	sourceFrames += 2;
+-	int32 sampleSize = media_raw_audio_format::B_AUDIO_SIZE_MASK;
+-	uint32 channelCount = fFormat.u.raw_audio.channel_count;
+-	char* inBuffer = new char[sourceFrames * channelCount * sampleSize];
+-	error = fSource->Read(inBuffer, sourcePos, sourceFrames);
+-	if (error != B_OK) {
+-		TRACE("AudioResampler::_ReadLinear() done4\n");
+-		return error;
+-	}
+-	double inFrameRate = fSource->Format().u.raw_audio.frame_rate;
+-	double outFrameRate = (double)fFormat.u.raw_audio.frame_rate
+-		/ (double)fTimeScale;
+-	// choose the sample buffer to be used
+-	switch (fFormat.u.raw_audio.format) {
+-		case media_raw_audio_format::B_AUDIO_FLOAT:
+-			resample_linear< FloatSampleBuffer<double> >(inBuffer, buffer,
+-				channelCount, inFrameRate, outFrameRate, (int32)frames);
+-			break;
+-		case media_raw_audio_format::B_AUDIO_INT:
+-			resample_linear< IntSampleBuffer<double> >(inBuffer, buffer,
+-				channelCount, inFrameRate, outFrameRate, (int32)frames);
+-			break;
+-		case media_raw_audio_format::B_AUDIO_SHORT:
+-			resample_linear< ShortSampleBuffer<double> >(inBuffer, buffer,
+-				channelCount, inFrameRate, outFrameRate, (int32)frames);
+-			break;
+-		case media_raw_audio_format::B_AUDIO_UCHAR:
+-			resample_linear< UCharSampleBuffer<double> >(inBuffer, buffer,
+-				channelCount, inFrameRate, outFrameRate, (int32)frames);
+-			break;
+-		case media_raw_audio_format::B_AUDIO_CHAR:
+-			resample_linear< CharSampleBuffer<double> >(inBuffer, buffer,
+-				channelCount, inFrameRate, outFrameRate, (int32)frames);
+-			break;
+-	}
+-	// reverse the frame order if reading backwards
+-	if (backward)
++	const bool reverse = fTimeScale < 0;
++	const float speed = reverse ? -fTimeScale : fTimeScale;
++	uint64 numerator, denominator;
++	if (!sample_ratio(from, to, speed, numerator, denominator))
++		return B_BAD_VALUE;
++	status_t result = read_at_rate(fSource, raw, buffer, pos, frames,
++		fInOffset, fOutOffset, numerator, denominator, reverse,
++		fRateBuffer, fRateCapacity);
++	if (result == B_OK && reverse)
+@@ -179,3 +296 @@
+-	delete[] inBuffer;
+-	TRACE("AudioResampler::Read() done\n");
+-	return B_OK;
++	return result;
 diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp
 --- a/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp
 +++ b/src/apps/mediaplayer/media_node_framework/audio/AudioVolumeConverter.cpp

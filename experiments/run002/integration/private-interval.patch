@@ -1,0 +1,61 @@
+diff --git a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+--- a/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
++++ b/src/apps/mediaplayer/media_node_framework/PlaybackManager.cpp
+@@ -780,0 +781,4 @@
++	// Stop at the first discontinuity even when there is no explicit
++	// state change, e.g. a loop wrapping inside one mixer buffer.
++	if (endOfInterval)
++		endFrame = startFrame;
+@@ -836,2 +840,5 @@
+-			xStartTime = PlaylistTimeForFrame(xStartFrame)
+-				+ startTime - TimeForFrame(startFrame);
++			// A contiguous run has a constant frame displacement.
++			// Convert the displacement once. Subtracting separately
++			// truncated timestamps would make it jitter by a microsecond.
++			xStartTime = startTime
++				+ PlaylistTimeForFrame(xStartFrame - startFrame);
+@@ -852,2 +859,3 @@
+-			xEndTime = PlaylistTimeForFrame(xEndFrame)
+-				- startTime + TimeForFrame(startFrame);
++			// The reverse run instead has a constant sum of positions.
++			xEndTime = PlaylistTimeForFrame(xEndFrame + startFrame)
++				- startTime;
+@@ -1548,0 +1557,2 @@
++	else
++		index = 0; // a one-frame range always names that frame
+diff --git a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp b/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
+--- a/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
++++ b/src/apps/mediaplayer/supplier/ProxyAudioSupplier.cpp
+@@ -185,2 +185,16 @@
+-			fAudioResampler.SetInOffset(
+-				_AudioFrameForTime(interval->x_start_time));
++			// Quantize the constant displacement of a unit-speed run
++			// separately from its output cursor. At 44100 Hz and 24 fps
++			// an odd frame displacement is a half sample. Rounding the
++			// sum at each pull picks different samples for different
++			// buffer sizes. In reverse the source end is exclusive.
++			const int64 cursor = _AudioFrameForTime(startTime) + framesRead;
++			int64 first;
++			if (interval->speed == 1) {
++				first = cursor + _AudioFrameForTime(
++					interval->x_start_time - interval->start_time);
++			} else if (interval->speed == -1) {
++				first = _AudioFrameForTime(interval->x_end_time
++					+ interval->start_time) - cursor - framesToRead;
++			} else
++				first = _AudioFrameForTime(interval->x_start_time);
++			fAudioResampler.SetInOffset(first);
+@@ -344 +358,4 @@
+-	memset(buffer, 0, (char*)_SkipFrames(buffer, frames) - (char*)buffer);
++	const bool unsignedPCM = Format().u.raw_audio.format
++		== media_raw_audio_format::B_AUDIO_UCHAR;
++	memset(buffer, unsignedPCM ? 128 : 0,
++		(char*)_SkipFrames(buffer, frames) - (char*)buffer);
+diff --git a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
+--- a/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
++++ b/src/apps/mediaplayer/media_node_framework/audio/AudioProducer.cpp
+@@ -881 +881,3 @@
+-		memset(buffer->Data(), 0, buffer->SizeUsed());
++		const bool unsignedPCM = fOutput.format.u.raw_audio.format
++			== media_raw_audio_format::B_AUDIO_UCHAR;
++		memset(buffer->Data(), unsignedPCM ? 128 : 0, buffer->SizeUsed());

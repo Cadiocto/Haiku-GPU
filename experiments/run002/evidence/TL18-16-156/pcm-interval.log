@@ -1,0 +1,15 @@
+AV_CLOSE_WATCHDOG_HOST=PASS joined=1 blocked=7 helper_error=1 unstarted=1 deadline=ABSOLUTE host_wait=SHORTENED native_ports=NOT_RUN GPU=NOT_RUN
+HOST_PCM_CACHE=PASS stereo_cases=3075 mismatched=0 long_position_cases=1025 long_mismatched=0 sync_refill=48/48 error_reported=1 suffix_intact=1 hits=4096 temporary_list_adds=0 mixer=MOCK speaker=UNMEASURED
+HOST_PLAYBACK_TRACE=PASS transitions=play-pause-seek-resume reopen=1 replay=1 concurrent=2000 overflow=REJECTED prefetch=1 cache_miss=1 mixer=MOCK panel=UNMEASURED
+HOST_PCM_RATE 44100->48000 blocks=16927 samples=7219296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_RATE 48000->44100 blocks=15738 samples=6634296 wrong=0 span_mismatch=0 seeks=135 mixer=MOCK speaker=UNMEASURED
+HOST_AV_INTERVAL fps=24 video_pts=72 states=8 samples_48k=144000 bad_video=0 bad_samples=0 bad_pull=0 bad_u8_pause=0 split_44100=0 bad_mute=0 devices=NONE decode=NOT_RUN
+HOST_AV_INTERVAL fps=30 video_pts=90 states=8 samples_48k=144000 bad_video=0 bad_samples=0 bad_pull=0 bad_u8_pause=0 split_44100=0 bad_mute=0 devices=NONE decode=NOT_RUN
+HOST_AV_INTERVAL fps=60 video_pts=180 states=8 samples_48k=144000 bad_video=0 bad_samples=0 bad_pull=0 bad_u8_pause=0 split_44100=0 bad_mute=0 devices=NONE decode=NOT_RUN
+HOST_PCM_SPEED scales=13 paused_blocks=560 caller=AudioResampler HOST_PCM_RATE 44100->48000 blocks=7280 samples=4463680 wrong=0 span_mismatch=0 seeks=52 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_SPEED scales=13 paused_blocks=560 caller=AudioResampler HOST_PCM_RATE 48000->44100 blocks=7280 samples=4463680 wrong=0 span_mismatch=0 seeks=52 mixer=MOCK speaker=UNMEASURED
+HOST_PCM_SPEED_ERRORS=PASS invalid=4 negative_start=1 reverse_error=1 pause=1 wide_S32=1
+HOST_PCM_DURATION cases=20 finite_tail=PASS rates=2 scales=5
+HOST_PCM_PHASE=PASS seconds_per_direction=70 formats=5 seek_24h=sampled stable_reuse=4096 gain=PASS S16_FLOAT=PASS errors=PASS devices=NONE
+AV_CLOSE_WATCHDOG_HOST=PASS joined=1 blocked=7 helper_error=1 unstarted=1 deadline=ABSOLUTE host_wait=SHORTENED native_ports=NOT_RUN GPU=NOT_RUN
+DIRECT_NATIVE_STAGING=PASS IMMUTABLE=PASS ELF_POLICY=PASS HOST_ONLY=1 NATIVE_COMPILE=NOT_RUN

@@ -151,6 +151,19 @@ def stage(root):
     terminal = apply[:-1]+[str(HERE/"private-terminal.patch")]
     subprocess.run(terminal+["--check"], check=True)
     subprocess.run(terminal, check=True)
+    # Interval fixes apply to the exact post-playback sources.
+    interval_pin = {
+        APP+"media_node_framework/PlaybackManager.cpp": "ef4cde077f27b644adc0ca9e5ce5c58923e35600c5f1fe99004e12b2cc98936c",
+        APP+"supplier/ProxyAudioSupplier.cpp": "5d5ce46b44433c5ae72751557d33b28a2a9aaf1c679d376c8ae542a1be05f379",
+        APP+"media_node_framework/audio/AudioProducer.cpp": "2da13ed37c677290b4464a9dd6636e98b22dc3b1f27b0f50d3ab9c4bd1aaac6d",
+    }
+    for name, digest in interval_pin.items():
+        path = root / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError("unexpected A/V interval blob " + name)
+    interval = apply[:-1]+[str(HERE/"private-interval.patch")]
+    subprocess.run(interval+["--check"], check=True)
+    subprocess.run(interval, check=True)
     print("DIRECT_APP_STAGING=PASS PRIVATE_KIT=1 SYSTEM_HANDLERS=0")
 
 

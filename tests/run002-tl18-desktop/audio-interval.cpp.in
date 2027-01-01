@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+// Media-server locks and nodes are replaced, timing arithmetic is extracted
+// from the staged application. A frame index represents a 1920x1080 PTS.
+// No scanout, decode or audio device is emulated.
+namespace intervals {
+using std::swap;
+using std::max;
+using std::min;
+using std::nothrow;
+#define TRACE(...) ((void)0)
+#define ERROR(...) ((void)0)
+const int B_TIMED_OUT = -3, B_BAD_DATA = -4;
+// Use the staged supplier's end-of-track rule before reading the in-range
+// part. A source constant of one makes the exact last interpolation visible.
+struct FiniteTrack : AudioReader {
+    int64 fCountFrames;
+    explicit FiniteTrack(unsigned rate)
+        : AudioReader(format(rate,Raw::B_AUDIO_FLOAT)), fCountFrames(rate*3+17) {}
+    bigtime_t InitialLatency() const override { return 0; }
+    status_t Read(void* buffer,int64 pos,int64 frames) override {
+        // @tail@
+        assert(frames >= 0 && (frames == 0 || pos+frames <= fCountFrames));
+        std::fill_n(static_cast<float*>(buffer),frames*2,1.0f);
+        return B_OK;
+    }
+};
+static void duration() {
+    unsigned cases = 0;
+    for (unsigned from : {44100u,48000u}) {
+        const unsigned to = from == 44100 ? 48000 : 44100;
+        FiniteTrack source(from);
+        AudioResampler reader(&source,to);
+        for (auto scale : {std::pair<int,int>{1,2},{5,4},{3,2},{2,1},{1,1}}) {
+            reader.SetTimeScale(float(scale.first)/scale.second);
+            const int64 a = from*scale.first, b = to*scale.second;
+            const auto end = (source.fCountFrames*b + a-1)/a;
+            for (int chunk : {1,513}) {
+                float samples[1026];
+                for (int64 pos = end-chunk; pos <= end+chunk; pos += chunk) {
+                    assert(reader.Read(samples,pos,chunk) == B_OK);
+                    for (int n = 0; n < chunk; ++n) {
+                        const int64 left = source.fCountFrames*b - (pos+n)*a;
+                        const float value = left >= b ? 1 : left <= 0 ? 0 : float(double(left)/b);
+                        assert(samples[2*n] == value && samples[2*n+1] == value);
+                    }
+                }
+                ++cases;
+            }
+        }
+    }
+    std::printf("HOST_PCM_DURATION cases=%u finite_tail=PASS rates=2 scales=5\n",cases);
+}
+
+struct BAutolock { explicit BAutolock(int) {} };
+struct BList {
+    std::vector<void*> items;
+    bool IsEmpty() const { return items.empty(); }
+    int32 CountItems() const { return int32(items.size()); }
+    bool AddItem(void* item) { items.push_back(item); return true; }
+    void* ItemAt(int32 pos) const { return pos >= 0 && pos < CountItems() ? items[pos] : nullptr; }
+    void* RemoveItem(int32 pos) {
+        void* item = items.at(pos);
+        items.erase(items.begin()+pos);
+        return item;
+    }
+};
+// @modes@
+struct PlaybackManager {
+    struct PlayingState;
+    float fFrameRate;
+    BList fStates;
+    explicit PlaybackManager(int fps) : fFrameRate(fps) {}
+    bigtime_t reported = -1;
+    status_t LockWithTimeout(int) const { return B_OK; }
+    void Unlock() {}
+    void SetCurrentAudioTime(bigtime_t when) { reported = when; }
+    // @clock@
+};
+// @methods@
+struct ProxyAudioSupplier {
+    int fSupplierLock = 1;
+    bool fSupplier = true;
+    AudioResampler fAudioResampler;
+    PlaybackManager* fPlaybackManager;
+    ProxyAudioSupplier(PlaybackManager& map, AudioReader* source)
+        : fAudioResampler(source,source->Format().u.raw_audio.frame_rate), fPlaybackManager(&map) {}
+    const media_format& Format() const { return fAudioResampler.Format(); }
+    int64 _AudioFrameForTime(bigtime_t) const;
+    status_t GetFrames(void*, int64, bigtime_t, bigtime_t);
+    void _ReadSilence(void*,int64) const;
+    void _ReverseFrames(void*,int64) const;
+    void* _SkipFrames(void*,int64) const;
+    status_t render(void* dst,int64 fFramesSent,int64 frameCount) {
+        const struct { media_format format; } fOutput{Format()};
+        // @audio@
+        const auto status = GetFrames(dst,frameCount,startTime,endTime);
+        assert(fPlaybackManager->reported == endTime);
+        return status;
+    }
+};
+// @proxy@
+
+struct State {
+    int activate, start, end, frame, direction;
+    int at(int n) const {
+        const int length = end - start + 1;
+        const int x = frame - start + direction * (n - activate);
+        return start + ((x % length) + length) % length;
+    }
+};
+static const State windows[] = {
+    {0, 0, 400, 0, 1}, {7, 0, 400, 7, 0}, {10, 0, 400, 47, 1},
+    {18, 3, 5, 3, 1}, {33, 23, 23, 23, 1}, {38, 9, 13, 13, -1},
+    {53, 0, 400, 7, 0}, {61, 0, 400, 3, 1}
+};
+static const State& windowAt(int n) {
+    unsigned i = 0;
+    while (i+1 < std::size(windows) && windows[i+1].activate <= n) ++i;
+    return windows[i];
+}
+
+static int failedSupply(unsigned type) {
+    const struct { media_format format; } fOutput{format(48000,type)};
+    struct Empty {
+        status_t InitCheck() const { return B_OK; }
+        status_t GetFrames(void*,int64,bigtime_t,bigtime_t) { return B_ERROR; }
+    } empty, *fSupplier = &empty;
+    struct Buffer {
+        uint8 bytes[32];
+        void* Data() { return bytes; }
+        size_t SizeUsed() const { return sizeof(bytes); }
+    } test, *buffer = &test;
+    memset(test.bytes,77,sizeof(test.bytes));
+    const int64 frameCount = 16;
+    const bigtime_t startTime = 0, endTime = 333;
+    bool supplied = false;
+    // @silence@
+    assert(!supplied);
+    int wrong = 0;
+    for (uint8 b : test.bytes)
+        wrong += b != (fOutput.format.u.raw_audio.format == Raw::B_AUDIO_UCHAR ? 128 : 0);
+    return wrong;
+}
+
+static bool check(int fps) {
+    PlaybackManager manager(fps);
+    PlaybackManager::PlayingState states[std::size(windows)];
+    for (unsigned i = 0; i < std::size(windows); ++i) {
+        const State& w = windows[i];
+        auto& state = states[i];
+        state.activation_frame = w.activate;
+        state.play_mode = w.direction > 0 ? MODE_PLAYING_FORWARD
+            : w.direction < 0 ? MODE_PLAYING_BACKWARD : MODE_PLAYING_PAUSED_FORWARD;
+        state.loop_mode = LOOPING_RANGE;
+        state.start_frame = w.start;
+        state.end_frame = w.end;
+        state.current_frame = w.frame;
+        state.range_index = w.frame - w.start;
+        state.looping_enabled = true;
+        manager.fStates.AddItem(&state);
+    }
+    const int duration = fps * 3;
+    int badVideo = 0, badAudio = 0, badStatus = 0, badPause = 0, changes = 0;
+    for (int64 fFrame = 0; fFrame < duration; ++fFrame) {
+        const auto* fManager = &manager;
+        bigtime_t performanceTime, nextPerformanceTime;
+        int32 playingDirection;
+        int64 playlistFrame;
+        // @video@
+        const auto& w = windowAt(fFrame);
+        changes += newPlayingState;
+        badVideo += playlistFrame != w.at(fFrame) || playingDirection != w.direction
+            || newPlayingState != (w.activate == fFrame)
+            || performanceTime != fFrame * 1000000 / fps
+            || nextPerformanceTime != (fFrame + 1) * 1000000 / fps;
+    }
+    assert(changes == int(std::size(windows)));
+    const int per = 48000/fps;
+    for (int chunk : {1, 479, 512, 1024, 4096}) {
+        Source<float> source(format(44100, Raw::B_AUDIO_FLOAT));
+        AudioAdapter adapter(&source,format(48000, Raw::B_AUDIO_FLOAT));
+        AudioVolumeConverter volume(&adapter,1.0f);
+        ProxyAudioSupplier proxy(manager, &volume);
+        std::vector<float> out(chunk*2+2);
+        // Single-frame pulls straddle transitions, larger buffers cover
+        // the entire transfer, sometimes multiple wraps within one pull.
+        for (int pos = 0; pos < duration*per; pos += chunk) {
+            if (chunk == 1 && pos%per > 3 && pos%per < per-4) continue;
+            const auto count = min(chunk,duration*per-pos);
+            std::fill(out.begin(),out.end(),77);
+            const auto status = proxy.render(out.data()+1,pos,count);
+            assert(out[0] == 77 && out[2*count+1] == 77);
+            if (status != B_OK) { ++badStatus; continue; }
+            for (int i = 0; i < count; ++i) {
+                const auto n = (pos+i)/per, inFrame = (pos+i)%per;
+                const auto& w = windowAt(n);
+                const auto sampleIndex = w.at(n)*per+(w.direction < 0 ? per-1-inFrame : inFrame);
+                const Point p(sampleIndex,44100,48000);
+                for (int c = 0; c < 2; ++c) {
+                    const auto value = w.direction ? p.value<float>(c) : 0;
+                    badAudio += out[1+2*i+c] != value;
+                }
+            }
+        }
+    }
+    // A 44.1 kHz mixer at 24 fps crosses a video boundary halfway
+    // through an audio period. Splitting a pull cannot change the PCM.
+    int split = 0;
+    {
+        Source<float> source(format(48000, Raw::B_AUDIO_FLOAT));
+        AudioAdapter adapter(&source,format(44100, Raw::B_AUDIO_FLOAT));
+        AudioVolumeConverter volume(&adapter,1.0f);
+        ProxyAudioSupplier proxy(manager, &volume);
+        constexpr int length = 44100*3;
+        std::vector<float> reference(2*length);
+        const bool available = proxy.render(reference.data(),0,length) == B_OK;
+        if (!available) { ++badStatus; split = -1; }
+        for (int chunk : {1,479,512,1024,4096}) {
+            if (!available) break;
+            std::vector<float> out(chunk*2+2);
+            for (int pos = 0; pos < length; pos += chunk) {
+                const auto count = min(chunk,length-pos);
+                std::fill(out.begin(),out.end(),77);
+                const auto status = proxy.render(out.data()+1,pos,count);
+                assert(out[0] == 77 && out[2*count+1] == 77);
+                if (status != B_OK) { ++badStatus; continue; }
+                for (int i = 0; i < count*2; ++i)
+                    split += out[1+i] != reference[pos*2+i];
+            }
+        }
+    }
+    Source<uint8> unsignedTrack(format(48000, Raw::B_AUDIO_UCHAR));
+    ProxyAudioSupplier pause(manager,&unsignedTrack);
+    uint8 muted[32]{};
+    assert(pause.render(muted, 7*per, 16) == B_OK && !unsignedTrack.reads);
+    for (const auto value : muted) badPause += value != 128;
+    const int badMute = failedSupply(Raw::B_AUDIO_UCHAR) + failedSupply(Raw::B_AUDIO_CHAR);
+    std::printf("HOST_AV_INTERVAL fps=%d video_pts=%d states=%d samples_48k=%d "
+        "bad_video=%d bad_samples=%d bad_pull=%d bad_u8_pause=%d split_44100=%d bad_mute=%d "
+        "devices=NONE decode=NOT_RUN\n",fps,duration,changes,duration*per,
+        badVideo,badAudio,badStatus,badPause,split,badMute);
+    return !(badVideo || badAudio || badStatus || badPause || split || badMute);
+}
+
+#undef TRACE
+#undef ERROR
+#undef SUPPORT_SPEED_CHANGES
+} // namespace intervals
