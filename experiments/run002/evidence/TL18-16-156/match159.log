@@ -1,0 +1,2 @@
+AV_VLD_HOST=PASS model=1 frames=3780 views=3600 paired=3600 yuv=CPU_REFERENCE mixer=MOCK clock=MOCK altered=8 wrong_route=3 VCS=NOT_RUN
+AV_VLD_MATCH=PASS frames=150..3749 matched=3600 chronology_rejected=3 synthetic_delay_us=550+200 repeats=2 missing=3 unaligned=UNRESOLVED scanout=UNMEASURED

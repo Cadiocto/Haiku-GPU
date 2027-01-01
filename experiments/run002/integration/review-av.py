@@ -425,6 +425,64 @@ def vld_route(lines, rows, pid, *, complete=True):
                 engine_verdict="NONE", model=any(line.startswith("VLD_MODEL ") for line in lines))
 
 
+
+def vld_delivery(rows, coverage):
+    """Match pixel IDs at sync with copies completed before bitmap staging.
+
+    The trace orders events even when system_time() has not ticked. Compare
+    local samples only, never output-clock timestamps against system_time().
+    Counts at staging are trace positions, not decoder queue occupancy.
+    """
+    begin = next(r.pts for r in rows if r.type == "RATE_START")
+    frames, shown = [], []
+    to_stage, to_sync, total, ahead = [], [], [], []
+    stage = None
+    for r in rows:
+        if r.type == "VLD_FRAME":
+            # The same serial copy callback samples system_time() again
+            # before returning to the decoder.
+            require(not frames or frames[-1].local <= r.observed, "VLD copy clock regression")
+            frames.append(r)
+        elif begin <= r.pts < begin+60000000:
+            if r.type == "BITMAP_STAGE":
+                stage, count = r, len(frames)
+            elif r.type == "VIEW_SYNC":
+                # minute() checks PTS, call/return, extent and clock.
+                require(stage is not None and 0 <= r.detail < count,
+                        "VLD image not available before bitmap staging")
+                frame = frames[r.detail]
+                require(frame.local <= stage.local, "bitmap predates VLD copy")
+                shown.append(r.detail)
+                to_stage.append(stage.local-frame.observed)
+                to_sync.append(r.local-stage.local)
+                total.append(r.local-frame.observed)
+                ahead.append(count-r.detail-1)
+                stage = None
+    out = dict(scope="VIEW_SYNC", status="UNRESOLVED", views=len(shown),
+               repeat_views=len(shown)-len(set(shown)),
+               copy_to_stage_us=playback.stats(to_stage),
+               stage_to_sync_record_us=playback.stats(to_sync),
+               copy_to_sync_record_us=playback.stats(total),
+               later_copies_before_stage=playback.stats(ahead))
+    if coverage["status"] != "COUNTED":
+        return out
+    first, end = coverage["first_id"], coverage["last_id"]+1
+    # ID window, not a window of wall-clock timestamps. A copy may have
+    # completed during preroll or after the last in-window presentation.
+    selected = frames[first:end]
+    visible = len({v for v in shown if first <= v < end})
+    require(visible == coverage["distinct_ids"] and visible <= len(selected)
+            and end-first == coverage["expected"], "VLD coverage mismatch")
+    out.update(status="COUNTED", first_id=first, last_id=end-1, expected=end-first,
+               copied_ids=len(selected), shown_ids=visible,
+               copied_not_shown_ids=len(selected)-visible,
+               not_copied_ids=end-first-len(selected),
+               outside_window_views=coverage["outside_window"],
+               copy_interval_us=playback.stats([b.observed-a.observed
+                                               for a, b in zip(selected, selected[1:])]))
+    return out
+
+
 def evaluate_capture(text, fps=0, *, vld=False):
     require(fps in (0, 24, 30, 60), "invalid private A/V rate")
     require(not vld or fps == 60, "VLD requires the private 60 fps capture")
@@ -469,6 +527,8 @@ def evaluate_capture(text, fps=0, *, vld=False):
         out["worker"] = vld_route(lines, rows, pid)
     if fps:
         observed, out["analysis"] = minute(rows, clock, fps)
+        if vld:
+            out["analysis"]["vld_delivery"] = vld_delivery(rows, out["analysis"]["frames"])
     else:
         observed = measure(rows, clock)
     reported = dict(zip(fields, map(int, totals[0].groups())))

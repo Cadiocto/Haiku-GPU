@@ -161,6 +161,7 @@ for executable in player unexported; do
     "${CXX:-g++}" "${flags[@]}" -no-pie -I"$player" "$tests/direct-player.cpp" \
         "${export_arg[@]}" ./plugin.so -o "$executable"
 done
+./player --producer-failure
 flags+=(-idirafter "$tests/../run002-mock" -I"$here/../app_server" -I"$here/../rcs"
     -I"$here" -I"$here/libva" -I"$here/../render")
 "${CXX:-g++}" "${flags[@]}" -fPIC -shared "$here/libva/renku_iHD.cpp" -Wl,--wrap=ioctl -o renku_iHD_drv_video.so

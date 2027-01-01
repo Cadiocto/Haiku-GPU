@@ -1,3 +1,9 @@
+## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · от копии AVC до подготовки bitmap и Sync
+
+Локальный FFmpeg 6.1.5 a44ab442 с патчами проекта, dav1d 1.5.1 и частным libva. Пройдены check-direct-native.sh, N150_TEST_COPY=only и N150_TEST_VLD_MINUTE=only. Новая запись и исходный av60-model.log.xz совпадают по 3600 парам. Включены ASan/UBSan, detect_leaks=0. Повтор и ограничения в app_server/DIRECT-PLAYER-RU.md.
+
+[Вход 065775474e](https://github.com/Cadiocto/Haiku-GPU/commit/065775474e2778169dccad3096afe4f23f1f825c)
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · окно N150 GPU Test и дочерние процессы
 
 Повтор из корня `python3 -B tests/run002-tl18-desktop/window-launch/check.py`. Пять случаев пройдены в Linux с ASan+UBSan, detect_leaks=0. В журнале window-launch.log видна фактическая последовательность. Нативная [№159](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53128610537) продолжает сборку.

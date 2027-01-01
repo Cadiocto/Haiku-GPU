@@ -28,3 +28,6 @@ fi
 wait "$decoder"
 grep -E '^(N150_AV_|N150_MEDIAKIT |VLD_MODEL |COPY_V3 )' vld.log
 python3 -B "$tests/check-vld-minute.py" vld.log
+if [[ -n ${N150_VLD_EVIDENCE:-} ]]; then
+    (set -C; cat vld.log > "$N150_VLD_EVIDENCE")
+fi

@@ -81,6 +81,7 @@ static unsigned min_c(unsigned a,unsigned b) { return a<b ? a:b; }
 static void clear_uncovered(uint8*,media_video_display_info,media_video_display_info) { abort(); }
 enum { B_MEDIA_SEEK_CLOSEST_BACKWARD=1 };
 struct Track {
+	int failRead=0, failedReads=0;
 	int64_t last=-1,position=0;
 	FILE* trace=nullptr;
 	~Track() { if (trace) assert(!fclose(trace)); }
@@ -102,6 +103,15 @@ struct Track {
 	}
 	status_t ReadFrames(void* data,int64_t* count,media_header* h) {
 		assert(*count==1);
+		if (failRead) {
+			assert(++failedReads==1);
+			if (failRead==2) {
+				int64_t delay=0;
+				assert(n150_player_claim_v2(data,&delay)==n150_direct::Deliver);
+			}
+			*count=0;
+			return n150_direct::streamFailure;
+		}
 		h->start_time=frame(data);
 		assert(h->start_time>last && (position || !h->start_time));
 		if (getenv("N150_FRACTIONAL"))
@@ -137,7 +147,8 @@ struct ProxyVideoSupplier {
 	int fSupplierLock=0;
 	int64_t fProcessingLatency=0;
 	status_t FillBuffer(int64_t,void*,const media_raw_video_format&,bool,bool&);
-	void DeleteCaches() { abort(); }
+	unsigned clears=0;
+	void DeleteCaches() { assert(supplier.track.failRead && ++clears==1); }
 };
 #include "supplier.inc"
 static int SendBuffer(Buffer*,int,int) { abort(); }
@@ -154,11 +165,20 @@ static void produce(Clock* clock,Buffer* buffer,ProxyVideoSupplier* fSupplier,un
 	Header header{clock->origin ? Clock::stamp(playlistFrame):system_time()+500,buffer->storage.size()};
 	const auto due=clock->RealTimeFor(header.start_time,0);
 	Header* h=&header;
+	// Extract one iteration, including the terminal stream-failure break.
+	status_t result=B_OK;
+	bool running=true;
+	do {
 #include "producer.inc"
-	if (!claimed && timeline) fprintf(stderr,"missed direct claim current=%lld wanted=%u drops=%d\n",
-		(long long)fSupplier->supplier.CurrentFrame(),playlistFrame,droppedFrames);
-	assert(claimed && wasCached && err==B_OK);
-	if (clock->origin) clock->sample(due);
+		assert(!fSupplier->supplier.track.failRead);
+		if (!claimed && timeline) fprintf(stderr,"missed direct claim current=%lld wanted=%u drops=%d\n",
+			(long long)fSupplier->supplier.CurrentFrame(),playlistFrame,droppedFrames);
+		assert(claimed && wasCached && err==B_OK);
+		if (clock->origin) clock->sample(due);
+	} while (false);
+	if (fSupplier->supplier.track.failRead) {
+		assert(!running && result==n150_direct::streamFailure && !previousDirect);
+	} else assert(running && result==B_OK);
 }
 static void setup(int profile,bool ten,int count)
 {
@@ -168,6 +188,22 @@ static void setup(int profile,bool ten,int count)
 #include "timeline.inc"
 int main(int argc,char** argv)
 {
+	if (argc==2 && !strcmp(argv[1],"--producer-failure")) {
+		for (int mode:{1,2}) {
+			Buffer buffer{};
+			memset(buffer.Data(),0xa5,buffer.storage.size());
+			const auto before=buffer.storage;
+			Clock clock;
+			ProxyVideoSupplier supplier;
+			supplier.supplier.track.failRead=mode;
+			produce(&clock,&buffer,&supplier,0);
+			assert(supplier.supplier.track.failedReads==1 && supplier.clears==1);
+			assert(!n150_direct::current && !supplier.supplier.CurrentFrame());
+			assert(buffer.recycled==1 && before==buffer.storage);
+		}
+		puts("PASS producer failure before/after claim: one recycle, no send, no advance");
+		return 0;
+	}
 	assert(argc==4);
 	if (!strcmp(argv[1],"--cpu")) {
 		checkSoftware(argv[2],argv[3]);
