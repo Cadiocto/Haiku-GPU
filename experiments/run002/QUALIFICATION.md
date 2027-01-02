@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · №160 нативный комплект управления RAM
+
+NATIVE160 PASS (101 выходов, 328 Direct, 2+18 staged RAM, 17 BUILD; 4 app_server manifests 32/33/34/36 и 5 panel/5 report/1 console восстановлены). HOST_RAM_SUITE 79 PASS; RAM_RETURN 6/73/79/4 PASS; NATIVE_RAM_PAIR, NATIVE_PANEL_CONTROL linked, installed=0, HW=NOT_RUN. Direct private closure pass, SYSTEM_SYMBOLS=DEFERRED_TO_ISO. [Доказательства](evidence/TL18-LEAD159/DOT-NATIVE160-RU.md). No Live, physical, timing or GPU pass.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · RAM · восстановление ярлыка
 
 HOST_RAM_LAUNCHER PASS partial_retry=2 collisions_refused=3 missing_cmp_refused=1 boot_activation=0, 79 исходных архивов, 6/73/79/4 возврат, COPY_REPLAY PASS. Native/Live и наличие cmp в точном образе NOT_RUN. Никаких GPU квитанций. [Отчёт](evidence/TL18-LEAD159/DOT-LAUNCHER-RU.md).

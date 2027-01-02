@@ -1,0 +1,4 @@
+N150-native-components-157 sha256+CRC+source=OK manifests=14 records=96 Direct_sources=328
+N150-native-components-158 sha256+CRC+source=OK manifests=15 records=98 Direct_sources=328
+N150-native-components-159 sha256+CRC+source=OK manifests=10 records=85 Direct_sources=328
+Integrity only. Native jobs 155 and 159 failed. GPU=NOT_RUN
