@@ -5,6 +5,7 @@ from hashlib import sha256
 import lzma
 from pathlib import Path
 import re
+import runpy
 import subprocess as sp
 import sys
 import tempfile
@@ -47,6 +48,47 @@ REPORT = (b'N150_STATS', b'N150_PACING ', b'N150_SCREEN ', b'N150_COPIES ', b'N1
           b'pbo-begin', b'pbo-pair', b'pbo-both', b'depth.log', b'present.log',
           b'RESULTS.tsv', b'mixed.log', b'mixed-kernel.log', b'/boot/home/Desktop/N150-Results.zip')
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
+CAPTURE = ROOT/'kernel/live-capture-bcs0.sh'
+BOOTSCRIPT = Path('data/config/boot/UserBootscript')
+RAM_PROGRAMS = {
+    'servers/app_server': (b'n150.tl18.panel', b'application/x-vnd.RenkuOS-N150Panel'),
+    'bin/n150_desktop_run': (b'--start-desktop', b'--stop-desktop', b'--retained-active', b'--retained-returned'),
+    'add-ons/kernel/drivers/bin/intel_extreme_n150_candidate':
+        (b'N150_RAM_FRAME ', b'N150 app_server RAM', b'ram_clone', b'ram_start', b'ram_bind', b'ram_stop', b'ram_resume'),
+}
+RAM_REPORT = (b'activate.log', b'restore.log', b'returnview.log', b'keepactive.log', b'keepback.log')
+
+
+def ram_pair():
+    # Use the same input/output pins as the native staging and host replay.
+    stage = runpy.run_path(str(APP/'stage-ram-suite.py'))['stage']
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)/'pair'
+        stage(folder)
+        return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+def capture(ram=False):
+    return ram_pair()['live-capture-bcs0.sh'] if ram else CAPTURE.read_bytes()
+
+
+def ram_boot(root, va, pair):
+    path = root/BOOTSCRIPT
+    old = va.regular(path)
+    prefix, marker, tail = old.partition(b'# CP37D_BCS0_CAPTURE_BEGIN')
+    va.require(va.sha(prefix) == va.closure.INPUTS[va.closure.BOOTSCRIPT]
+               and marker + tail == capture().rstrip()+b'\n'
+               and old.count(marker) == 1, 'unexpected RAM boot input')
+    return path, prefix+pair['live-capture-bcs0.sh'].rstrip()+b'\n'
+
+
+def ram_files(candidate, va, pair):
+    va.require(set(pair) == {'live-capture-bcs0.sh','N150-Run.sh'}, 'incomplete RAM pair')
+    with tempfile.TemporaryDirectory() as work:
+        launch = Path(work)/'N150-Run.sh'
+        launch.write_bytes(pair['N150-Run.sh'])
+        return files_for_launcher(candidate, va, launch)
+
 
 
 def av_clip(fps=25):
@@ -77,7 +119,9 @@ def verify_av(assets, tree, owners, va):
         print(f'N150_AV_ASSET=PASS FPS={fps} SHA256={digest} HDA=STOCK HMULTI=STOCK PCM=STOCK OUTPUT=UNMEASURED')
 
 
-def files(candidate, va):
+def files(candidate, va, ram=False):
+    if ram:
+        return ram_files(candidate, va, ram_pair())
     return files_for_launcher(candidate, va, APP/'N150-Run.sh')
 
 
@@ -103,8 +147,15 @@ def install_report(check, va):
         f.write('Application '+HELPER+' : N150SuiteReport.cpp : libroot.so [ TargetLibstdc++ ] ;\n')
 
 
-def install(root, candidate, check, va):
-    payload = files(candidate, va)
+def install(root, candidate, check, va, ram=False):
+    # The boot script and launcher are selected together. Never allow a
+    # previous capture tail to be silently combined with RAM data.
+    if ram:
+        pair = ram_pair()
+        boot, body = ram_boot(root, va, pair)
+        payload = ram_files(candidate, va, pair)
+    else:
+        payload = files(candidate, va)
     dest = root/'data/system/data/n150-test-files'
     va.require(dest.resolve() == dest and not dest.is_symlink(), 'suite directory')
     dest.mkdir()
@@ -115,7 +166,9 @@ def install(root, candidate, check, va):
         (dest/name).write_bytes(data)
         (dest/name).chmod(0o644)
     install_report(check, va)
-    print('N150_SUITE_STAGED=1 FILES='+str(len(payload))+' AUTOSTART=0')
+    if ram:
+        boot.write_bytes(body)
+    print('N150_SUITE_STAGED=1 FILES='+str(len(payload))+' AUTOSTART=0'+(' RAM=1' if ram else ''))
     # The desktop minimum selects the mixer and FFmpeg. AVFormatReader
     # advertises S16LE as B_MEDIA_RAW_AUDIO. BMediaTrack still asks the
     # Media Kit plugin manager for a decoder, which requires raw_decoder.
@@ -132,17 +185,17 @@ def install(root, candidate, check, va):
             'AddFilesToPackage data n150-test : $(n150Tests) '+HELPER+' ;\n')
 
 
-def verify(received, candidate, tree, va, binaries):
-    for path, markers in MANUAL.items():
+def verify(received, candidate, tree, va, binaries, ram=False):
+    for path, markers in (MANUAL | RAM_PROGRAMS if ram else MANUAL).items():
         member = tree.resolve('/boot/system/'+path)
         va.require(member == path and member in tree.images and tree.files.get(member, 0) & 0o111
                    and all(marker in binaries.get(member, b'') for marker in markers),
                    'missing manual test route '+path)
-    for path in COMMANDS:
+    for path in COMMANDS + (('/bin/cmp',) if ram else ()):
         member = tree.resolve(path)
         va.require(member in tree.images and tree.files.get(member, 0) & 0o111,
                    'missing or non-executable suite dependency '+path)
-    expected = files(candidate, va)
+    expected = files(candidate, va, ram=ram)
     va.require(set(received) == set(expected) | {HELPER}
                and all(received[name] == value for name, value in expected.items()),
                'missing or stale suite member')
@@ -150,6 +203,6 @@ def verify(received, candidate, tree, va, binaries):
     elf = tree.images.get(BASE+HELPER)
     va.require(elf and elf.soname == '_APP_' and tree.files[BASE+HELPER] == 0o755
                and va.ROOT in elf.needed and set(elf.needed) <= {va.ROOT, va.CPP, va.GCC}
-               and all(token in helper for token in REPORT)
+               and all(token in helper for token in REPORT + (RAM_REPORT if ram else ()))
                and b'/dev/' not in helper, 'invalid report helper')
-    print('N150_SUITE_ISO=PASS FILES='+str(len(received))+' REPORT_SHA256='+va.sha(helper))
+    print('N150_SUITE_ISO=PASS FILES='+str(len(received))+' REPORT_SHA256='+va.sha(helper)+(' RAM=1' if ram else ''))

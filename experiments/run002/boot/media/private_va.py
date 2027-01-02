@@ -336,12 +336,19 @@ def package_jam(payload):
                       for lib in libraries(payload)) + '\n' + (direct_live.jam() if direct else ''))
 
 
-def inventory(payload, candidate):
-    return {'candidate': candidate, 'target': OS_PIN, 'aliases': aliases(payload),
-            'sha256': {name: sha(data) for name, data in payload.items()}}
+def inventory(payload, candidate, ram=False):
+    record = {'candidate': candidate, 'target': OS_PIN, 'aliases': aliases(payload),
+              'sha256': {name: sha(data) for name, data in payload.items()}}
+    if ram:
+        record['ram_profile'] = True
+    return record
 
 
-def install(root, payload, candidate=None):
+def install(root, payload, candidate=None, ram=False):
+    require(not ram or (candidate is not None and direct_live.present(payload)),
+            "RAM profile needs Direct and exact candidate")
+    if ram:
+        suite_live.ram_boot(root, sys.modules[__name__], suite_live.ram_pair())
     pkg = root/PACKAGE
     bin_jam = root/'src/bin/Jamfile'
     directory = root/'data/system/data/n150-va-files'
@@ -368,19 +375,19 @@ def install(root, payload, candidate=None):
     with bin_jam.open('a') as out:
         out.write('\nSubInclude HAIKU_TOP src bin n150_va_check ;\n')
     if candidate is not None and direct_live.present(payload):
-        block += suite_live.install(root, candidate, check, sys.modules[__name__])
+        block += suite_live.install(root, candidate, check, sys.modules[__name__], ram=ram)
     pkg.write_text(original.replace(anchor, block+anchor))
 
 
-def stage(root, candidate, payload, manifest):
+def stage(root, candidate, payload, manifest, ram=False):
     require(not manifest.exists() and (root/'.cp37d-bcs0-stage').is_file()
             and not (root/'generated.x86_64').exists()
             and sp.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip() == OS_PIN,
             'requires a fresh staged Live checkout and new manifest')
     payload.update(collect_sources(candidate, payload))
-    install(root, payload, candidate)
+    install(root, payload, candidate, ram=ram)
     with manifest.open('x') as out:
-        json.dump(inventory(payload, candidate), out, sort_keys=True, indent=2)
+        json.dump(inventory(payload, candidate, ram=ram), out, sort_keys=True, indent=2)
         out.write('\n')
     print('PRIVATE_VA_STAGED=1 GLOBAL_LIBRARY_CHANGES=0 AUTOSTART=0')
 
@@ -462,13 +469,14 @@ def sorted_edges(tree):
     return sorted(edges)
 
 
-def verify_iso(raw, candidate, payload, manifest):
+def verify_iso(raw, candidate, payload, manifest, ram=False):
+    require(not ram or direct_live.present(payload), "RAM profile needs Direct")
     # Inspect the final active package set directly. No host ldd or guest execution.
     bfs = BFS(raw)
     active, script = closure.inspect_bfs(bfs)
     tree = closure.Tree()
     owners, received, links, suite = {}, {}, {}, {}
-    av = {}
+    av, ram_programs = {}, {}
     copyback = BASE+mesa.EGL in payload or STREAM.encode() in payload[BASE+WORKER]
     media = {}
     with tempfile.TemporaryDirectory() as work:
@@ -490,6 +498,10 @@ def verify_iso(raw, candidate, payload, manifest):
                     require(pkg == 'haiku' and meta.get(1, 0) == 0 and leaf not in suite,
                             'unexpected test asset '+name)
                     suite[leaf] = bytes(package.file(name))
+                if ram and name in suite_live.RAM_PROGRAMS:
+                    require(pkg == 'haiku' and meta.get(1, 0) == 0 and name not in ram_programs,
+                            'unexpected RAM native member '+name)
+                    ram_programs[name] = bytes(package.file(name))
                 if copyback and name in MEDIA_PACKAGES and meta.get(1, 0) == 0:
                     media[name] = bytes(package.file(name))
                 if not name.startswith((BASE, 'add-ons/va/', direct_live.BASE)):
@@ -515,14 +527,14 @@ def verify_iso(raw, candidate, payload, manifest):
         verify_archive(received[path], name, candidate, BASE+DAV_LICENSE in payload)
         payload[path] = received[path]
     require(received == payload and links == aliases(payload), 'unexpected VA contents')
-    require(json.loads(regular(manifest)) == inventory(payload, candidate), 'stage/ISO mismatch')
-    require(not closure.verify_boot(tree, script, (BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes()),
+    require(json.loads(regular(manifest)) == inventory(payload, candidate, ram=ram), 'stage/ISO mismatch')
+    require(not closure.verify_boot(tree, script, suite_live.capture(ram=ram)),
             'launch configuration or capture changed')
     check_routes(tree, owners)
     if direct_live.present(payload):
         direct_live.routes(tree, owners, sys.modules[__name__])
         suite_live.verify_av(av, tree, owners, sys.modules[__name__])
-        suite_live.verify(suite, candidate, tree, sys.modules[__name__], received)
+        suite_live.verify(suite, candidate, tree, sys.modules[__name__], received | ram_programs, ram=ram)
     else:
         require(not suite and not av, 'test suite in non-desktop ISO')
     check_stream(tree, required=copyback)
@@ -540,7 +552,10 @@ if __name__ == '__main__':
     parser.add_argument('candidate', help='trusted exact full component and Live source SHA')
     parser.add_argument('target', type=Path, nargs='?', help='staged OS tree, or final Live ISO')
     parser.add_argument('manifest', type=Path, nargs='?', help='external per-file manifest from stage')
+    parser.add_argument('--ram-profile', action='store_true', help='verify matching RAM capture, assets and native controls')
     args = parser.parse_args()
+    require(not args.ram_profile or (args.action != 'inspect' and direct_live.enabled() and mesa.enabled()),
+            'RAM profile requires native desktop staging and verification')
     if args.action != 'inspect' and (not args.target or not args.manifest):
         parser.error('stage/verify requires target and manifest')
     data, _ = inspect(args.components.resolve(), args.candidate)
@@ -556,7 +571,7 @@ if __name__ == '__main__':
         require(not extra.keys() & data.keys(), 'Direct payload collision')
         data.update(extra)
     if args.action == 'stage':
-        stage(args.target.resolve(), args.candidate, data, args.manifest)
+        stage(args.target.resolve(), args.candidate, data, args.manifest, ram=args.ram_profile)
     if args.action == 'verify':
         with args.target.open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as raw:
-            verify_iso(raw, args.candidate, data, args.manifest)
+            verify_iso(raw, args.candidate, data, args.manifest, ram=args.ram_profile)

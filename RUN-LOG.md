@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
+
+Реальный private_va/suite_live packager получил явный RAM-mode: согласованные pinned boot/launcher/data, профиль манифеста и строгая проверка текущего ISO на новый native комплект и /bin/cmp. Добавлен отдельный ELF verifier RAM без ослабления старого compose_start. На точном №160 control статически подтверждены прямые вызовы Start/Probe/Stop и CPU Return; legacy и RAM взаимно отвергаются. 36/54 marker refusals и 5 corrupt assets host PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md). CI не дублируется.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · №160 нативный комплект управления RAM
 
 [№160](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53266298954) SUCCESS a8eb820, job164956469033, Live SKIPPED. SHA ZIP 196130265b87bf7fb26969616d9330144557a27fd10e3d7dc758fcd6d8936873. 101 запись 16 манифестов, 328 исходников Direct, 2+18 RAM files, 17 BUILD records, независимые 32/33/34/36 app_server, panel5/report5/console1 совпали. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-NATIVE160-RU.md). 7f55000 новая RAM-правка ярлыка не входила в №160. Аппаратных результатов нет.

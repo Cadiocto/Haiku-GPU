@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
+
+HOST_SUITE_STAGE legacy 36 marker/5 corrupt PASS; RAM 54 marker/5 corrupt PASS, mixed boot/launcher and cmp refusal. RAM_PANEL_ELF PASS на native160 control, linked start/probe/stop/CPU return; legacy PASS отдельно, crossed modes reject. Реальная упаковка ISO и GPU NOT_RUN. [Логи](evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · №160 нативный комплект управления RAM
 
 NATIVE160 PASS (101 выходов, 328 Direct, 2+18 staged RAM, 17 BUILD; 4 app_server manifests 32/33/34/36 и 5 panel/5 report/1 console восстановлены). HOST_RAM_SUITE 79 PASS; RAM_RETURN 6/73/79/4 PASS; NATIVE_RAM_PAIR, NATIVE_PANEL_CONTROL linked, installed=0, HW=NOT_RUN. Direct private closure pass, SYSTEM_SYMBOLS=DEFERRED_TO_ISO. [Доказательства](evidence/TL18-LEAD159/DOT-NATIVE160-RU.md). No Live, physical, timing or GPU pass.

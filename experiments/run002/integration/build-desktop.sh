@@ -37,6 +37,10 @@ test -z "$(git -C "$os" status --porcelain)"
     printf 'PROFILE=N150_DESKTOP_SESSION\nN150_DESKTOP_TILE_FILE=1\nIMAGE=EXCLUDED\nEXECUTION=NOT_RUN\n'
 } >"$out/inputs.txt"
 run=$repo/experiments/run002
+# Test the production package stager in a temporary pinned tree before
+# any native work. This does not assemble or boot a Live image.
+python3 -B "$run/boot/media/test_suite_live.py" "$os" --ram-profile >"$out/ram-package-host.log"
+grep -Fxq 'HOST_SUITE_STAGE=PASS corruption_refused=5 markers_refused=54 target=NOT_RUN RAM=1' "$out/ram-package-host.log"
 # The actual staged late profile must preserve CPU pixels and fallback
 # on ownership/rotation/allocation errors before native compilation.
 SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --late \
@@ -276,5 +280,9 @@ nm -uC "$out/n150_desktop_run.control" >"$out/desktop-control.imports"
 if grep -Eq ' (open|ioctl|_kern_open|_kern_ioctl)(@|$)' "$out/desktop-control.imports"; then exit 1; fi
 (cd "$out" && sha256sum app_server.control n150_desktop_run.control n150_suite_report.control > control-elf.sha256 \
     && sha256sum --quiet -c control-elf.sha256 -c ram-elf.sha256 -c desktop-elf.sha256 -c bound-elf.sha256)
+TL18_PROFILE=1 python3 -B "$run/app_server/verify-desktop-session.py" "$out/app_server.control" --ram-profile \
+    | tee "$out/ram-control-elf-route.log"
+python3 -B "$run/app_server/verify-desktop-run.py" "$out/n150_desktop_run.control" "$out/app_server.control" \
+    | tee "$out/ram-control-command-elf.log"
 printf 'NATIVE_PANEL_CONTROL=PASS TOOL=LINKED SERVER=LINKED INSTALLED=0 HW=NOT_RUN\n'
 printf 'NATIVE_DESKTOP_COMPONENTS=PASS GPU=NOT_RUN\n'

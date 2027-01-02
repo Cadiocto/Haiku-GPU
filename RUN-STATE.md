@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
+
+Native №160 PASS. Новый opt-in --ram-profile в реальном packager и обязательные проверки build-desktop; source staging и ELF route подтверждены на host и native160. Далее подключить согласованное staging к Live workflow, проверить actual image/boot/QEMU и cmp; не смешивать прежний и RAM комплект. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · №160 нативный комплект управления RAM
 
 №160 PASS на a8eb820, [оригинальный артефакт](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53266298954/artifacts/18454526949), связанные app_server.control/n150_desktop_run.control/n150_suite_report.control/candidate.ram, kernel и сервис скомпонованы. Полный точный RAM pair/data повтор. Дальше интеграция совместимого RAM профиля Live без смены RC2, включая 7f55000 launcher recovery и /bin/cmp, остальные аппаратные блокеры открыты. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-NATIVE160-RU.md).

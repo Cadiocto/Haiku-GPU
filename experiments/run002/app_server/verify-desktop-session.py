@@ -11,6 +11,7 @@ import subprocess
 parser = argparse.ArgumentParser()
 parser.add_argument('app_server', type=Path)
 parser.add_argument('--wrapped-model', action='store_true')
+parser.add_argument('--ram-profile', action='store_true')
 args = parser.parse_args()
 data = args.app_server.read_bytes()
 
@@ -20,6 +21,8 @@ def require(ok, why):
         raise SystemExit(why)
 
 
+require(not args.ram_profile or (not args.wrapped_model and environ.get('TL18_PROFILE') == '1'),
+        'RAM profile requires native TL18')
 require(data[:6] == b'\x7fELF\x02\x01' and data[18:20] == b'>\0', 'app_server ABI')
 for marker in (b'/dev/misc/n150_render', b'app_server TL18 frame_total', b'app_server TL18 frame_layers',
                b'app_server TL18 frame_moves', b'commit_B=%llu requests=%llu declined=%llu'):
@@ -43,22 +46,39 @@ for route in ('TryDesktopBlt', 'TryDesktopBatch', 'TryDesktopLayers', 'TryDeskto
     require(calls(body('AccelerantHWInterface::'+route), '<'+client+'submit('),
             'missing frame submission '+route)
 if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
-    for marker in (b'TL18 compose_probe', b'TL18 compose_start', b'TL18 compose_cpu'):
-        require(marker in data, 'missing '+marker.decode())
-    verify = 'AccelerantHWInterface::VerifyDesktopComposition'
-    probe = body(verify)
-    if not calls(probe, '<'+client+'submit('):
-        # GCC may peel the fast refusal path off into a wrapper. Follow
-        # only a single direct edge from this method to its own .part.N.
-        # An unused clone elsewhere in the binary is not evidence.
-        part = r'<'+re.escape(verify)+r'\(\) \[clone \.part\.[0-9]+\]>'
-        edges = re.findall(r'(?m)\b(?:call|jmp)\s+([0-9a-f]+) ('+part+r')$', probe)
-        require(len(edges) == 1, 'missing verified compositor submission')
-        addr, label = edges[0]
-        labels = re.findall(r'(?m)^([0-9a-f]+) '+re.escape(label)+r':$', listing)
-        require(len(labels) == 1 and int(labels[0], 16) == int(addr, 16), 'unbound compositor clone')
-        probe = listing.split(labels[0]+' '+label+':', 1)[1].split('\n\n', 1)[0]
-        require(calls(probe, '<'+client+'submit('), 'missing verified compositor submission')
+    if args.ram_profile:
+        for marker in (b'TL18 compose_probe', b'TL18 compose_prepared', b'TL18 compose_cpu',
+                       b'n150.tl18.panel', b'application/x-vnd.RenkuOS-N150Panel'):
+            require(marker in data, 'missing RAM marker '+marker.decode())
+        require(b'app_server TL18 compose_start verified=' not in data, 'legacy compositor auto-probe')
+        route = 'AccelerantHWInterface::'
+        control = body(route+'VerifyDesktopComposition')
+        for method in ('_StartRamPanel', '_ProbeRamPanel', '_StopRamPanel'):
+            require(calls(control, '<'+route+method+'('), 'missing RAM control '+method)
+        require(calls(body(route+'_ProbeRamPanel'), '<'+client+'submit('), 'missing RAM probe submission')
+        for method in ('_StartRamPanel', '_StopRamPanel', '_PublishRamPanel'):
+            require(calls(body(route+method), '<__ioctl@plt>'), 'missing RAM panel ioctl '+method)
+        require(calls(body(route+'_StopRamPanel'), '<'+route+'_ResumeRamPanel('), 'missing RAM return edge')
+        require(calls(body(route+'_ResumeRamPanel'), '<'+route+'_OpenRamOutputLocked('), 'missing CPU resume edge')
+        require(calls(body(route+'_OpenRamOutputLocked'), '<HWInterface::CopyBackToFront('), 'missing CPU publication edge')
+        print('RAM_PANEL_ELF=PASS START=LINKED PROBE=LINKED STOP=LINKED CPU_RETURN=LINKED EXECUTED=0')
+    else:
+        for marker in (b'TL18 compose_probe', b'TL18 compose_start', b'TL18 compose_cpu'):
+            require(marker in data, 'missing '+marker.decode())
+        verify = 'AccelerantHWInterface::VerifyDesktopComposition'
+        probe = body(verify)
+        if not calls(probe, '<'+client+'submit('):
+            # GCC may peel the fast refusal path off into a wrapper. Follow
+            # only a single direct edge from this method to its own .part.N.
+            # An unused clone elsewhere in the binary is not evidence.
+            part = r'<'+re.escape(verify)+r'\(\) \[clone \.part\.[0-9]+\]>'
+            edges = re.findall(r'(?m)\b(?:call|jmp)\s+([0-9a-f]+) ('+part+r')$', probe)
+            require(len(edges) == 1, 'missing verified compositor submission')
+            addr, label = edges[0]
+            labels = re.findall(r'(?m)^([0-9a-f]+) '+re.escape(label)+r':$', listing)
+            require(len(labels) == 1 and int(labels[0], 16) == int(addr, 16), 'unbound compositor clone')
+            probe = listing.split(labels[0]+' '+label+':', 1)[1].split('\n\n', 1)[0]
+            require(calls(probe, '<'+client+'submit('), 'missing verified compositor submission')
     print('COMPOSITOR_ELF=PASS CALL=FrameClient::submit EXECUTED=0')
     if environ.get('TL18_LATE_ROTATION', '1') == '1':
         require(b'app_server N150_WINDOW_BLT ' in data, 'missing window accounting')

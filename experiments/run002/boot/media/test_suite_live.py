@@ -12,6 +12,11 @@ from test_private_va import precursor
 
 up = Path(sys.argv[1]).resolve()
 sha = '0123456789abcdef0123456789abcdef01234567'
+ram = sys.argv[2:] == ['--ram-profile']
+assert ram or len(sys.argv)==2
+manual = s.MANUAL | s.RAM_PROGRAMS if ram else s.MANUAL
+commands = s.COMMANDS + (('/bin/cmp',) if ram else ())
+report = s.REPORT + (s.RAM_REPORT if ram else ())
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()
     src = root/'src/bin'
@@ -22,7 +27,27 @@ with tempfile.TemporaryDirectory() as work:
     pkg.write_text(precursor(up))
     (root/'data/system/data').mkdir(parents=True)
     payload = {k: b'test' for k in v.direct_live.ALL | {v.ADDON, v.BASE+v.VA}}
-    v.install(root, payload, sha)
+    if ram:
+        boot = root/s.BOOTSCRIPT
+        boot.parent.mkdir(parents=True)
+        original = (up/s.BOOTSCRIPT).read_bytes().rstrip()+b'\n\n'+s.capture().rstrip()+b'\n'
+        boot.write_bytes(original+b'wrong')
+        try:
+            v.install(root, payload, sha, ram=True)
+        except ValueError as exc:
+            assert 'unexpected RAM boot input' in str(exc)
+            assert not (root/'data/system/data/n150-va-files').exists()
+        else:
+            raise AssertionError('accepted changed boot tail')
+        boot.write_bytes(original)
+    v.install(root, payload, sha, ram=ram)
+    if ram:
+        pair = s.ram_pair()
+        prefix = original.split(b'# CP37D_BCS0_CAPTURE_BEGIN',1)[0]
+        assert boot.read_bytes() == prefix+pair['live-capture-bcs0.sh'].rstrip()+b'\n'
+        assert (root/'data/system/data/n150-test-files/N150-Run.sh').read_bytes() == pair['N150-Run.sh']
+        assert not (root/'data/system/data/n150-test-files/N150-Run.sh').read_bytes() == (s.APP/'N150-Run.sh').read_bytes()
+
     assert pkg.read_text().count('AddFilesToPackage data n150-test :') == 1
     assert (src/'n150_va_check/Jamfile').read_text().count('Application '+s.HELPER+' :') == 1
     for name in s.SOURCES:
@@ -66,31 +91,31 @@ with tempfile.TemporaryDirectory() as work:
             continue
         raise AssertionError('accepted invalid AV staging')
     key = s.BASE+s.HELPER
-    staged[s.HELPER] = b'\0'.join(s.REPORT)
-    binaries = {name: b'\0'.join(markers) for name, markers in s.MANUAL.items()}
+    staged[s.HELPER] = b'\0'.join(report)
+    binaries = {name: b'\0'.join(markers) for name, markers in manual.items()}
     tree = SimpleNamespace(images={key: SimpleNamespace(soname='_APP_', needed=[v.ROOT])},
                            files={key: 0o755}, resolve=lambda path: path.removeprefix('/boot/system/')
                            if path.removeprefix('/boot/system/') in binaries else path)
-    for path in (*s.COMMANDS, *binaries):
+    for path in (*commands, *binaries):
         tree.images[path] = SimpleNamespace()
         tree.files[path] = 0o755
-    s.verify(staged, sha, tree, v, binaries)
+    s.verify(staged, sha, tree, v, binaries, ram=ram)
     def refuse(files, apps):
         try:
-            s.verify(files, sha, tree, v, apps)
+            s.verify(files, sha, tree, v, apps, ram=ram)
         except (ValueError, AssertionError, RuntimeError):
             return
         raise AssertionError('accepted missing native test markers')
-    for path, markers in s.MANUAL.items():
+    for path, markers in manual.items():
         for marker in markers:
             refuse(staged, {**binaries, path: binaries[path].replace(marker, b'')})
-    for marker in s.REPORT:
+    for marker in report:
         refuse({**staged, s.HELPER: staged[s.HELPER].replace(marker, b'')}, binaries)
     for missing in (*binaries, '/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon',
-                    '/boot/system/preferences/Screen'):
+                    '/boot/system/preferences/Screen', *((('/bin/cmp',)) if ram else ())):
         tree.files[missing] = 0o644
         try:
-            s.verify(staged, sha, tree, v, binaries)
+            s.verify(staged, sha, tree, v, binaries, ram=ram)
         except (ValueError, AssertionError, RuntimeError) as exc:
             assert missing in str(exc)
         else:
@@ -98,9 +123,13 @@ with tempfile.TemporaryDirectory() as work:
         tree.files[missing] = 0o755
     for name in ('N150-Run.sh', 'av1-10.nvp', 'BUILD.txt', 'run.sh', s.HELPER):
         try:
-            s.verify({**staged, name: b'wrong'}, sha, tree, v, binaries)
+            s.verify({**staged, name: b'wrong'}, sha, tree, v, binaries, ram=ram)
         except (ValueError, AssertionError, RuntimeError):
             continue
         raise AssertionError('accepted changed member '+name)
+    if ram:
+        refuse({**staged, 'N150-Run.sh': (s.APP/'N150-Run.sh').read_bytes()}, binaries)
+        assert v.inventory(payload,sha,ram=True).get('ram_profile') == True
+        assert 'ram_profile' not in v.inventory(payload,sha)
     print('HOST_SUITE_STAGE=PASS corruption_refused=5 markers_refused=%d target=NOT_RUN'
-          % (len(s.REPORT)+sum(map(len, s.MANUAL.values()))))
+          % (len(report)+sum(map(len, manual.values())))+(' RAM=1' if ram else ''))
