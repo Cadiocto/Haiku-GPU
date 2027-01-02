@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · физическая проверка №165
+
+PHYSICAL165 START BLOCKED B_NOT_ALLOWED, BIND NOT_RUN, CPU RESUME=0 full+dirty, normal FINISH/STOP/RELEASE NOT_PROVEN. Second route_changed before activate. 2D BLOCKED, EGL SOFTWARE, 30 NOT_RUN, 0 verified window/layer receipts. Independent original archive replay PASS (not hardware). [Доказательства](evidence/TL18-PHYSICAL165/DOT-OWNER165-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · объединённый Live №165
 
 NATIVE165 PASS 101+328 и CPU49 21 SHA. LIVE165 PASS exact ISO +174/174, actual 53 packages/492 user ELF/178 kernel/1700 edges, native12 + control3, both RC2 exact. QEMU_FOREIGN_NOT_RUN PASS ×2, BVIEW 1740800 bad_rgb=0, 13 probes rc0, 7 CPU clips. Panel target launcher, desktop/return/Iris/media/audio hardware NOT_RUN; standalone previous physical BCS0 only. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE165-RU.md).

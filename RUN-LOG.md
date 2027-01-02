@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · физическая проверка №165
+
+Проверен исходный второй ZIP владельца и комплект тимлида: SHA/CRC, 188 строк, 5 boot steps, host 10 fixture + 19×3 C++ + 1 release. Первая попытка ram_start=B_NOT_ALLOWED до bind; CPU resume=0, full/dirty; вторая route_changed до activate. Причина первого отказа потеряна при нормализации, между canary/present/предыдущим этапом выбрать нельзя. [Отчёт](experiments/run002/evidence/TL18-PHYSICAL165/DOT-OWNER165-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · объединённый Live №165
 
 №165 native и Live SUCCESS. Скачаны исходные ISO/evidence/native/CPU49 ZIP, CRC/SHA, ISO 323813376 bytes SHA 62ddc2aa…; runner manifest 174/174, actual 53 packages, closure 492 user ELF/178 kernel/1700 edges, 12 native matches, control pair3, VA36/5. Обе QEMU foreign strict NOT_RUN PASS; selector=0, no screen-init errors; BView 1,740,800 RGB 0 mismatch, 13 probes rc0. [Отчёт и ссылки](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE165-RU.md). Физическое испытание не запущено.
