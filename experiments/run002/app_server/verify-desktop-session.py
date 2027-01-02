@@ -7,6 +7,9 @@ import hashlib
 from os import environ
 import re
 import subprocess
+import runpy
+
+own_part = runpy.run_path(str(Path(__file__).with_name('verify-elf-part.py')))['own_part']
 
 parser = argparse.ArgumentParser()
 parser.add_argument('app_server', type=Path)
@@ -56,9 +59,16 @@ if not args.wrapped_model and environ.get('TL18_PROFILE', '0') == '1':
         for method in ('_StartRamPanel', '_ProbeRamPanel', '_StopRamPanel'):
             require(calls(control, '<'+route+method+'('), 'missing RAM control '+method)
         require(calls(body(route+'_ProbeRamPanel'), '<'+client+'submit('), 'missing RAM probe submission')
-        for method in ('_StartRamPanel', '_StopRamPanel', '_PublishRamPanel'):
+        for method in ('_StartRamPanel', '_PublishRamPanel'):
             require(calls(body(route+method), '<__ioctl@plt>'), 'missing RAM panel ioctl '+method)
-        require(calls(body(route+'_StopRamPanel'), '<'+route+'_ResumeRamPanel('), 'missing RAM return edge')
+        stop = body(route+'_StopRamPanel')
+        if not calls(stop, '<__ioctl@plt>') or not calls(stop, '<'+route+'_ResumeRamPanel('):
+            # GCC may peel the selected-panel path into its own .part.N.
+            # Both mandatory edges must be in that one bound method.
+            stop = own_part(listing, stop, route+'_StopRamPanel')
+            print('RAM_STOP_SPLIT=BOUND_SAME_METHOD')
+        require(calls(stop, '<__ioctl@plt>'), 'missing RAM panel ioctl _StopRamPanel')
+        require(calls(stop, '<'+route+'_ResumeRamPanel('), 'missing RAM return edge')
         require(calls(body(route+'_ResumeRamPanel'), '<'+route+'_OpenRamOutputLocked('), 'missing CPU resume edge')
         require(calls(body(route+'_OpenRamOutputLocked'), '<HWInterface::CopyBackToFront('), 'missing CPU publication edge')
         print('RAM_PANEL_ELF=PASS START=LINKED PROBE=LINKED STOP=LINKED CPU_RETURN=LINKED EXECUTED=0')

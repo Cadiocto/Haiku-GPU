@@ -37,6 +37,8 @@ test -z "$(git -C "$os" status --porcelain)"
     printf 'PROFILE=N150_DESKTOP_SESSION\nN150_DESKTOP_TILE_FILE=1\nIMAGE=EXCLUDED\nEXECUTION=NOT_RUN\n'
 } >"$out/inputs.txt"
 run=$repo/experiments/run002
+python3 -B "$repo/tests/run002-verified-compositor/elf-part.py" >"$out/ram-elf-part-host.log"
+grep -Fxq 'HOST_RAM_ELF_PART=PASS direct=1 refused=9 GPU=NOT_RUN' "$out/ram-elf-part-host.log"
 # Test the production package stager in a temporary pinned tree before
 # any native work. This does not assemble or boot a Live image.
 python3 -B "$run/boot/media/test_suite_live.py" "$os" --ram-profile >"$out/ram-package-host.log"

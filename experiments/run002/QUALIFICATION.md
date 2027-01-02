@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление статической проверки №164
+
+NATIVE164 linked, overall CI FAIL static verifier, exact 101 output/328 Direct/2 RAM pair/18 data/17 BUILD verified, CPU48 21 SHA. ACTUAL_ELF_REPLAY164 PASS with bound same-method split and both ioctl/return edges, old RAM/legacy PASS, 9 host refusals. LIVE164 SKIPPED, GPU/QEMU NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-NATIVE164-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №163
 
 NATIVE163 PASS 101 output/328 Direct; CPU47 PASS 21 SHA. LIVE163 package/ESP/VA/cmp/QUERY_ELF PASS, pristine OVMF strict foreign NOT_RUN PASS; second guest readiness rc75 ×12, BView pixels NOT_RUN, no ISO upload. RAM_CONTROL_HOST 17 PASS UBSan/ASan, FOREIGN=0 requests, SELECTED_QUERY_FAIL=no_fallback, stage36 exact only 2 changed. GPU NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE163-REPAIR-RU.md).

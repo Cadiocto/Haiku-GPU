@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление статической проверки №164
+
+№164 нативный RAM pair и control ELF скомпилированы; CI FAIL статический verifier: GCC выделил _StopRamPanel .part.0. На реальном ELF подтверждены точные прямые edges ioctl/ResumeRamPanel; исправлен строго связанный same-method clone, 9 отказов и replay164/163/legacy PASS. 101+328 и CPU48 verified. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-NATIVE164-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №163
 
 №163 native 101+328 и CPU47 PASS, точный новый RAM ISO package/ESP/VA/cmp PASS, первая OVMF foreign загрузка PASS strict NOT_RUN. Второй guest BView не стартовал 12 × rc75: RAM Init безусловно вызывался для framebuffer. Исправлен выбор RAM только по точному driver signature, stock path сохранён, выбранный N150 query fail-closed. 17 RAM-control scenarios UBSan/ASan PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE163-REPAIR-RU.md).
