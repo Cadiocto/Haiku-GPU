@@ -57,7 +57,9 @@ SANITIZE=undefined bash "$repo/tests/run002-panel/check-ram-owner.sh" --publishe
 test "$(grep -c '^RAM_PUBLISHER ' "$out/ram-driver-host.log")" = 11
 SANITIZE=undefined bash "$repo/tests/run002-verified-compositor/check.sh" "$os" --ram-control \
     >"$out/ram-control-host.log"
-grep -Fxq 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
+grep -Fxq 'HOST_RAM_CONTROL=PASS cases=17 app_server=HOST ports=MODEL GPU=NOT_RUN' "$out/ram-control-host.log"
+grep -Fxq 'HOST_RAM_FOREIGN=PASS queries=0 starts=0 publishes=0 GPU=NOT_RUN' "$out/ram-control-host.log"
+grep -Fxq 'HOST_RAM_SELECTED_QUERY_FAIL=PASS no_fallback=1 GPU=NOT_RUN' "$out/ram-control-host.log"
 python3 -B "$repo/tests/run002-iris/check-panel-pages.py" >"$out/iris-panel-pages.log"
 grep -Fxq 'IRIS_PANEL_POOL=PASS snapshots=78 old_refusals=8 boundary_refusals=234 max_tables=30 max_inputs=4304 max_outputs=2562 bind=0 GPU=NOT_RUN' "$out/iris-panel-pages.log"
 bash "$repo/tests/run002-tl18-desktop/check-retained-window.sh" >"$out/retained-window-host.log"

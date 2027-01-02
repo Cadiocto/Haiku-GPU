@@ -221,7 +221,14 @@ if extra:
         path = up/'headers/os/drivers'/name
         assert sp.check_output(['git', 'hash-object', path], text=True).strip() == sha
         shutil.copyfile(path, out/name)
-    assert 'status = _InitRamPanel();' in method(accel, 'status_t\nAccelerantHWInterface::SetMode(')
+    mode = method(accel, 'status_t\nAccelerantHWInterface::SetMode(')
+    assert 'if (fRamPanelSelected) {\n\t\tstatus = _InitRamPanel();\n\t\tif (status != B_OK)\n\t\t\treturn status;' in mode
+    assert 'if (!fRamPanelSelected) {' in mode and '_kern_frame_buffer_update(' in mode
+    open_card = method(accel, 'status_t\nAccelerantHWInterface::_OpenAccelerant(')
+    assert 'fRamPanelSelected = false;' in open_card
+    assert open_card.index('B_INIT_ACCELERANT') < open_card.index('fRamPanelSelected = strcmp(signature, "intel_extreme_n150.accelerant") == 0;') < open_card.index('_SetupDefaultHooks()')
+    assert 'fRamPanelSelected ? NULL' in method(accel, 'status_t\nAccelerantHWInterface::_SetupDefaultHooks(')
+    assert 'if (fRamPanelSelected)\n\t\treturn;' in method(accel, 'void\nAccelerantHWInterface::SetPageFlipping(')
     assert 'StopRamOutput' in method(accel, 'status_t\nAccelerantHWInterface::Shutdown(')
     kit = change(kit, 'struct AccelerantHWInterface:HWInterface {',
                  '''#include "RamPanelAbi.h"

@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №163
+
+NATIVE163 PASS 101 output/328 Direct; CPU47 PASS 21 SHA. LIVE163 package/ESP/VA/cmp/QUERY_ELF PASS, pristine OVMF strict foreign NOT_RUN PASS; second guest readiness rc75 ×12, BView pixels NOT_RUN, no ISO upload. RAM_CONTROL_HOST 17 PASS UBSan/ASan, FOREIGN=0 requests, SELECTED_QUERY_FAIL=no_fallback, stage36 exact only 2 changed. GPU NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE163-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
 
 NATIVE162 PASS 101 output/328 Direct/2 RAM pair/18 data/17 BUILD. LIVE162 Stage 1–5 PASS, package/EFI подтверждены до Stage 6 private VA FAIL; unpublished runner ISO, QEMU NOT_RUN. ACTUAL_PANEL_REPLAY 2 PASS 10 negative; HOST_RAM_KERNEL_CLASS 4 refuse; HOST_RAM_CMP_PROVIDER refuse; RAM_CMP_STAGE/stock package static PASS. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).

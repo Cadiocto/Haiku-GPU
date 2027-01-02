@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №163
+
+№163 дошла до второй disposable QEMU загрузки, strict BView readiness FAIL, ISO не опубликован. Исправлен режим обычного экрана в RAM app_server; 17 host cases PASS, новый foreign 0 ioctl и selected Query fail-closed. Следующая serial сборка [desktop session] [ram session]; exact RGB/QEMU/ISO review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE163-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
 
 №162 native/host/staging/build PASS, Live не опубликован из-за ошибочной классификации kernel panel. Исправлено без изменения GPU-кода, pinned cmp включён в RAM profile. Следом один serial [desktop session] [ram session]; exact package/boot/QEMU/ISO review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).

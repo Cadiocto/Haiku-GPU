@@ -1,0 +1,22 @@
+# TL18 · Live №163 — обычный экран и RAM panel
+
+2027-01-02. Parent 680033301ef0479224553a7c6ae4b4941c1b3ca0, tree 4e3671891d84eecb64385f0b25850700f9596906.
+
+## Сборка №163
+
+[Run 53282783069](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53282783069).
+- Native 165009100583 SUCCESS, [artifact 18461405508](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53282783069/artifacts/18461405508), SHA-256 `54ae9a3d6e509b0fc5215674e21b9d071deb51595afd978819cb6f1a9225c2a9`, CRC, source/tree, 101 записей 16 output manifests, 328 Direct source, 2 RAM pair повтор stage, 18 RAM data, 17 BUILD rows PASS. Actual panel SHA f9eb7c6cb79f7a08554b8d0ab52ec7f9564b198ea86b568e02c36a4666b1965f, replay PASS 5 refusals. CPU window #47 [artifact 18459751498](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53282783024/artifacts/18459751498) SHA-256 `5d97cd18fcd5da4325ba68ba85813ddc4cbc00c3a4f52df8fb7433c2a1bb160d`, 21 SHA, 112 CPU frames, no GPU.
+- Live 165020337227: host/CP35/staging/native/minimum-anyboot/RC2, static HPKG/ESP PASS. RAM_CMP_STAGE exact; RAM_CMP_PACKAGE=PASS pinned package and cmp SHA, N150_SUITE_ISO=PASS FILES=19 RAM=1, PRIVATE_VA_ISO=PASS, QUERY_ELF=PASS. Runner ISO 323,813,376 bytes SHA-256 `902eff5d60303b6d30b16dbfd21be29b9162fbad9eba20519890fb65eccc4889`; unpublished and not independently downloaded.
+- First disposable OVMF USB guest PASS: foreign VGA, strictly NOT_RUN 0/0. Second guest reached passive capture and final probe marker, surface/area/VA link, EGL link and five softpipe workloads PASS. BView FAIL **12 attempts rc75**; there were no pixel samples, not a mismatched RGB result. Direct loaders after BView did not execute. [Exact diagnostics 18462431175](https://github.com/Cadiocto/Haiku-GPU/actions/runs/53282783069/artifacts/18462431175), 2,161,755 bytes SHA-256 `c8a0275b04ba1fc1cc126ddac988fabf81a8bc1208537287a3baa7e7651a2875`, independently CRC/SHA. USER-QEMU-FAILED-RENKU-N150-PROBES.txt contains view_retry 1..11, view_attempts=12 wait_ticks=23, end rc75. Both serial logs show framebuffer.accelerant, mode set failure and repeated virtual screen initialization failure. Foreign Desktop listing has no launcher (foreign gate); N150 launcher runtime NOT_RUN.
+
+## Причина и исправление
+
+Exact pre-fix stage34 independently matched №163 manifest. RAM-specific desktop-card.patch made every AccelerantHWInterface::SetMode call _InitRamPanel, which requires an N150-specific Query even on ordinary framebuffer/VESA. It also removed ordinary KDL, hardware cursor and page-flip hooks from all accelerants. Foreign framebuffer cannot satisfy that query; app_server cannot initialize a virtual screen, so --check-view does not reach drawing.
+
+Select RAM protocol only from the actual opened device's exact accelerant signature intel_extreme_n150.accelerant (the N150 kernel branch returns N150_SIGNATURE), after successful init, before hooks. Non-panel devices retain the previously pinned normal mode, cursor, console and pageflip path; no panel Query/Start/Publish/Stop. A selected N150 with missing or invalid Query still fails closed, not fallback to an ordinary framebuffer. No hardware authorization, memory ownership, GPU command, RC2 binaries, or kernel code changed. N150-specific no-KDL/no-flip/180 refusal and RAM lifecycle preserved. Add one selection diagnostic to serial output.
+
+## Квалификация
+
+- Exact staged 36 manifest regenerated: 34 entries unchanged vs native163, only AccelerantHWInterface.cpp/h differ. SHA-256 cpp `2b809d09f4392ee5423c4a3e6186ee93698a1ed198002370f2b2eeb68a6c18c0`, h `204be5b4872693b4de0fd05054bd518504c468028348ad52a448087e1a31d67e`.
+- `SANITIZE=undefined bash tests/run002-verified-compositor/check.sh PINNED_OS --ram-control` PASS 17 scenarios, 7 existing malformed queries; repeat ASan+UBSan PASS (detect_leaks=0). Exact staged source selected before hooks and conditional SetMode checked. New foreign case proves 0 query/start/publish/stop and no model opens. Selected unavailable Query case returns B_ERROR, no device work/no fallback. Existing turn90/270, portrait, rollback, retry, stale/lost/stop etc pass; host only. CI requires both new results and full 17-scenario marker. Bash syntax and git diff --check PASS.
+- Next one serial full RAM Live build. Retain strict RGB verifier and passive foreign GPU NOT_RUN; neither static checks nor QEMU establish physical hardware or launcher on target. RC2/rotation and hardware guards unchanged.

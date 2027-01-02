@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №163
+
+№163 native 101+328 и CPU47 PASS, точный новый RAM ISO package/ESP/VA/cmp PASS, первая OVMF foreign загрузка PASS strict NOT_RUN. Второй guest BView не стартовал 12 × rc75: RAM Init безусловно вызывался для framebuffer. Исправлен выбор RAM только по точному driver signature, stock path сохранён, выбранный N150 query fail-closed. 17 RAM-control scenarios UBSan/ASan PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE163-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
 
 Native №162 PASS, 101+328 проверок; Live host, staging и сборка образа PASS, Stage 6 FAIL: kernel panel не входит в user ELF closure. Исправлен отдельный kernel inventory, реальный ELF replay 2 PASS/10 refusals; добавлен pinned stock diffutils только RAM профилю, actual cmp ELF SHA/owner проверяется. Host suite RAM/legacy PASS, QCHECK PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).

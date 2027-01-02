@@ -85,11 +85,11 @@ if [[ ${2:-} == --late ]]; then
     echo 'HOST_TURN_ELF=PASS CALL=FrameClient::submit IOCTL=WRAPPED'
 fi
 if [[ $model_unit == probe-card.cpp ]]; then
-    for scenario in turn90 turn270 portrait delayed rejected cancelled bind probe stop unknown stale lost write rollback retry; do
+    for scenario in turn90 turn270 portrait foreign noquery delayed rejected cancelled bind probe stop unknown stale lost write rollback retry; do
         "$work/model" "$scenario"
     done
     if [[ ${2:-} == --ram-control ]]; then
-        echo 'HOST_RAM_CONTROL=PASS cases=15 app_server=HOST ports=MODEL GPU=NOT_RUN'
+        echo 'HOST_RAM_CONTROL=PASS cases=17 app_server=HOST ports=MODEL GPU=NOT_RUN'
     fi
 elif [[ $model_unit == probe-bound.cpp ]]; then
     # Fresh simulated boot for each handback. Reopening a retired

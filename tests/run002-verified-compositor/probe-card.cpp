@@ -63,6 +63,7 @@ void prepare(Desktop& d)
 	auto& hw=d.card;
 	card=&hw;
 	hw.fRotation=0;
+	hw.fRamPanelSelected=true;
 	hw.back=RenderingBuffer(H,W,H);
 	hw.front.mapped=fixtureStart();
 	d.setting.load(B_ENTRY_NOT_FOUND,{B_NAME_NOT_FOUND,false});
@@ -99,7 +100,7 @@ int fixtureControl(int fd,unsigned long op,void* arg,size_t length)
 	if (op==Query) {
 		++queries;
 		assert(length==sizeof(state));
-		if (draining || (is("unknown") && starts)) return B_NOT_ALLOWED;
+		if (is("noquery") || draining || (is("unknown") && starts)) return B_NOT_ALLOWED;
 		auto reply=state;
 		if (is("stale") && state.phase==Online)
 			++reply.completed;
@@ -176,6 +177,24 @@ int main(int argc,char** argv)
 	Desktop d;
 	prepare(d);
 	auto& hw=d.card;
+	if (is("foreign")) {
+		hw.fRamPanelSelected=false;
+		n150_panel::State reply{};
+		assert(!hw._QueryRamPanel(reply));
+		assert(hw._InitRamPanel()==B_NOT_SUPPORTED);
+		assert(!hw.PendingDesktopEpoch() && hw.StopDesktopSubmissions());
+		assert(!queries && !starts && !stops && !sends && !model.opens
+			&& !hw.fRamOutput.submit && !hw.fRamPanel.version);
+		puts("HOST_RAM_FOREIGN=PASS queries=0 starts=0 publishes=0 GPU=NOT_RUN");
+		return 0;
+	}
+	if (is("noquery")) {
+		assert(hw.fRamPanelSelected && hw._InitRamPanel()==B_ERROR);
+		assert(queries==1 && !starts && !stops && !sends && !model.opens
+			&& !hw.fRamOutput.submit && !hw.fRamPanel.version);
+		puts("HOST_RAM_SELECTED_QUERY_FAIL=PASS no_fallback=1 GPU=NOT_RUN");
+		return 0;
+	}
 	if (is("write")) {
 		assert(hw._InitRamPanel()==B_ERROR && !sends && !hw.fRamOutput.submit);
 		assert(!hw.PendingDesktopEpoch() && !starts && !model.opens);
