@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · объединённый Live №165
+
+NATIVE165 PASS 101+328 и CPU49 21 SHA. LIVE165 PASS exact ISO +174/174, actual 53 packages/492 user ELF/178 kernel/1700 edges, native12 + control3, both RC2 exact. QEMU_FOREIGN_NOT_RUN PASS ×2, BVIEW 1740800 bad_rgb=0, 13 probes rc0, 7 CPU clips. Panel target launcher, desktop/return/Iris/media/audio hardware NOT_RUN; standalone previous physical BCS0 only. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE165-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление статической проверки №164
 
 NATIVE164 linked, overall CI FAIL static verifier, exact 101 output/328 Direct/2 RAM pair/18 data/17 BUILD verified, CPU48 21 SHA. ACTUAL_ELF_REPLAY164 PASS with bound same-method split and both ioctl/return edges, old RAM/legacy PASS, 9 host refusals. LIVE164 SKIPPED, GPU/QEMU NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-NATIVE164-REPAIR-RU.md).

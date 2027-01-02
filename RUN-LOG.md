@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · объединённый Live №165
+
+№165 native и Live SUCCESS. Скачаны исходные ISO/evidence/native/CPU49 ZIP, CRC/SHA, ISO 323813376 bytes SHA 62ddc2aa…; runner manifest 174/174, actual 53 packages, closure 492 user ELF/178 kernel/1700 edges, 12 native matches, control pair3, VA36/5. Обе QEMU foreign strict NOT_RUN PASS; selector=0, no screen-init errors; BView 1,740,800 RGB 0 mismatch, 13 probes rc0. [Отчёт и ссылки](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE165-RU.md). Физическое испытание не запущено.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление статической проверки №164
 
 №164 нативный RAM pair и control ELF скомпилированы; CI FAIL статический verifier: GCC выделил _StopRamPanel .part.0. На реальном ELF подтверждены точные прямые edges ioctl/ResumeRamPanel; исправлен строго связанный same-method clone, 9 отказов и replay164/163/legacy PASS. 101+328 и CPU48 verified. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-NATIVE164-REPAIR-RU.md).

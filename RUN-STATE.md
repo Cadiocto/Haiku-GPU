@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · объединённый Live №165
+
+№165 точный единый RAM Live ISO получен и проверен, host/native/package/OVMF×2 PASS, физические цели NOT_TESTED/BLOCKED. Передать [отчёт/образ](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE165-RU.md) тимлиду на независимую приёмку; удерживать точный образ до решения владельца. RUN002 открыт. Не запускать повторный CI без нового дефекта.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление статической проверки №164
 
 №164 нативные бинарники linked, CI FAIL при статической проверке split _StopRamPanel; Live skipped. Исправлен strict same-method verifier, реальные ELF replay PASS. Следом один serial [desktop session] [ram session]; exact RGB/QEMU/ISO review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-NATIVE164-REPAIR-RU.md).
