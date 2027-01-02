@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
+
+№161 native PASS, Live FAIL до упаковки. Воспроизведён и исправлен несовместимый boot fixture/profile, библиотека сохраняет строгий машинный отчёт. Следующий шаг: одна последовательная сборка [desktop session] [ram session], проверка реального ISO, exact cmp, QEMU, независимый review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
 
 После №160 подключён RAM профиль Live pipeline на новой ревизии. Один общий запуск с [desktop session] [ram session], не повторять старую диагностическую сборку; проверить actual native/ISO/foreign QEMU и exact cmp provider, затем независимый review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md). RC2 сохранён, физический тест только по отдельной приёмке.

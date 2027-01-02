@@ -162,7 +162,13 @@ def extract(mesa, good, attempts):
     saved = directory/guest.REPORT
     key = guest.va.closure.BOOTSCRIPT
     prefix = (Path(sys.argv[2])/key).read_bytes() if len(sys.argv)>2 else b'#!/bin/sh\n'
-    capture = (BASE/'kernel/live-capture-bcs0.sh').read_bytes().rstrip()+b'\n'
+    # The fixture must carry the same pinned capture as the selected Live
+    # profile. Keep the production verifier strict and test both directions
+    # against a mismatched capture below.
+    from suite_live import capture as profile_capture
+    mode = os.environ.get('N150_RAM_PROFILE', '0')
+    assert mode in ('0', '1')
+    capture = profile_capture(ram=mode == '1').rstrip()+b'\n'
     script = prefix + capture + guest.block(TAG, mesa, True)
     subprocess.run(['/bin/sh', '-n'], input=script, check=True, timeout=5)
     member = 'home/Desktop/'+guest.REPORT
@@ -182,6 +188,14 @@ def extract(mesa, good, attempts):
         assert lines[1].startswith('QEMU_PROBES=PASS build='+TAG)
         assert lines[1].endswith('REPORT_SHA256='+guest.sha(good))
         assert ('DIRECT_LOADERS=PASS VCS=NOT_RUN ' in lines[1]) == mesa
+        # A valid report must not authorize the other profile's boot script.
+        saved.unlink()
+        data[guest.BOOT] = prefix + profile_capture(ram=mode == '0').rstrip()+b'\n' + guest.block(TAG, mesa, True)
+        with redirect_stdout(io.StringIO()) as events:
+            rejects(guest.verify, disk, TAG, mesa, True)
+        assert not events.getvalue() and saved.read_bytes() == good
+        data[guest.BOOT] = script
+        print(f'PASS BView boot profile={mode} mesa={int(mesa)}, crossed capture refused')
         for bad in (good.replace(f'view_attempts={attempts} '.encode(), b'view_attempts=13 '),
                     good.replace(b'n150_desktop_run rc=0', b'n150_desktop_run rc=1')):
             saved.unlink()

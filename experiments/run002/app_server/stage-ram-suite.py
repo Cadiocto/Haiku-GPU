@@ -24,7 +24,7 @@ def blob(path):
     return sp.check_output(['git', 'hash-object', path], text=True).strip()
 
 
-def stage(destination):
+def stage(destination, *, report=True):
     root = Path(destination).absolute()
     require(root.resolve() == root and root.parent.is_dir() and
             (not root.exists() or root.is_dir() and not any(root.iterdir())),
@@ -58,8 +58,9 @@ def stage(destination):
             local.chmod(0o644)
         scratch.chmod(0o755)
         os.replace(scratch, root)
-    for name in sorted(SOURCES):
-        print(hashlib.sha256((root/name).read_bytes()).hexdigest(), name, sep='  ')
+    if report:
+        for name in sorted(SOURCES):
+            print(hashlib.sha256((root/name).read_bytes()).hexdigest(), name, sep='  ')
 
 
 if __name__ == '__main__':

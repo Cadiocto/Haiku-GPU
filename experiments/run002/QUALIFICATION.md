@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
+
+NATIVE161 PASS 101 output/328 Direct/2 RAM pair/18 data/17 BUILD; CPU45 PASS 21 SHA (CPU only). LIVE161 FAIL Stage 1, no ISO. BVIEW_PROFILE_HOST PASS RAM/legacy × Mesa, 4 crossed captures rejected; QCHECK_HOST PASS. GPU/QEMU нового образа NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
 
 RAM_LIVE_SOURCE_STAGE PASS exact 36 app_server/5 panel, wrong boot/launcher refused before staging; service fixture 2 inputs only. GUEST_PROFILE_PAIR 2 refusals, legacy QCHECK_HOST PASS, workflow YAML/bash20 PASS. Native/Live/QEMU/physical new revision NOT_RUN at this checkpoint. [Доказательства](evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md).

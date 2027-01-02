@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
+
+Native №161 и CPU window №45 SUCCESS, independently verified 101+328 и 21 SHA. Live №161 остановился Stage 1: legacy boot fixture в RAM режиме; дополнительно устранен посторонний SHA stdout при библиотечном staging. 4 crossed BView profile refusals, обе ветки и QCHECK host PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
 
 Добавлен явный [desktop session] [ram session] workflow: совместимая цепочка boot/launcher, RAM owner/control, 12 целей и helper, проверки package/ELF/boot/QEMU profile, opt-in. Точный локальный stage 36/5 совпал с №160; две подмены boot/launcher отказаны до staging; два несовместимых guest profile отказа, legacy QCHECK PASS, 20 bash блоков/YAML OK. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md). Требуется единый новый CI; физический результат не заявлен.

@@ -64,7 +64,9 @@ def ram_pair():
     stage = runpy.run_path(str(APP/'stage-ram-suite.py'))['stage']
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)/'pair'
-        stage(folder)
+        # Library lookups are part of machine-readable guest/package validation.
+        # The standalone stage command still emits its two checksum lines.
+        stage(folder, report=False)
         return {p.name: p.read_bytes() for p in folder.iterdir()}
 
 
