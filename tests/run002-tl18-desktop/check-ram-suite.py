@@ -41,7 +41,21 @@ PANEL = r'''
         iris='N150_IRIS authority=absent delegated=0'
         media='N150_MEDIA authority=absent delegated=0 profiles=0'
         pci='N150_BCS_PCI publisher=71 gen=73 bus=0 slot=2 function=0 class=196608 bar0_flags=4 bar2_flags=12'
-        if [[ $FAULT == ram_delayed ]]; then
+        if [[ $FAULT == diagnostic_* ]]; then
+            # Failed START: no BIND/FINISH. The delayed variant matches
+            # the physical chronology, with a split/rotated journal.
+            if [[ $FAULT != diagnostic_missing ]]; then
+                kernel "$iris"; kernel "$media"; kernel "$pci"
+                detail="N150_BCS_FAILED origin=desktop sid=$SID publisher=71 step=pixels rc=-2147483632 job=8 pixels_ok=0"
+                if [[ $FAULT == diagnostic_delayed ]]; then
+                    printf 'KERN: %s\n' "$detail" "n150_sid=$SID n150_route stage=ram_start status=-2147483633 end" >"$LAB/pending"
+                    echo 5 >"$LAB/wake"
+                else
+                    kernel "$detail"; panel ram_start -2147483633
+                fi
+            fi
+            echo 'TL18_PANEL start ok=0'; exit 75
+        elif [[ $FAULT == ram_delayed ]]; then
             echo 5 >"$LAB/wake"
             printf 'KERN: %s\n' "$iris" "$media" "$pci" \
                 "n150_sid=$SID n150_route stage=ram_start status=0 end" \
@@ -78,7 +92,25 @@ PANEL = r'''
         echo 'TL18_PANEL start ok=1'
         if [[ $FAULT == start_rc ]]; then exit 75; fi ;;
     --stop-desktop)
-        if [[ $FAULT == ram_delayed ]]; then
+        if [[ $FAULT == diagnostic_* ]]; then
+            resume="n150_sid=$SID n150_route stage=ram_resume status=0 end"
+            full="N150_RAM_FRAME n150_sid=$SID publisher=71 generation=2 seq=1 stage=full x=0 y=0 w=1200 h=1920 pixels=2304000 CPU=1 end"
+            dirty="N150_RAM_FRAME n150_sid=$SID publisher=71 generation=2 seq=2 stage=dirty x=1069 y=1769 w=131 h=151 pixels=19781 CPU=1 end"
+            case $FAULT in
+                diagnostic_missing) ;;
+                diagnostic_delayed)
+                    mv "$LAB/syslog" "$LAB/syslog.1"
+                    : >"$LAB/syslog"
+                    printf 'KERN: %s\n' "$resume" "$full" "$dirty" >>"$LAB/pending" ;;
+                diagnostic_conflict)
+                    sed -i 's/step=pixels/step=present/' "$LAB/syslog"
+                    kernel "$resume" ;;
+                diagnostic_short)
+                    : >"$LAB/syslog" ;;
+                *) kernel "$resume"; kernel "$full"; kernel "$dirty" ;;
+            esac
+            echo 'TL18_PANEL stop ok=0'; exit 1
+        elif [[ $FAULT == ram_delayed ]]; then
             echo 5 >"$LAB/wake"
             printf 'KERN: %s\n' "n150_sid=$SID n150_route stage=ram_stop status=0 end" \
                 "n150_sid=$SID n150_route stage=ram_resume status=0 end" >"$LAB/pending"
@@ -238,10 +270,10 @@ echo "desktop_profile_v1=$profile build=$BUILD sid=$SID"
 
 
 PRE = ('passive', 'boot_frame_missing', 'boot_frame_bad', 'old_route', 'boot_dup', 'boot_tail', 'boot_missing', 'boot_wrong',
-       'boot_error', 'ledger_truncated', 'ledger_nul', 'ledger_replayed', 'before_click', 'early_service')
+       'boot_error', 'ledger_truncated', 'ledger_nul', 'ledger_replayed', 'before_click', 'early_service', 'prior_refusal')
 START = ('bind_refused', 'no_bind', 'start_bad_status', 'start_twice', 'bind_twice', 'start_partial', 'start_output', 'start_nul',
          'start_rc', 'before_bind', 'changed_sid', 'bad_order', 'no_pci', 'late_service',
-         'early_end', 'start_stderr', 'duplicate_activate')
+         'early_end', 'start_stderr', 'duplicate_activate', 'diagnostic_delayed', 'diagnostic_conflict', 'diagnostic_short', 'diagnostic_missing', 'diagnostic_immediate')
 WORK = ('keep_start', 'no_gui', 'no_bcs', 'lost_server', 'change_owner')
 FINISH = ('finish_wrong', 'finish_failed', 'finish_lost', 'finish_stale', 'duplicate_finish')
 STOP = ('stop_output', 'stop_rc', 'stop_failed', 'stop_refused', 'no_resume_row', 'resume_refused',
@@ -377,6 +409,12 @@ def run(work, fault, launcher_fault=None):
         ledger.write_text(ledger.read_text().replace(sid, sid[::-1]))
     if fault == 'before_click':
         log.write_text(log.read_text()+f'KERN: n150_sid={sid} n150_route stage=ram_start status=0 end\n')
+    if fault == 'prior_refusal':
+        log.write_text(log.read_text()+f'KERN: N150_IRIS authority=absent delegated=0\n'
+            f'KERN: N150_MEDIA authority=absent delegated=0 profiles=0\n'
+            f'KERN: N150_BCS_PCI publisher=71 gen=73 bus=0 slot=2 function=0 class=196608 bar0_flags=4 bar2_flags=12\n'
+            f'KERN: n150_sid={sid} n150_route stage=ram_start status=-2147483633 end\n'
+            f'KERN: n150_sid={sid} n150_route stage=ram_resume status=0 end\n')
     if fault == 'early_service':
         log.write_text(log.read_text()+'KERN: N150_IRIS authority=absent delegated=0\n')
     if fault.startswith('duplicate_'):
@@ -411,6 +449,28 @@ def run(work, fault, launcher_fault=None):
             assert 'TL18_PANEL start ok=0\n' in protocol
         if fault=='stop_failed':
             assert 'TL18_PANEL stop ok=0\n' in protocol
+        if fault in ('before_click', 'prior_refusal'):
+            assert 'panel_prior_attempt sid='+sid in protocol
+            assert 'В этой загрузке запуск уже был. Сохраните первый отчёт.' in z.read('SUMMARY.txt').decode()
+        elif fault in PRE:
+            assert 'panel_prior_attempt ' not in protocol
+        if fault.startswith('diagnostic_'):
+            assert f'panel_first_failure sid={sid} command_rc=75 reason=panel_start_failed' in protocol
+            assert 'panel_cleanup_reply failed=1 command_rc=1 prior=panel_start_failed' in protocol
+            assert 'release=UNCONFIRMED' in protocol and 'stop=panel_start_failed' in protocol
+            assert protocol.count('panel_observe phase=return_') == 7
+            if fault == 'diagnostic_missing':
+                assert 'missing_or_ambiguous=1' in protocol and 'first_start_status=unknown' in protocol
+            else:
+                assert 'step=pixels' in kernel and 'status=-2147483633 end' in kernel
+                assert 'first_start_status=-2147483633' in protocol
+            if fault in ('diagnostic_immediate', 'diagnostic_delayed'):
+                assert 'first_resume_status=0 missing_or_ambiguous=0' in protocol
+                assert 'stage=full ' in kernel and 'stage=dirty ' in kernel
+            if fault == 'diagnostic_conflict':
+                assert 'history_conflict=1' in protocol and 'step=present' not in kernel
+            if fault == 'diagnostic_short':
+                assert 'history_gap=1' in protocol and 'first_resume_status=unknown' in protocol
         if fault in PRE:
             assert set(calls)<=allowed and release[4]=='NOT_RUN', (fault, calls, release)
         else:

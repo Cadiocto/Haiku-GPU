@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+// Host-only recording of existing release/cleanup decisions, no GPU access.
+#include "FirstFailure.h"
+#include <cstdint>
+#include <cstdlib>
+#include <cstdio>
+#include <cassert>
+#include <cstring>
+#include <string>
+#define dprintf std::printf
+#define N150_DESKTOP_LIVE_PORTS
+#ifdef TRACE_TEST
+#define __HAIKU__
+#endif
+using status_t=int32_t;
+constexpr int B_OK=0, B_BUSY=INT32_MIN+14, B_NOT_ALLOWED=INT32_MIN+15, B_BAD_DATA=INT32_MIN+16;
+std::string mode,calls;
+using n150_session_tag=char[sizeof("n150_sid=")+32+1];
+bool n150_session_prefix(n150_session_tag& tag) {
+ if(mode=="sid_missing"){tag[0]=0;return false;}
+ std::strcpy(tag,"n150_sid=0102030405060708090a0b0c0d0e0f10 ");return true;
+}
+struct MutexLocker { explicit MutexLocker(int) { calls+="G"; } };
+int sLock=0;
+n150_platform_status_v2 sStatusV2{};
+n150_platform_status sStatus{};
+uint64_t sEpoch=3;
+bool sTried=true,sGranted=true,sParked=false,sPoison=false,sGated=true,sConfirmed=true,sCycle=false;
+bool sCleanupReported=false;
+unsigned sCause=0,sWork=0,sRecovery=0;
+struct Frame { int id=-1; bool valid=true; } sLocal,sReference;
+struct Engine { bool attempted(){calls+="A";return mode=="engine";} } sEngines;
+struct Display { int32_t screen(uint64_t,int,bool){calls+="S";return mode=="gate"?2:mode=="revoked"?6:0;} } display;
+Display* sDisplay=&display;
+int something=0;
+int* sInventory=&something;
+constexpr int RENKU_N150_DISPLAY_OWNER=0,N150_SCREEN_FINISH=1,N150_GATE_OK=0,N150_GATE_WRITER=1,N150_GATE_ALIAS=2,
+ N150_GATE_UNAVAILABLE=4,N150_GATE_RETURNED_REVOKED=6;
+unsigned long long rawCount=0,rawTime=0,parkTime=0,unparkTime=0;
+bool sampled=false;
+bool raw(uint64_t e){calls+="R";return e==sEpoch && mode!="guard" && !(mode=="revalidate"&&sampled);}
+void compareFrame(uint64_t,Frame&){calls+="C";sampled=true;}
+bool removeFrame(Frame& f){calls+="F";if(mode=="frame")return false;f.valid=false;return true;}
+status_t put_module(int){calls+="P";return mode=="put"?B_BAD_DATA:B_OK;}
+// PLATFORM_FUNCTIONS
+int main(int argc,char** argv){
+ assert(argc==2);mode=argv[1];sStatusV2.cleanupStatus=N150_NATIVE_STATUS_UNSET;
+ sStatusV2.dmaTransition=N150_DMA_ACTIVE;
+ if(mode=="work")sWork=1;
+ if(mode=="recovery")sRecovery=1;
+ if(mode=="parked")sParked=true;
+ if(mode=="cycle")sCycle=true;
+ if(mode=="local")sLocal.id=4;
+ if(mode=="first"||mode=="sid_missing"){
+  refuse(N150_FAIL_STAGE_ACQUIRE_GRANT,N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+  refuse(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,B_BUSY);
+ }
+ const auto rc=release(3);
+ if(rc==B_OK){sStatus.restored=1;sStatus.picture=1;sStatus.parked=1;}
+ cleanup(nullptr,3,rc==B_OK?(mode=="cleanup"?B_BUSY:B_OK):rc,rc==B_OK?N150_DMA_RESTORED:N150_DMA_ACTIVE);
+ std::printf("RESULT rc=%d epoch=%llu stage=%u first=%u native=%d cleanup=%d dma=%u phase=%u poison=%d gated=%d reported=%d calls=%s\n",
+   rc,(unsigned long long)sEpoch,sStatusV2.failureStage,sStatusV2.firstFailure,sStatusV2.nativeStatus,sStatusV2.cleanupStatus,sStatusV2.dmaTransition,sStatus.phase,int(sPoison),int(sGated),int(sCleanupReported),calls.c_str());
+}

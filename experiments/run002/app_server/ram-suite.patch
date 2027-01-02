@@ -1,5 +1,5 @@
 diff --git a/N150-Run.sh b/N150-Run.sh
-index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c74b91fe0f 100644
+index e4508f7b72349b3a071fe060c46eca28a09cdd86..a5de901b2adb3c7d73f4e398204c2cd00a883aaf 100644
 --- a/N150-Run.sh
 +++ b/N150-Run.sh
 @@ -24,0 +25,9 @@ run() {
@@ -40,25 +40,28 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 @@ -74 +92 @@ ledger() {
 -    ((count==11)) && [[ -z $line ]] || return 1
 +    ((count==10)) && [[ -z $line ]] || return 1
-@@ -107,0 +126,2 @@ ledger() {
+@@ -107,0 +126,5 @@ ledger() {
 +# Five boot receipts, two on explicit activation and two on return.
 +ram_target=5 ram_started=0 ram_finished=0 ram_stopped=0
-@@ -118 +138 @@ snapshot() {
++panel_first_failure= panel_start_rc=unknown
++panel_history_conflict=0 panel_history_gap=0 panel_parse=unobserved
++panel_prior_attempt=0
+@@ -118 +141 @@ snapshot() {
 -    local -a list=() stages=(owner_module pci_reserve n150_open attach desktop_start desktop_bind)
 +    local -a list=() stages=(owner_module pci_reserve n150_open attach ram_clone ram_start ram_bind ram_stop ram_resume)
-@@ -119,0 +140 @@ snapshot() {
+@@ -119,0 +143 @@ snapshot() {
 +    local terminal=0
-@@ -163 +184,4 @@ snapshot() {
+@@ -163 +187,4 @@ snapshot() {
 -            [[ $line =~ $re ]] || continue
 +            if ! [[ $line =~ $re ]]; then
 +                if [[ -n $session && $line == *"n150_sid=$session"* ]]; then fatal=route_changed; fi
 +                continue
 +            fi
-@@ -164,0 +189,3 @@ snapshot() {
+@@ -164,0 +192,3 @@ snapshot() {
 +            if [[ -n $session && $body == *"n150_sid=$session"* &&
 +                  $body != "n150_sid=$session n150_route "* &&
 +                  $body == *n150_route* ]]; then fatal=route_changed; fi
-@@ -166 +193,15 @@ snapshot() {
+@@ -166 +196,15 @@ snapshot() {
 -                  $body != "n150_sid=$session n150_route stage=owner_module status=0 end" ]]; then continue; fi
 +                  $body != "n150_sid=$session n150_route stage=owner_module status=0 end" ]]; then
 +                if [[ $body == "n150_sid=$session n150_route "* ]]; then fatal=route_changed; fi
@@ -75,37 +78,37 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +                    ((stage==7 && !terminal)) || fatal=work_order ;;
 +                N150_BCS_*) ((terminal==0)) || fatal=work_order ;;
 +            esac
-@@ -169 +210,3 @@ snapshot() {
+@@ -169 +213,3 @@ snapshot() {
 -                    if ((stage<6)) && [[ $body == "n150_sid=$session n150_route stage=${stages[stage]} status=0 end" ]]; then
 +                    if ((stage<ram_target)) && [[ $body == "n150_sid=$session n150_route stage=${stages[stage]} status=0 end" ]]; then
 +                        if ((stage==5 && epoch==0)); then fatal=display_PCI_missing; fi
 +                        if ((stage==7 && terminal!=1)); then fatal=return_order; fi
-@@ -171,2 +214 @@ snapshot() {
+@@ -171,2 +217 @@ snapshot() {
 -                    elif [[ -n $session && ( $stage != 6 || $body != "n150_sid=$session n150_route stage=desktop_bind status=0 end" ) ]]; then
 -                        fatal=route_changed
 +                    else fatal=route_changed
-@@ -175 +217 @@ snapshot() {
+@@ -175 +220 @@ snapshot() {
 -                    [[ $stage == 4 && $current_iris == unknown && $current_media == unknown ]] || fatal=iris_reservation
 +                    [[ $stage == 5 && $current_iris == unknown && $current_media == unknown ]] || fatal=iris_reservation
-@@ -182 +224 @@ snapshot() {
+@@ -182 +227 @@ snapshot() {
 -                    [[ $stage == 4 && $current_iris != unknown && $current_media == unknown ]] || fatal=media_reservation
 +                    [[ $stage == 5 && $current_iris != unknown && $current_media == unknown ]] || fatal=media_reservation
-@@ -193 +235 @@ snapshot() {
+@@ -193 +238 @@ snapshot() {
 -                    if [[ $stage == 4 && $current_media != unknown && $epoch == 0 && $body =~ $pci ]] &&
 +                    if [[ $stage == 5 && $current_media != unknown && $epoch == 0 && $body =~ $pci ]] &&
-@@ -201 +243 @@ snapshot() {
+@@ -201 +246 @@ snapshot() {
 -                    if [[ -z $board && $stage == 6 && $current_iris == absent && $current_media == absent &&
 +                    if [[ -z $board && $stage == 7 && $current_iris == absent && $current_media == absent &&
-@@ -219 +261 @@ snapshot() {
+@@ -219 +264 @@ snapshot() {
 -                N150_HCP_*|N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
 +                'N150_RAM_FRAME '*|N150_HCP_*|N150_DESKTOP_END*|N150_IRIS_FILE*|N150_IRIS_RETURN*|N150_IRIS_DECLINE*|N150_BCS_*|N150_PEER_SKIP\ *|N150_PEER\ *|N150_RENDER_PRE\ *|N150_RCS_*|N150_VCS_*|N150_MEDIA_RETURN\ *|\
-@@ -229,0 +272 @@ snapshot() {
+@@ -229,0 +275 @@ snapshot() {
 +        if [[ -n $session && $line == *"n150_sid=$session"* ]]; then fatal=lost_or_unsafe_log; fi
-@@ -238 +281,2 @@ snapshot() {
+@@ -238 +284,2 @@ snapshot() {
 -    if [[ $stage != 6 || $current_iris == unknown || $current_media == unknown ]]; then
 +    if [[ $stage != "$ram_target" || ( $ram_target != 5 &&
 +          ( $current_iris == unknown || $current_media == unknown || $epoch == 0 ) ) ]]; then
-@@ -424,0 +469,101 @@ stable() { ((gen==g && client==c && seq>0)); }
+@@ -424,0 +472,199 @@ stable() { ((gen==g && client==c && seq>0)); }
 +# Preserve exact command replies in their own ZIP members as well
 +# as checking the return code, output framing and stderr here.
 +panel_reply() {
@@ -136,12 +139,110 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +    # The kernel sender may flush late. Retry observation only and
 +    # never discard a malformed route in favour of a later snapshot.
 +    for ((attempt=0;attempt<=6;++attempt)); do
-+        if snapshot kernel; then return 0; fi
++        if ((ram_target==7)); then
++            # The initial boot history and every observed extension are
++            # retained even if a later activation snapshot is incomplete.
++            local parsed=0 sample=.panel-observe.log
++            rm -f "$sample" || { fatal=syslog_unavailable; return 1; }
++            snapshot .panel-observe || parsed=1
++            panel_merge_sample "$sample"
++            if [[ $panel_history_relation != extension ]]; then
++                fatal=panel_start_history_changed
++                return 1
++            fi
++            ((parsed)) || return 0
++        elif snapshot kernel; then return 0
++        fi
 +        [[ $fatal == route_or_service_missing && $attempt -lt 6 ]] || return 1
 +        sleep 1 || return 1
 +        fatal=
 +    done
 +    return 1
++}
++# Retain the longest observed extension of an unchanged filtered journal.
++# Once histories disagree, freeze the previously observed prefix. A
++# truncated/missing history remains separately visible in the report.
++panel_merge_sample() {
++    local sample=$1 old new relation=extension
++    if [[ ! -s $sample ]] || ! IFS= read -r new <"$sample" || [[ -z $new ]]; then
++        relation=unavailable
++    else
++        # Compare whole filtered lines and their order. A rotation may
++        # shorten the available history, but cannot rewrite observed bytes.
++        while IFS= read -r old; do
++            if ! IFS= read -r new <&3; then relation=shorter; break; fi
++            if [[ $old != "$new" ]]; then relation=conflict; break; fi
++        done <kernel.log 3<"$sample"
++        if [[ $relation == extension && $panel_history_conflict == 0 ]]; then
++            mv "$sample" kernel.log || relation=unavailable
++        elif [[ $relation == extension ]]; then
++            relation=frozen
++        fi
++    fi
++    case $relation in
++        conflict) panel_history_conflict=1 ;;
++        unavailable|shorter) panel_history_gap=1 ;;
++    esac
++    panel_history_relation=$relation
++    rm -f "$sample" || exit 1
++}
++# Diagnostic-only capture for an already failed activation. The normal
++# route parser remains authoritative and still rejects failed or malformed
++# routes. Do not recover a qualified path from a diagnostic observation.
++panel_observe_failure() {
++    local phase=$1 sample=.panel-observe.log
++    # An unavailable segment may make snapshot return before writing. Never
++    # mistake a prior temporary file for this observation.
++    rm -f "$sample" || { log "panel_observe phase=$phase history=unavailable"; panel_history_gap=1; return 1; }
++    panel_parse=$(fatal=; snapshot .panel-observe || :; printf '%s' "${fatal:-clear}")
++    panel_merge_sample "$sample"
++    log "panel_observe phase=$phase history=$panel_history_relation parser=$panel_parse"
++}
++# Detect an earlier *logged* START in this exact boot. The five boot
++# stages must be intact and ordered before it. This is explanatory only:
++# a prior attempt, different SID or any route fault remains a refusal.
++panel_prior_start() {
++    local row stage=0
++    local -a boot=(owner_module pci_reserve n150_open attach ram_clone)
++    local start="^n150_sid=$session n150_route stage=ram_start status=(0|-[1-9][0-9]{0,9}) end$"
++    [[ -n $session && -s kernel.log ]] || return 1
++    while IFS= read -r row; do
++        [[ $row == n150_sid=*" n150_route "* ]] || continue
++        if ((stage<5)); then
++            [[ $row == "n150_sid=$session n150_route stage=${boot[stage]} status=0 end" ]] || return 1
++            ((++stage))
++        elif [[ $row =~ $start ]]; then
++            log "panel_prior_attempt sid=$session start_status=${BASH_REMATCH[1]}"
++            return 0
++        else
++            return 1
++        fi
++    done <kernel.log
++    return 1
++}
++panel_failed_observation() {
++    local attempt row start=0 resume=0 first=unknown last=unknown
++    local route_start="^n150_sid=$session n150_route stage=ram_start status=(0|-[1-9][0-9]{0,9}) end$"
++    local route_resume="^n150_sid=$session n150_route stage=ram_resume status=(0|-[1-9][0-9]{0,9}) end$"
++    # STOP has returned (possibly refused). Only journal reads are allowed
++    # here, even if the snapshot parser refuses the route at its START.
++    # Spend the full bounded observation window: diagnostic lines and a
++    # late CPU frame can follow the failed START/STOP status.
++    local elapsed=budget_exhausted
++    for ((attempt=0;attempt<=6;++attempt)); do
++        panel_observe_failure "return_$attempt"
++        if ((attempt<6)) && ! sleep 1; then elapsed=wait_failed; break; fi
++    done
++    while IFS= read -r row; do
++        if [[ $row =~ $route_start ]]; then
++            ((++start==1)) && first=${BASH_REMATCH[1]}
++        elif [[ $row =~ $route_resume ]]; then
++            ((++resume==1)) && last=${BASH_REMATCH[1]}
++        fi
++    done <kernel.log
++    local missing=0
++    ((start==1 && resume==1)) || missing=1
++    log "panel_failure_evidence sid=$session start_rows=$start first_start_status=$first resume_rows=$resume first_resume_status=$last missing_or_ambiguous=$missing wait=$elapsed history_gap=$panel_history_gap history_conflict=$panel_history_conflict parser=$panel_parse release=UNCONFIRMED"
 +}
 +panel_cleanup() {
 +    ((ram_started && !ram_stopped)) || return 1
@@ -207,24 +308,38 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +        [[ $stage == returned && $retained_team == "$team" && $retained_thread == "$thread" ]]
 +    fi
 +}
-@@ -427,0 +573,11 @@ snapshot kernel
+@@ -427,0 +674,18 @@ snapshot kernel
++if [[ -n $fatal ]] && panel_prior_start; then panel_prior_attempt=1; fi
 +if [[ -z $fatal ]] && ! frame_proof boot; then fatal=panel_cpu_boot; fi
 +if [[ -z $fatal ]]; then
 +    trap panel_cleanup EXIT
 +    run activate "$bin" --start-desktop
++    panel_start_rc=$rc
 +    ram_target=7
 +    if ! panel_reply activate start; then fatal=panel_start_failed
 +    elif ! panel_wait; then fatal=${fatal:-panel_start_unconfirmed}
 +    elif ! retained_view keepactive active b007332e45e42725 35a3b51d34d7e725; then
 +        fatal=panel_existing_window
 +    fi
++    if [[ -n $fatal ]]; then
++        panel_first_failure=$fatal
++        log "panel_first_failure sid=$session command_rc=$panel_start_rc reason=$panel_first_failure"
++        panel_observe_failure start_failed
++    fi
 +fi
-@@ -1510 +1665,0 @@ finish_session() {
+@@ -488 +752,5 @@ else
+-    summary "2D BLOCKED  $fatal"
++    if ((panel_prior_attempt)); then
++        summary "2D BLOCKED  $fatal. В этой загрузке запуск уже был. Сохраните первый отчёт."
++    else
++        summary "2D BLOCKED  $fatal"
++    fi
+@@ -1510 +1777,0 @@ finish_session() {
 -        summary "Release NOT TESTED  ${fatal:-no_desktop_owner}"
-@@ -1542 +1697 @@ finish_session() {
+@@ -1542 +1809 @@ finish_session() {
 -        summary "Release PASS  gen=$g client=$c seq=$ok restored=1 CPU"
 +        finished_seq=$ok
-@@ -1544,0 +1700,48 @@ finish_session() {
+@@ -1544,0 +1812,61 @@ finish_session() {
 +    fi
 +}
 +# Preserve FINISH evidence unchanged. A replayed/truncated syslog must
@@ -258,6 +373,19 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +    # Even a failed START or FINISH can leave a producer to drain.
 +    # This is a separate owner operation. Never retry either command.
 +    fatal= ram_target=9
++    if [[ -n $panel_first_failure ]]; then
++        # Preserve the first failure independently of STOP and parser
++        # results. This branch cannot award a successful release.
++        local cleanup=0
++        panel_cleanup || cleanup=1
++        log "panel_cleanup_reply failed=$cleanup command_rc=$rc prior=$panel_first_failure"
++        panel_failed_observation
++        trap - EXIT
++        released=0 fatal=$panel_first_failure
++        log "panel_return proof=unconfirmed prior=$panel_first_failure"
++        summary "Release FAIL  $fatal"
++        return
++    fi
 +    if ! panel_cleanup; then
 +        fatal=panel_restore_failed
 +        snapshot kernel || :
@@ -273,12 +401,12 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +    else
 +        released=0
 +        fatal=${saved:-${fatal:-release_unconfirmed}}
-@@ -1548 +1751 @@ finish_session() {
+@@ -1548 +1876 @@ finish_session() {
 -released=0
 +released=0 finished_seq=0
-@@ -1549,0 +1753 @@ finish_session
+@@ -1549,0 +1878 @@ finish_session
 +restore_panel
-@@ -1645 +1849,3 @@ result_index() {
+@@ -1645 +1974,3 @@ result_index() {
 -            Release) layer=session backend=owner trace=finish.log ;;
 +            Release)
 +                layer=session backend=owner trace=protocol.txt

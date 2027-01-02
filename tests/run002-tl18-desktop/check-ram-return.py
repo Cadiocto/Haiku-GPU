@@ -147,6 +147,33 @@ def mutations(blob):
     return faults
 
 
+def manifest_pins(blob):
+    # The synthetic positive archive proves the current staged suffix.
+    # Reconstruct the prior manifest's *only* changed launcher digest,
+    # and bind it exclusively to the exact published #165 build. These
+    # are ledger tests, not a reconstruction of physical #165 evidence.
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    new = files['BUILD.txt']
+    prior = b'1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh'
+    current = reader['re'].search(rb'(?m)^[0-9a-f]{64}  N150-Run.sh$', new).group(0)
+    old = new.replace(current, prior)
+    published = reader['RAM165_BUILD']
+    assert hashlib.sha256(old.split(b'\n', 1)[1]).hexdigest() == reader['RAM165_MANIFEST_SHA']
+    assert hashlib.sha256(new.split(b'\n', 1)[1]).hexdigest() == reader['MANIFEST_SHA']
+    for candidate, manifest, accept in ((build,new,True),(published,old,True),
+                                         (build,old,False),(published,new,False)):
+        bound = dict(files, **{'BUILD.txt': manifest})
+        for name in ('BUILD.txt', 'RENKU-N150-EARLY.txt', 'RENKU-N150-RUN002.txt', 'RENKU-N150-ROUTE.txt'):
+            bound[name] = bound[name].replace(build.encode(), candidate.encode())
+        try:
+            reader['ledger'](bound,candidate)
+        except reader['Rejected'] as exc:
+            assert not accept and str(exc) == 'BUILD.txt candidate, OS or RAM suite mismatch', exc
+        else:
+            assert accept, 'crossed RAM manifest accepted'
+
+
 def main():
     if not __debug__:
         raise RuntimeError('test assertions require an unoptimized Python interpreter')
@@ -167,6 +194,8 @@ def main():
                     for other in (build[:12], '0'*40, '1'*40, build.upper()):
                         check_cli(path, False, other)
                     mutated = mutations(path.read_bytes())
+                    manifest_pins(path.read_bytes())
+                    print('RAM_MANIFEST_PINS=PASS correct=2 crossed_refused=2', flush=True)
             print(f'PASS RAM-RETURN {group} count={len(suite[group])}', flush=True)
     print(f'HOST_RAM_RETURN=PASS consistent={passed} rejected={refused} mutations={mutated} '
           'bad_build=4 fixtures=synthetic hardware=NOT_RUN')

@@ -31,7 +31,7 @@ def stage(os):
     plugin = os / "src/add-ons/media/plugins/ffmpeg"
     player = os / "src/apps/mediaplayer/media_node_framework/video"
     pinned = {
-        plugin / "AVFormatReader.cpp": "6813e31f7b8358d054e240c8b6f35db19f5ac2739fb959ed77e9666683ff9a90",
+        plugin / "AVFormatReader.cpp": "f1847e7d3717199be967c2adb52696482677f33e93d52be74f9a8d5453c0ef71",
         os / "src/apps/mediaplayer/supplier/ProxyVideoSupplier.cpp": "818d351a79864bdb21ba3320374df8c3e45616641499fb576cd800099468fc35",
         os / "src/apps/mediaplayer/supplier/MediaTrackVideoSupplier.cpp": "45b816a6e431fc38330bbfff3b5805bf8e5e3f7d042d81953991f0127f656c3d",
         os / "src/apps/mediaplayer/Jamfile": "a7841fe26dd79e7f8977b76f6314841d245bfc5ed8e25e8804ea8d8d41c777ef",

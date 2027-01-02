@@ -97,12 +97,17 @@ def rows(files, name):
 
 # Pin the OS and the exact 17 entries produced by files_for_launcher().
 # The candidate revision is checked independently of this immutable suffix.
-MANIFEST_SHA = '964476834ca5ccc76cd635cd60333fd1ea38854c3b8d5b543ebc0d862c95e6ab'
+MANIFEST_SHA = 'd34474f61843bd8334cfa53e6ea8c949d42f7b7020dc2183a0623bdec61c2a36'
+# The exact published #165 image is retained for independent replay.
+# Never accept its old launcher hash for a different build (or vice versa).
+RAM165_BUILD = '8e9a7c07136daadcb377d836fd6af46d200866fb'
+RAM165_MANIFEST_SHA = '964476834ca5ccc76cd635cd60333fd1ea38854c3b8d5b543ebc0d862c95e6ab'
 
 
 def ledger(files, build):
     recorded, _, tail = files['BUILD.txt'].partition(b'\n')
-    require(recorded == build.encode() and hashlib.sha256(tail).hexdigest() == MANIFEST_SHA,
+    expected = RAM165_MANIFEST_SHA if build == RAM165_BUILD else MANIFEST_SHA
+    require(recorded == build.encode() and hashlib.sha256(tail).hexdigest() == expected,
             'BUILD.txt candidate, OS or RAM suite mismatch')
     route = rows(files, 'RENKU-N150-ROUTE.txt')
     require(len(route) == 10, 'boot route length')

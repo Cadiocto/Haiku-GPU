@@ -52,13 +52,23 @@ public:
         context=eglGetCurrentContext();
         surface=eglGetCurrentSurface(EGL_DRAW);
         binding=generation;
+        // The native EGL pbuffer is single buffered, while a window may use
+        // a back buffer. Remember the actual initialized default draw route
+        // instead of inferring GL_FRONT/GL_BACK from EGL_RENDER_BUFFER.
+        GLint previous=0,route=GL_NONE;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&previous);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+        glGetIntegerv(GL_DRAW_BUFFER0,&route);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,GLuint(previous));
+        drawRoute=outputRoute(route);
+        if (!surface || drawRoute==GL_NONE || glGetError()!=GL_NO_ERROR) return failInit();
         static constexpr auto vs=R"GL(#version 330 core
 void main() {
     vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
     gl_Position=vec4(p*2.-1.,0.,1.);
 })GL";
         static constexpr auto fs=desktopVideoFragment;
-        if (!surface || !(program=link(vs,fs))) return failInit();
+        if (!(program=link(vs,fs))) return failInit();
         glUseProgram(program);
         glUniform1i(loc("desk"),0);
         glUniform1i(loc("luma"),1);
@@ -111,6 +121,13 @@ void main() {
                     || !plane(3,f.v,(f.width+1)/2,(f.height+1)/2,f.ten?GL_R16UI:GL_R8UI))))
                 return false;
         }
+        // GL_NONE is a legal draw route but produces no pixels. Check the
+        // real default framebuffer before consuming the ticket and refuse
+        // a changed front/back route as well. A refusal retains Ready.
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+        GLint route=GL_NONE;
+        glGetIntegerv(GL_DRAW_BUFFER0,&route);
+        if (glGetError()!=GL_NO_ERROR || outputRoute(route)!=drawRoute) return false;
         if (pairs) {
             useWindow(*video,compact);
         } else if (windowCopy && clip.id && video && oneClip(*video)) {
@@ -121,7 +138,6 @@ void main() {
             glUniform1i(loc("count"),video ? GLint(video->count) : 0);
             if (video) general(*video);
         }
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
         glViewport(0,0,w,h);
         glBindVertexArray(vao);
         for (GLenum cap : {GL_DEPTH_TEST,GL_STENCIL_TEST,GL_BLEND,GL_SCISSOR_TEST,
@@ -158,6 +174,7 @@ void main() {
         context=EGL_NO_CONTEXT;
         program=vao=nearest=0;
         clip=compact={};
+        drawRoute=GL_NONE;
         return glGetError()==GL_NO_ERROR;
     }
 private:
@@ -165,6 +182,11 @@ private:
     EGLSurface surface=EGL_NO_SURFACE;
     uint64_t binding=0;
     GLuint program=0,vao=0,nearest=0;
+    GLenum drawRoute=GL_NONE;
+    static GLenum outputRoute(GLint route) {
+        return route==GL_BACK || route==GL_BACK_LEFT ? GL_BACK
+            : route==GL_FRONT || route==GL_FRONT_LEFT ? GL_FRONT : GL_NONE;
+    }
     struct WindowProgram {
         GLuint id=0;
         GLint bounds=-1,sampling=-1,gain=-1,coeff=-1;

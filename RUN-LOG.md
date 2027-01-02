@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправления после физической №165
+
+Интегрированы сохранение первичного START/cleanup и раздельный журнал, отказ повторной попытки/задержка журнала, строгая привязка текущего/точного №165 манифеста. Host 28+16 exact baseline ASan/UBSan, RAM archives85, return6/79/79/4, pin2+2, package5+54. Независимые исправления: video nb_frames VFR 11→8, Direct host PASS; EGL GL_NONE stale 16/16→16 refused+correct retry. [Отчёт](experiments/run002/evidence/TL18-PHYSICAL165/DOT-FIRST-REFUSAL-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · физическая проверка №165
 
 Проверен исходный второй ZIP владельца и комплект тимлида: SHA/CRC, 188 строк, 5 boot steps, host 10 fixture + 19×3 C++ + 1 release. Первая попытка ram_start=B_NOT_ALLOWED до bind; CPU resume=0, full/dirty; вторая route_changed до activate. Причина первого отказа потеряна при нормализации, между canary/present/предыдущим этапом выбрать нельзя. [Отчёт](experiments/run002/evidence/TL18-PHYSICAL165/DOT-OWNER165-RU.md).

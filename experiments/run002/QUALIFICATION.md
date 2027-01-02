@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправления после физической №165
+
+HOST FIRST_REFUSAL 28 START+16 platform exact baseline/public status/callbacks PASS ASan/UBSan, RAM_SUITE85, RAM_RETURN6/79/79/4, manifest crossed2 refused, package5+54, Direct staging and 8 video metadata, real VFR software 11→8, EGL LLVMPipe old stale16 reproduced/new16 refused+16 exact retries. NATIVE/Live/QEMU new NOT_RUN; physical165 START BLOCKED. [Доказательства](evidence/TL18-PHYSICAL165/DOT-FIRST-REFUSAL-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · физическая проверка №165
 
 PHYSICAL165 START BLOCKED B_NOT_ALLOWED, BIND NOT_RUN, CPU RESUME=0 full+dirty, normal FINISH/STOP/RELEASE NOT_PROVEN. Second route_changed before activate. 2D BLOCKED, EGL SOFTWARE, 30 NOT_RUN, 0 verified window/layer receipts. Independent original archive replay PASS (not hardware). [Доказательства](evidence/TL18-PHYSICAL165/DOT-OWNER165-RU.md).

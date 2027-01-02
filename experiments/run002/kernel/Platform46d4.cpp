@@ -21,6 +21,9 @@
 #include "CachePolicyReportState.h"
 #ifdef N150_DESKTOP_LIVE_PORTS
 #include "NativeBoardAuthorities.h"
+#ifdef __HAIKU__
+#include "CandidateBootExercise.h"
+#endif
 #endif
 
 using namespace n150_copy;
@@ -81,6 +84,29 @@ bool liveBoot()
 	const void* item=get_boot_item(N150_CANDIDATE_BOOT_ITEM,&size);
 	return item && size==1 && *static_cast<const uint8_t*>(item)==1;
 }
+// Failure-only diagnostics. The first ledger is immutable; release snapshots
+// and final cleanup observations are not permission or restoration witnesses.
+void tracePlatform(const char* step,uint64_t epoch,status_t rc,
+	const char* gateOp="none",int32_t gateCode=-1)
+{
+#if defined(__HAIKU__) && defined(N150_DESKTOP_LIVE_PORTS)
+	if (!sStatusV2.firstFailure && rc==B_OK) return;
+	n150_session_tag prefix;
+	const char* sid=n150_session_prefix(prefix) ? prefix+sizeof("n150_sid=")-1:"unavailable";
+	dprintf("N150_BCS_FAILED origin=platform step=%s sid=%.32s gen=%llu stage=%u first=%u native=%ld rc=%ld dma=%u cleanup=%ld cleanup_reported=%u gate_op=%s gate_result=%ld\n",
+		step,sid,(unsigned long long)epoch,unsigned(sStatusV2.failureStage),unsigned(sStatusV2.firstFailure),
+		long(sStatusV2.nativeStatus),long(rc),unsigned(sStatusV2.dmaTransition),long(sStatusV2.cleanupStatus),
+		unsigned(sCleanupReported),gateOp,long(gateCode));
+#else
+	(void)step; (void)epoch; (void)rc; (void)gateOp; (void)gateCode;
+#endif
+}
+void latchPlatform(uint32_t stage,uint32_t code,int32_t nativeStatus,
+	const char* gateOp="none",int32_t gateCode=-1)
+{
+	if (n150_latch_first_failure(sStatusV2,stage,code,nativeStatus))
+		tracePlatform("first",sEpoch,nativeStatus,gateOp,gateCode);
+}
 void cleanupRefusal(status_t status);
 bool snapshot(DmarLayout& d)
 {
@@ -104,16 +130,16 @@ bool snapshot(DmarLayout& d)
 // bars new writers and clones across all park/unpark cycles.
 bool sGated=false,sConfirmed=false;
 uint32_t sCause=0,sWork=0,sRecovery=0;
-bool gateResult(int32_t r,bool initial=false)
+bool gateResult(int32_t r,bool initial=false,const char* op="check")
 {
 	if (r==N150_GATE_OK) return true;
 	if (!sCause) {
 		sCause=!initial ? 3 : r==N150_GATE_WRITER ? 1 : r==N150_GATE_ALIAS ? 2
 			: r==N150_GATE_UNAVAILABLE ? 6 : 3;
 	}
-	n150_latch_first_failure(sStatusV2,initial ? N150_FAIL_STAGE_ACQUIRE_PROFILE
+	latchPlatform(initial ? N150_FAIL_STAGE_ACQUIRE_PROFILE
 		: N150_FAIL_STAGE_DMA_TRANSITION,initial ? N150_FAIL_SCANOUT_REVALIDATION
-		: N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
+		: N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED,op,r);
 	return false;
 }
 #ifdef __HAIKU__
@@ -154,8 +180,8 @@ bool confirm(void*,uint64_t e,const NativeScanoutInfo& scan)
 	// The dedicated unit is armed with TES off. All runs are reserved
 	// and covered by the identity-preserving part of the future root.
 	if (!sGated || sConfirmed || !sGranted || !raw(e) || !sameNativeScanout(scan,sScan))
-		return gateResult(N150_GATE_LOST,true);
-	sConfirmed=gateResult(sDisplay->screen(e,N150_SCREEN_CONFIRM,false),true);
+		return gateResult(N150_GATE_LOST,true,"confirm_precheck");
+	sConfirmed=gateResult(sDisplay->screen(e,N150_SCREEN_CONFIRM,false),true,"confirm");
 	return sConfirmed;
 }
 bool admissible(uint64_t e)
@@ -187,7 +213,7 @@ bool check(uint64_t e)
 	bool ok=raw(e);
 #ifdef N150_DESKTOP_SESSION
 	if (ok && sPeer && (!sWork || sParked || !sPause.peersHeld(sPeer))) {
-		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_DMA_TRANSITION,
+		latchPlatform(N150_FAIL_STAGE_DMA_TRANSITION,
 			N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		ok=false;
 	}
@@ -195,7 +221,7 @@ bool check(uint64_t e)
 	if (ok && sParked && !sEngines.held(true)) {
 		// Record the actual failure before a downstream power/route
 		// check sees poison and can only report a generic loss.
-		n150_latch_first_failure(sStatusV2,sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		latchPlatform(sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		ok=false;
 	}
 	if (e && e==sEpoch && !ok) sPoison=true;
@@ -203,7 +229,8 @@ bool check(uint64_t e)
 }
 status_t refuse(uint32_t stage,uint32_t code,status_t status)
 {
-	return n150_refuse_first_failure(sStatusV2,stage,code,status);
+	latchPlatform(stage,code,status);
+	return status;
 }
 // Under sLock. Keep the first cleanup failure, including a real B_NO_MEMORY.
 void recordCleanup(int32_t status)
@@ -214,7 +241,7 @@ void recordCleanup(int32_t status)
 }
 void cleanupRefusal(status_t status)
 {
-	n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,
+	latchPlatform(N150_FAIL_STAGE_CLEANUP,
 		N150_FAIL_CLEANUP_FAILED,status);
 	recordCleanup(status);
 }
@@ -329,14 +356,14 @@ bool grant(void*,uint64_t e,const DmarLayout& d,const NativeScanoutInfo& scan,
 {
 	MutexLocker guard(sLock);
 	const auto reject=[&](uint32_t reason,int32_t status) {
-		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_ACQUIRE_GRANT,reason,status);
+		latchPlatform(N150_FAIL_STAGE_ACQUIRE_GRANT,reason,status);
 		return false;
 	};
 	if (!raw(e) || sGranted || sGated)
 		return reject(N150_FAIL_ROUTE_LEASE_LOST,B_NOT_ALLOWED);
 	if (!sDisplay->screen || !sDisplay->exclusive)
-		return gateResult(N150_GATE_UNAVAILABLE,true);
-	if (!gateResult(sDisplay->screen(e,N150_SCREEN_TAKE,false),true)) return false;
+		return gateResult(N150_GATE_UNAVAILABLE,true,"take_precheck");
+	if (!gateResult(sDisplay->screen(e,N150_SCREEN_TAKE,false),true,"take")) return false;
 	sGated=true;
 	sStatus.phase=N150_DOMAIN;
 	DmarLayout verify{};
@@ -389,7 +416,7 @@ bool reserved(void*,uint64_t e,DmaRange range,uint32_t failureStage)
 {
 	MutexLocker guard(sLock);
 	const auto reject=[&](uint32_t reason,int32_t status) {
-		n150_latch_first_failure(sStatusV2,failureStage,reason,status);
+		latchPlatform(failureStage,reason,status);
 		return false;
 	};
 	if (!raw(e) || !sGranted)
@@ -508,7 +535,7 @@ bool park(void*,uint64_t e,ParkPurpose purpose,const BcsReturn* retired)
 	if (purpose==ParkPurpose::SealReturn) {
 		if (!retired && sRecovery && sParked && sGranted && sGated && raw(e)
 			&& sStatusV2.dmaTransition==N150_DMA_ACTIVE && sEngines.sealReturn(e)) return true;
-		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+		latchPlatform(N150_FAIL_STAGE_DMA_RESTORE,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 		sPoison=true;
 		return false;
 	}
@@ -573,7 +600,7 @@ bool parked(void*,uint64_t e)
 	MutexLocker guard(sLock);
 	if (!sGranted || !sGated || !sParked || !(sRecovery ? raw(e) : admissible(e))) return false;
 	if (sEngines.held(true)) return true;
-	n150_latch_first_failure(sStatusV2,sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
+	latchPlatform(sParkStage,N150_FAIL_ENGINE_PARK_REJECTED,B_BUSY);
 	sPoison=true;
 	return false;
 }
@@ -622,7 +649,7 @@ void failure(void*,uint64_t e,uint32_t stage,uint32_t code,int32_t nativeStatus)
 	if ((sEpoch && e!=sEpoch) || !sTried) return;
 	if (!sCause && code==N150_FAIL_SCANOUT_REVALIDATION && stage==N150_FAIL_STAGE_ACQUIRE_PROFILE)
 		sCause=3; // map or remapper changed at confirmation
-	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
+	latchPlatform(stage,code,nativeStatus);
 }
 void latchLocked(uint32_t stage,uint32_t code,int32_t nativeStatus)
 {
@@ -630,7 +657,7 @@ void latchLocked(uint32_t stage,uint32_t code,int32_t nativeStatus)
 	// when its profile module is absent). Latching itself marks this one-shot
 	// attempt as tried; it does not grant or retain any hardware ownership.
 	sTried=true;
-	n150_latch_first_failure(sStatusV2,stage,code,nativeStatus);
+	latchPlatform(stage,code,nativeStatus);
 	if (stage==N150_FAIL_STAGE_CLEANUP && code==N150_FAIL_PLATFORM_RELEASE_FAILED
 		&& nativeStatus!=B_OK) {
 		// The boot owner still had a profile/module reference after DMA
@@ -676,7 +703,7 @@ void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
 	MutexLocker guard(sLock);
 	if ((sEpoch && e!=sEpoch) || !sTried || state>N150_DMA_QUARANTINED) return;
 	if (status!=B_OK)
-		n150_latch_first_failure(sStatusV2,N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
+		latchPlatform(N150_FAIL_STAGE_CLEANUP,N150_FAIL_CLEANUP_FAILED,status);
 	recordCleanup(status);
 	// A successful gate return alone cannot certify the later AML and
 	// display releases. Publish COMPLETE only on the final owner callback.
@@ -687,21 +714,33 @@ void cleanup(void*,uint64_t e,int32_t status,uint32_t state)
 	sStatusV2.dmaTransition=(sStatusV2.cleanupStatus!=B_OK
 		&& (state==N150_DMA_ACTIVE || state==N150_DMA_ATTEMPTED))
 		? N150_DMA_QUARANTINED : state;
+	tracePlatform("cleanup_final",e,status);
 }
 status_t release(uint64_t e)
 {
 	MutexLocker guard(sLock);
-	if (!raw(e) || sWork || sRecovery || sParked || sCycle || sLocal.id>=0 || sEngines.attempted())
+	if (!raw(e) || sWork || sRecovery || sParked || sCycle || sLocal.id>=0 || sEngines.attempted()) {
+		tracePlatform("release_guard",e,B_BUSY);
 		return B_BUSY;
+	}
 	if (sReference.valid) {
 		compareFrame(e,sReference);
-		if (!raw(e)) { sPoison=true; cleanupRefusal(B_NOT_ALLOWED); return B_BUSY; }
+		if (!raw(e)) {
+			sPoison=true; cleanupRefusal(B_NOT_ALLOWED);
+			tracePlatform("release_revalidate",e,B_BUSY);
+			return B_BUSY;
+		}
 	}
-	if (!removeFrame(sReference)) return B_BUSY;
+	if (!removeFrame(sReference)) {
+		tracePlatform("release_frame",e,B_BUSY);
+		return B_BUSY;
+	}
 	if (sGated) {
 		const int32_t r=sDisplay->screen(e,N150_SCREEN_FINISH,true);
-		if (!gateResult(r) && r!=N150_GATE_RETURNED_REVOKED) {
-			sPoison=true; cleanupRefusal(B_BUSY); return B_BUSY;
+		if (!gateResult(r,false,"finish") && r!=N150_GATE_RETURNED_REVOKED) {
+			sPoison=true; cleanupRefusal(B_BUSY);
+			tracePlatform("release_gate",e,B_BUSY);
+			return B_BUSY;
 		}
 		sGated=sConfirmed=false;
 	}
@@ -709,8 +748,10 @@ status_t release(uint64_t e)
 	if (put!=B_OK) {
 		sPoison=true;
 		cleanupRefusal(put);
+		tracePlatform("release_put",e,put);
 		return B_BUSY;
 	}
+	tracePlatform("release_done",e,B_OK);
 #ifdef __HAIKU__
 	dprintf("tl17_platform raw=%llu raw_us=%llu park_us=%llu unpark_us=%llu\n",
 		rawCount,rawTime,parkTime,unparkTime);

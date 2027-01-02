@@ -16,6 +16,9 @@
 #ifdef N150_DESKTOP_SESSION
 #include <team.h>
 #include "NativeEarlyStop.h"
+#ifdef __HAIKU__
+#include "CandidateBootExercise.h"
+#endif
 #if defined(__HAIKU__) && defined(N150_DESKTOP_LIVE_PORTS)
 #include <boot_item.h>
 #endif
@@ -60,6 +63,23 @@ TransitionClock sClock;
 RenderOutput sOutput;
 CandidateEngineOwner* sOwner=nullptr;
 bool sAttempted=false,sQuarantined=false;
+// Failure records are supplemental observations, never grants or completion.
+// A missing boot ID is explicit; publisher/epoch fields are the existing IDs,
+// with zero meaning that a corresponding handle has not been published.
+#if defined(N150_DESKTOP_SESSION)
+void traceStart(const char* origin,const char* step,status_t rc,
+	uint64_t publisher=0,uint64_t epoch=0,int job=-1,int pixels=-1)
+{
+#ifdef __HAIKU__
+	n150_session_tag prefix;
+	const char* sid=n150_session_prefix(prefix) ? prefix+sizeof("n150_sid=")-1:"unavailable";
+	dprintf("N150_BCS_FAILED origin=%s step=%s rc=%ld sid=%.32s publisher=%llu epoch=%llu job=%d pixels_ok=%d\n",
+		origin,step,long(rc),sid,(unsigned long long)publisher,(unsigned long long)epoch,job,pixels);
+#else
+	(void)origin; (void)step; (void)rc; (void)publisher; (void)epoch; (void)job; (void)pixels;
+#endif
+}
+#endif
 #ifndef N150_JOINED_LIVE
 n150_candidate_boot_profile* sProvider=nullptr;
 bool sProfileMissing=false;
@@ -67,7 +87,13 @@ void dropProfile()
 {
 	// A failed put consumes this reference. Preserve the first failure
 	// separately and do not permit another acquisition on this epoch.
-	if (put_module(RENKU_N150_BOOT_PROFILE)!=B_OK) sQuarantined=true;
+	const auto put=put_module(RENKU_N150_BOOT_PROFILE);
+	if (put!=B_OK) {
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner_cleanup","profile_put",put);
+#endif
+		sQuarantined=true;
+	}
 }
 #endif
 status_t sLastStatus=B_NOT_ALLOWED;
@@ -89,12 +115,18 @@ status_t ensureOwner()
 		// No provider reference was obtained or profile evaluated. Only a
 		// completely new set of clients can retry this discovery failure.
 		sProfileMissing=result==B_ENTRY_NOT_FOUND;
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner","profile_get",result);
+#endif
 		sLastStatus=result;
 		return result;
 	}
 	CandidateBootProfile profile{};
 	result=provider && provider->qualified ? provider->qualified(profile) : B_NOT_SUPPORTED;
 	if (result!=B_OK) {
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner","profile_qualify",result);
+#endif
 		dropProfile();
 		sLastStatus=result;
 		return result;
@@ -102,14 +134,24 @@ status_t ensureOwner()
 	auto* owner=new(std::nothrow) CandidateEngineOwner(profile.vtd,profile.power,
 		profile.hardware,profile.context,profile.authority,profile.translated);
 	if (!owner) {
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner","allocate",B_NO_MEMORY);
+#endif
 		dropProfile();
 		sLastStatus=B_NO_MEMORY;
 		return sLastStatus;
 	}
-	result=owner->start(profile.registers,profile.allowed,profile.wake);
+	const auto ownerStart=owner->start(profile.registers,profile.allowed,profile.wake);
+	result=ownerStart;
 	if (result==B_OK && !owner->beginRenewableSeries()) result=B_NOT_ALLOWED;
 	if (result!=B_OK) {
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner",ownerStart==B_OK ? "series":"start",result);
+#endif
 		const status_t cleanup=owner->close();
+#ifdef N150_DESKTOP_SESSION
+		traceStart("owner_cleanup","close",cleanup);
+#endif
 		if (cleanup==B_OK) {
 			delete owner;
 			dropProfile();
@@ -1190,25 +1232,35 @@ status_t bindBoard(uint64_t publisher)
 status_t startDesktop(uint64_t publisher)
 {
 	SessionGuard guard;
-	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) return B_NOT_ALLOWED;
+	if (!publisher || sPhase!=Phase::Cold || sAttempted || gKernelShutdown) {
+		traceStart("desktop","guard",B_NOT_ALLOWED,publisher);
+		return B_NOT_ALLOWED;
+	}
 	// A desktop epoch without a kernel pre-shutdown barrier is forbidden.
-	if (!claimShutdown()) return B_NOT_ALLOWED;
+	if (!claimShutdown()) {
+		traceStart("desktop","shutdown_claim",B_NOT_ALLOWED,publisher);
+		return B_NOT_ALLOWED;
+	}
 	sPhase=Phase::Starting;
 	sPublisher=publisher;
 	status_t rc=B_OK;
+	const char* step="reserve";
+	int job=-1, pixelsOK=-1;
 #ifdef N150_DESKTOP_LIVE_PORTS
+	step="board";
 	rc=bindBoard(publisher);
 #endif
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
-	if (rc==B_OK) rc=reserveIris();
+	if (rc==B_OK) { step="iris_reserve"; rc=reserveIris(); }
 #endif
 #ifdef N150_DESKTOP_MEDIA_FILE
-	if (rc==B_OK) rc=reserveMedia();
+	if (rc==B_OK) { step="media_reserve"; rc=reserveMedia(); }
 #endif
 #ifdef N150_DESKTOP_LIVE_PORTS
 	if (rc==B_OK && sMeasurementBoard) {
 		// Respect an existing independent v1 provider. Do not mix it
 		// with a new pair of measurements on this boot.
+		step="measurement";
 		if (sIris.policyHeld || sMedia.module) {
 			if (!dropMeasurement()) rc=B_BUSY;
 		} else if (sMeasure.plan(publisher,LiveQualification::Render|LiveQualification::Video))
@@ -1216,9 +1268,11 @@ status_t startDesktop(uint64_t publisher)
 		else rc=B_BAD_DATA;
 	}
 #endif
-	if (rc==B_OK && closing()) rc=B_NOT_ALLOWED;
-	if (rc==B_OK) rc=ensureOwner();
-	if (rc==B_OK && closing()) rc=B_NOT_ALLOWED;
+	// Capture the original refusal separately from the public START result.
+	if (rc==B_OK && closing()) { step="closing_before"; rc=B_NOT_ALLOWED; }
+	if (rc==B_OK) { step="ensure_owner"; rc=ensureOwner(); }
+	if (rc==B_OK && closing()) { step="closing_after"; rc=B_NOT_ALLOWED; }
+	status_t detail=rc;
 	if (rc==B_OK) {
 		const BltRequest test{1,uint32_t(BltOperation::Fill),1,64,32,0,256,0,0,0,kBacking,0xff854cb7,0};
 		static uint32_t pixels[kBacking/4];
@@ -1230,23 +1284,45 @@ status_t startDesktop(uint64_t publisher)
 			sOwner->reportRenderFailure(result);
 			rc=B_NOT_ALLOWED;
 		}
-		for (auto p:pixels) if (p!=test.color) rc=B_BAD_DATA;
-		if (rc==B_OK && !closing() && !gKernelShutdown) sEpoch=sOwner->present(publisher);
-		if (!sEpoch || !live()) rc=B_NOT_ALLOWED;
+		pixelsOK=1;
+		for (auto p:pixels) if (p!=test.color) { pixelsOK=0; rc=B_BAD_DATA; }
+		// Record exactly the checks already performed. Never sample live() twice.
+		job=int(result);
+		step=result!=JobStatus::Verified ? "fill" : !pixelsOK ? "pixels" : "closing_present";
+		detail=result!=JobStatus::Verified ? B_NOT_ALLOWED:rc;
+		if (rc==B_OK && !closing() && !gKernelShutdown) {
+			step="present";
+			sEpoch=sOwner->present(publisher);
+		}
+		if (!sEpoch || !live()) {
+			if (sEpoch) step="live";
+			rc=B_NOT_ALLOWED;
+		}
 	}
 	if (rc!=B_OK) {
+		traceStart("desktop",step,detail==B_OK ? rc:detail,publisher,sEpoch,job,pixelsOK);
 		sFinished=true;
 		sLastStatus=rc;
 #if defined(N150_DESKTOP_IRIS) && defined(N150_DESKTOP_IRIS_PORT)
 		sPhase=Phase::Closing;
 		if (!releaseIris()) {
+			traceStart("desktop_cleanup","iris_release",B_BUSY,publisher,sEpoch);
 			sQuarantined=true;
 			sPhase=Phase::Lost;
 			return B_BUSY;
 		}
 #endif
 		sPhase=Phase::Lost;
-		if (sQuarantined || releaseOwner()!=B_OK || !sEarly->complete()) return B_BUSY;
+		if (sQuarantined) {
+			traceStart("desktop_cleanup","already_quarantined",B_BUSY,publisher,sEpoch);
+			return B_BUSY;
+		}
+		const auto released=releaseOwner();
+		traceStart("desktop_cleanup","owner_release",released,publisher,sEpoch);
+		if (released!=B_OK) return B_BUSY;
+		const bool completed=sEarly->complete();
+		traceStart("desktop_cleanup","early_complete",completed ? B_OK:B_BUSY,publisher,sEpoch);
+		if (!completed) return B_BUSY;
 		return rc;
 	}
 	sPhase=Phase::Published;

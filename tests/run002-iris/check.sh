@@ -177,3 +177,5 @@ SANITIZE="${SANITIZE:-undefined}" bash "$t/check-exchange-target.sh"
 
 # Consumer texture lifetime and unrelated active-unit binding.
 SANITIZE="${SANITIZE:-undefined}" bash "$t/check-exchange-reader-lifecycle.sh"
+# Default EGL drawable must actually receive the compositor's color output.
+SANITIZE="${SANITIZE:-undefined}" bash "$t/check-default-draw-route.sh"

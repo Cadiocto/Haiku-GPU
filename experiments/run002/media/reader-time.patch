@@ -44,3 +44,12 @@
 +		if (format->type == B_MEDIA_ENCODED_VIDEO && privateVa
 +			&& (!strcmp(privateVa, "1") || !strcmp(privateVa, "direct")))
 +			n150_stream::rememberFormat(format->user_data, *codecParams);
+@@ -1290 +1311,7 @@
+-	*frameCount = fStream->nb_frames * fStream->codecpar->frame_size;
++	// libavcodec's frame_size is audio samples per packet; it is zero
++	// for video. Preserve a container's known picture count instead of
++	// replacing it with a rounded duration/rate estimate (notably VFR).
++	if (fStream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
++		*frameCount = fStream->nb_frames > 0 ? fStream->nb_frames : 0;
++	else
++		*frameCount = fStream->nb_frames * fStream->codecpar->frame_size;

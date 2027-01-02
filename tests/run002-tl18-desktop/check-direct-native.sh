@@ -38,6 +38,7 @@ echo HOST_AUDIO_PIN=PASS rejected=5
 python3 -B "$root/boot/media/stage-direct-app.py" copy >/dev/null
 python3 -B "$tests/check-playback.py" "$os" copy
 python3 -B "$tests/check-player-routes.py" "$os" copy
+python3 -B "$tests/check-reader-count.py" copy
 python3 -B "$tests/check-playback-trace.py" copy
 bash "$tests/check-audio-phase.sh" copy
 python3 -B "$tests/check-av-session.py" copy
