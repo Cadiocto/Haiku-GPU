@@ -1,0 +1,4 @@
+PASS host extracted pause branch, fake peer 1/2, 3600 REGIONS per peer all DEFERRED, EXEC busy, after unpause reaches next branch
+PASS vld_evidence, stub vd0_ok, synthetic AVC60 prefix=19 frames=3780, baseline passes, BCS_WORK before/after accepted, at start/middle/pre-return rejected
+PASS vld_evidence, stub vd0_ok, synthetic AVC60 prefix=41 frames=3780, baseline passes, BCS_WORK before/after accepted, at start/middle/pre-return rejected
+PASS vld_evidence, stub vd0_ok, synthetic AVC60 prefix=63 frames=3780, baseline passes, BCS_WORK before/after accepted, at start/middle/pre-return rejected

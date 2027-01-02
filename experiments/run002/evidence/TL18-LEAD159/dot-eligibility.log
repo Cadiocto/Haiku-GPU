@@ -1,0 +1,8 @@
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+active paint calls=24 area=6144 unclipped_fills_ge_4096=0
+N150_RETAINED stage=returned team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=35a3b51d34d7e725 new_bgr_fnv64=99707f5c8cbd8f25 scanout=UNMEASURED
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+N150_RETAINED stage=active team=100 thread=11 x=32 y=1056 w=96 h=64 samples=2 rgb_pixels=12288 bad_rgb=0 old_bgr_fnv64=b007332e45e42725 new_bgr_fnv64=35a3b51d34d7e725 scanout=UNMEASURED
+HOST_RETAINED_MODEL=PASS cases=27 same_window=1 samples=5 rgb_pixels=30720 physical_scanout=UNMEASURED hardware=NOT_RUN

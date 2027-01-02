@@ -1,0 +1,11 @@
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+56080a559b98e870ed5753c5ac0af4dc9cee6d6da0b5df0dbfa0f4f25afebfe4  live-capture-bcs0.sh
+PASS RAM-RETURN GOOD count=6
+PASS RAM-RETURN PRE count=14
+PASS RAM-RETURN START count=17
+PASS RAM-RETURN WORK count=5
+PASS RAM-RETURN FINISH count=5
+PASS RAM-RETURN STOP count=15
+PASS RAM-RETURN KEPT count=5
+PASS RAM-RETURN PROOF count=12
+HOST_RAM_RETURN=PASS consistent=6 rejected=73 mutations=79 bad_build=4 fixtures=synthetic hardware=NOT_RUN

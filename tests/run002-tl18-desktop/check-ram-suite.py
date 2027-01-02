@@ -117,6 +117,26 @@ PANEL = r'''
 '''
 
 
+def host_capture(script, work):
+    # Only the relocated Linux fixture uses GNU options. Leave Haiku and
+    # the staged checksums intact. Some coreutils warn on every cp -n.
+    if script.count('/bin/cp -n ') != 2:
+        raise AssertionError('unexpected boot copy sites')
+    with tempfile.TemporaryDirectory(dir=work) as probe:
+        src, dst = Path(probe)/'src', Path(probe)/'dst'
+        src.write_bytes(b'first')
+        option = '--update=none'
+        result = sp.run(['/bin/cp', option, src, dst], capture_output=True)
+        if result.returncode and not dst.exists():
+            option = '-n'  # Older hosts without --update=none.
+            result = sp.run(['/bin/cp', option, src, dst], capture_output=True)
+        assert not result.returncode and not result.stderr and dst.read_bytes() == b'first', result
+        src.write_bytes(b'second')
+        result = sp.run(['/bin/cp', option, src, dst], capture_output=True)
+        assert not result.returncode and not result.stderr and dst.read_bytes() == b'first', result
+    return script.replace('/bin/cp -n ', '/bin/cp '+option+' ')
+
+
 def prepare(work):
     src = stage['SOURCES']
     original = {name: p.read_bytes() for name, p in src.items()}
@@ -205,6 +225,7 @@ echo "desktop_profile_v1=$profile build=$BUILD sid=$SID"
 '''+resume)
     exe(b/'n150_desktop_run', code)
     capture = (staged/'live-capture-bcs0.sh').read_text()
+    capture = host_capture(capture, work)
     capture = capture.replace('/boot/', str(work)+'/boot/')
     capture = re.sub(r'(?<!/boot)/system/bin/', str(b)+'/', capture)
     (work/'capture').write_text(capture)

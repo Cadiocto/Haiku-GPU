@@ -1,0 +1,10 @@
+PASS real cp creates first copy and preserves existing destination
+PASS legacy fallback (simulated)
+PASS simulated overwrite detected
+PASS script drift rejected
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+56080a559b98e870ed5753c5ac0af4dc9cee6d6da0b5df0dbfa0f4f25afebfe4  live-capture-bcs0.sh
+PASS original stderr refused at returncode=0
+PASS relocated boot with warning restricted to -n
+PASS noise stderr refused at returncode=0
+COPY_REPLAY=PASS diagnostic=INJECTED physical=NOT_RUN

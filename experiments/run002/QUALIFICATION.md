@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · LEAD159 · восстановление host-стенда
+
+HOST_RAM_SUITE PASS 79, HOST_RAM_RETURN PASS 6 consistent/73 rejected/79 mutations/4 bad_build, COPY_REPLAY PASS (injected), RAM data manifests PASS. Eligibility: 24×256, 0 >=4096, retained 27 PASS. Panel fences: 62 modeled accepted/186 refused, №36 refused after synthetic completions; actual №6–7 NOT_RUN. Loan: 3600 DEFERRED per mock owner, VCS/BCS concurrency NOT_RUN. [Точные протоколы](evidence/TL18-LEAD159/DOT-REPAIR-RU.md). GPU=NOT_RUN; physical/Live HOLD.
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · от копии AVC до подготовки bitmap и Sync
 
 AV_VLD_MATCH PASS 150..3749 два прогона, 8 подмен, 3 неверных режима, 3 нарушения порядка отклонены. Отдельно проверены задержки 550+200 мкс, 2 повтора и 3 пропуска, UNRESOLVED. Модель окна с B-кадрами 1080p24/30 за 12 с после перемотки вывела 216/216 и 269/270, PCM побайтово совпал. Журналы в evidence/TL18-16-156/*159.log. VCS не запускался.

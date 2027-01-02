@@ -1,0 +1,14 @@
+open=1 seq=6 bytes=144 BO=12 signal=10 waits=[8, 6, 2]
+open=1 seq=7 bytes=600 BO=12 signal=12 waits=[10, 3, 8]
+open=1 seq=36 bytes=440 BO=13 signal=41 waits=[40, 6, 39]
+open=1 seq=37 bytes=600 BO=12 signal=42 waits=[41, 3, 40]
+open=1 seq=38 bytes=144 BO=13 signal=43 waits=[42, 6, 41]
+open=1 seq=39 bytes=600 BO=12 signal=44 waits=[43, 3, 42]
+open=2 seq=6 bytes=144 BO=12 signal=56 waits=[54, 52, 48]
+open=2 seq=7 bytes=600 BO=12 signal=58 waits=[56, 49, 54]
+open=2 seq=36 bytes=440 BO=13 signal=87 waits=[86, 52, 85]
+open=2 seq=37 bytes=600 BO=12 signal=88 waits=[87, 49, 86]
+open=2 seq=38 bytes=144 BO=13 signal=89 waits=[88, 52, 87]
+open=2 seq=39 bytes=600 BO=12 signal=90 waits=[89, 49, 88]
+open=1 file_predicate_5_35=31/31 bad_waits_refused=93/93 first_refused=36 simulated_prior_completions=35 GPU=NOT_RUN
+open=2 file_predicate_5_35=31/31 bad_waits_refused=93/93 first_refused=36 simulated_prior_completions=35 GPU=NOT_RUN

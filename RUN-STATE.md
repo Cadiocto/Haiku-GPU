@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · LEAD159 · восстановление host-стенда
+
+База 502e32d, исправление check-ram-suite.py от тимлида принято после точного replay. Команды и SHA в [DOT-REPAIR-RU.md](experiments/run002/evidence/TL18-LEAD159/DOT-REPAIR-RU.md). Нативная проверка нужна на совместной ревизии; предыдущий №159 FAIL, Live SKIPPED. №16 — Coding Agent, диалог достиг лимита; общий HEAD и журналы сохраняют его работу. Следующий шаг — проверить ram-suite, ram-data, ram-return, desktop native и точные артефакты; функциональный Live остаётся открытым.
+
 ## 2027-01-01 · RUN002 / CP37-D · TL18 · №16 · TL18 · от копии AVC до подготовки bitmap и Sync
 
 Локальный FFmpeg 6.1.5 a44ab442 с патчами проекта, dav1d 1.5.1 и частным libva. Пройдены check-direct-native.sh, N150_TEST_COPY=only и N150_TEST_VLD_MINUTE=only. Новая запись и исходный av60-model.log.xz совпадают по 3600 парам. Включены ASan/UBSan, detect_leaks=0. Повтор и ограничения в app_server/DIRECT-PLAYER-RU.md.
