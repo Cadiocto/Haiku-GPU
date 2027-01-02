@@ -477,12 +477,21 @@ def verify_iso(raw, candidate, payload, manifest, ram=False):
     tree = closure.Tree()
     owners, received, links, suite = {}, {}, {}, {}
     av, ram_programs = {}, {}
+    cmp_seen = False
     copyback = BASE+mesa.EGL in payload or STREAM.encode() in payload[BASE+WORKER]
     media = {}
     with tempfile.TemporaryDirectory() as work:
         for key, ino in active.items():
-            package = Package(bfs.stream(ino))
+            raw_package = bfs.stream(ino)
+            package = Package(raw_package)
             pkg = re.search(rb'(?m)^name\s+(\S+)', package.file('.PackageInfo')).group(1).decode()
+            if ram and pkg == 'diffutils':
+                require(not cmp_seen and key == suite_live.CMP_PACKAGE
+                        and sha(raw_package) == suite_live.CMP_PACKAGE_SHA
+                        and sha(package.file('bin/cmp')) == suite_live.CMP_SHA,
+                        'unexpected RAM cmp package')
+                cmp_seen = True
+                print('RAM_CMP_PACKAGE=PASS SHA256='+sha(raw_package)+' CMP_SHA256='+suite_live.CMP_SHA)
             tree.add(key, package, Path(work)/'guest.elf')
             for name, meta in package.entries.items():
                 if meta.get(1, 0) == 1:
@@ -531,6 +540,7 @@ def verify_iso(raw, candidate, payload, manifest, ram=False):
     require(not closure.verify_boot(tree, script, suite_live.capture(ram=ram)),
             'launch configuration or capture changed')
     check_routes(tree, owners)
+    require(not ram or cmp_seen, 'missing pinned RAM cmp package')
     if direct_live.present(payload):
         direct_live.routes(tree, owners, sys.modules[__name__])
         suite_live.verify_av(av, tree, owners, sys.modules[__name__])

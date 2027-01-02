@@ -183,6 +183,7 @@ class Tree:
         self.images = {}
         self.config = {}
         self.kernel_count = 0
+        self.kernel_images = {}
         self.development_alias = None
 
     def record_notice(self, path, package_name, key, meta, package):
@@ -284,6 +285,7 @@ class Tree:
                     (b'\x02\0>\0', b'\x03\0>\0'), 'wrong ELF class or architecture ' + name)
             if name.startswith('add-ons/kernel/') or name == 'kernel_x86_64':
                 self.kernel_count += 1
+                self.kernel_images[name] = sha(data)
             else:
                 self.images[name] = read_image(data, name, temp)
 

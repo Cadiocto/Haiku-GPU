@@ -50,10 +50,15 @@ REPORT = (b'N150_STATS', b'N150_PACING ', b'N150_SCREEN ', b'N150_COPIES ', b'N1
 SOURCES = ('N150SuiteReport.cpp', 'N150SuiteArchive.h', 'N150SuiteStats.h')
 CAPTURE = ROOT/'kernel/live-capture-bcs0.sh'
 BOOTSCRIPT = Path('data/config/boot/UserBootscript')
+CMP_PACKAGE = 'diffutils-3.12-1-x86_64.hpkg'
+CMP_PACKAGE_SHA = 'e3e3334674c4e88fc59b062a03166a02666ab04c7283fd3bee30d533e99b4715'
+CMP_SHA = 'cf6e5ac3a12ffdcf258535bd01460170edd14e582298e39b6793913f433dd041'
+RAM_PANEL = 'add-ons/kernel/drivers/bin/intel_extreme_n150_candidate'
+RAM_PANEL_LINK = 'add-ons/kernel/drivers/dev/graphics/intel_extreme_n150_candidate'
 RAM_PROGRAMS = {
     'servers/app_server': (b'n150.tl18.panel', b'application/x-vnd.RenkuOS-N150Panel'),
     'bin/n150_desktop_run': (b'--start-desktop', b'--stop-desktop', b'--retained-active', b'--retained-returned'),
-    'add-ons/kernel/drivers/bin/intel_extreme_n150_candidate':
+    RAM_PANEL:
         (b'N150_RAM_FRAME ', b'N150 app_server RAM', b'ram_clone', b'ram_start', b'ram_bind', b'ram_stop', b'ram_resume'),
 }
 RAM_REPORT = (b'activate.log', b'restore.log', b'returnview.log', b'keepactive.log', b'keepback.log')
@@ -187,16 +192,35 @@ def install(root, candidate, check, va, ram=False):
             'AddFilesToPackage data n150-test : $(n150Tests) '+HELPER+' ;\n')
 
 
+def verify_program(path, markers, tree, va, binaries):
+    member = tree.resolve('/boot/system/'+path)
+    data = binaries.get(member, b'')
+    if path == RAM_PANEL:
+        # The kernel driver is deliberately excluded from userland DT_NEEDED
+        # closure. Require the exact classified packaged ELF, not a pathname
+        # or a string-only fake. Retain the distinct kernel/user inventories.
+        classified = (member in tree.kernel_images and member not in tree.images
+                      and tree.kernel_images[member] == va.sha(data)
+                      and data[:7] == b'\x7fELF\x02\x01\x01'
+                      and data[16:20] == b'\x03\0>\0'
+                      and tree.resolve('/boot/system/'+RAM_PANEL_LINK) == path)
+    else:
+        classified = member in tree.images
+    va.require(member == path and classified and tree.files.get(member, 0) & 0o111
+               and all(marker in data for marker in markers), 'missing manual test route '+path)
+
+
 def verify(received, candidate, tree, va, binaries, ram=False):
     for path, markers in (MANUAL | RAM_PROGRAMS if ram else MANUAL).items():
-        member = tree.resolve('/boot/system/'+path)
-        va.require(member == path and member in tree.images and tree.files.get(member, 0) & 0o111
-                   and all(marker in binaries.get(member, b'') for marker in markers),
-                   'missing manual test route '+path)
+        verify_program(path, markers, tree, va, binaries)
     for path in COMMANDS + (('/bin/cmp',) if ram else ()):
         member = tree.resolve(path)
         va.require(member in tree.images and tree.files.get(member, 0) & 0o111,
                    'missing or non-executable suite dependency '+path)
+    if ram:
+        member = tree.resolve('/bin/cmp')
+        va.require(member == 'bin/cmp' and tree.file_owner.get(member) == CMP_PACKAGE,
+                   'unexpected cmp provider')
     expected = files(candidate, va, ram=ram)
     va.require(set(received) == set(expected) | {HELPER}
                and all(received[name] == value for name, value in expected.items()),

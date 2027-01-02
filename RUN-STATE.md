@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
+
+№162 native/host/staging/build PASS, Live не опубликован из-за ошибочной классификации kernel panel. Исправлено без изменения GPU-кода, pinned cmp включён в RAM profile. Следом один serial [desktop session] [ram session]; exact package/boot/QEMU/ISO review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
 
 №161 native PASS, Live FAIL до упаковки. Воспроизведён и исправлен несовместимый boot fixture/profile, библиотека сохраняет строгий машинный отчёт. Следующий шаг: одна последовательная сборка [desktop session] [ram session], проверка реального ISO, exact cmp, QEMU, независимый review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).

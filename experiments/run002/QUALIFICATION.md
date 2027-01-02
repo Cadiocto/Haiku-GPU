@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
+
+NATIVE162 PASS 101 output/328 Direct/2 RAM pair/18 data/17 BUILD. LIVE162 Stage 1–5 PASS, package/EFI подтверждены до Stage 6 private VA FAIL; unpublished runner ISO, QEMU NOT_RUN. ACTUAL_PANEL_REPLAY 2 PASS 10 negative; HOST_RAM_KERNEL_CLASS 4 refuse; HOST_RAM_CMP_PROVIDER refuse; RAM_CMP_STAGE/stock package static PASS. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
 
 NATIVE161 PASS 101 output/328 Direct/2 RAM pair/18 data/17 BUILD; CPU45 PASS 21 SHA (CPU only). LIVE161 FAIL Stage 1, no ISO. BVIEW_PROFILE_HOST PASS RAM/legacy × Mesa, 4 crossed captures rejected; QCHECK_HOST PASS. GPU/QEMU нового образа NOT_RUN. [Доказательства](evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).

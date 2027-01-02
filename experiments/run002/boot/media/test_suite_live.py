@@ -94,11 +94,20 @@ with tempfile.TemporaryDirectory() as work:
     staged[s.HELPER] = b'\0'.join(report)
     binaries = {name: b'\0'.join(markers) for name, markers in manual.items()}
     tree = SimpleNamespace(images={key: SimpleNamespace(soname='_APP_', needed=[v.ROOT])},
-                           files={key: 0o755}, resolve=lambda path: path.removeprefix('/boot/system/')
+                           kernel_images={}, files={key: 0o755}, file_owner={'bin/cmp': s.CMP_PACKAGE},
+                           resolve=lambda path: 'bin/cmp' if path == '/bin/cmp' else s.RAM_PANEL if path == '/boot/system/'+s.RAM_PANEL_LINK
+                           else path.removeprefix('/boot/system/')
                            if path.removeprefix('/boot/system/') in binaries else path)
     for path in (*commands, *binaries):
-        tree.images[path] = SimpleNamespace()
+        if path == '/bin/cmp':
+            path = 'bin/cmp'
         tree.files[path] = 0o755
+        if path == s.RAM_PANEL:
+            header = b'\x7fELF\x02\x01\x01'+b'\0'*9+b'\x03\0>\0'
+            binaries[path] = header+binaries[path]
+            tree.kernel_images[path] = v.sha(binaries[path])
+        else:
+            tree.images[path] = SimpleNamespace()
     s.verify(staged, sha, tree, v, binaries, ram=ram)
     def refuse(files, apps):
         try:
@@ -109,18 +118,39 @@ with tempfile.TemporaryDirectory() as work:
     for path, markers in manual.items():
         for marker in markers:
             refuse(staged, {**binaries, path: binaries[path].replace(marker, b'')})
+    if ram:
+        # Reclassification as user ELF must not admit a kernel panel.
+        digest = tree.kernel_images.pop(s.RAM_PANEL)
+        tree.images[s.RAM_PANEL] = SimpleNamespace()
+        refuse(staged, binaries)
+        tree.images.pop(s.RAM_PANEL)
+        tree.kernel_images[s.RAM_PANEL] = digest
+        # Even a matched digest must not admit a wrong ELF header or missing marker.
+        panel = binaries[s.RAM_PANEL]
+        for wrong in (panel[:18]+b'\x28\0'+panel[20:],
+                      panel[:16]+b'\x02\0'+panel[18:],
+                      panel.replace(s.RAM_PROGRAMS[s.RAM_PANEL][0], b'missing')):
+            tree.kernel_images[s.RAM_PANEL] = v.sha(wrong)
+            refuse(staged, {**binaries, s.RAM_PANEL: wrong})
+        tree.kernel_images[s.RAM_PANEL] = digest
+        print('HOST_RAM_KERNEL_CLASS=PASS user_misclassification=1 wrong_header=2 missing_marker=1')
+        tree.file_owner['bin/cmp'] = 'other.hpkg'
+        refuse(staged, binaries)
+        tree.file_owner['bin/cmp'] = s.CMP_PACKAGE
+        print('HOST_RAM_CMP_PROVIDER=PASS wrong_owner_refused=1')
     for marker in report:
         refuse({**staged, s.HELPER: staged[s.HELPER].replace(marker, b'')}, binaries)
     for missing in (*binaries, '/bin/bash', '/bin/cp', '/bin/mkdir', '/boot/system/servers/syslog_daemon',
                     '/boot/system/preferences/Screen', *((('/bin/cmp',)) if ram else ())):
-        tree.files[missing] = 0o644
+        resolved = tree.resolve(missing)
+        tree.files[resolved] = 0o644
         try:
             s.verify(staged, sha, tree, v, binaries, ram=ram)
         except (ValueError, AssertionError, RuntimeError) as exc:
             assert missing in str(exc)
         else:
             raise AssertionError('accepted non-executable dependency '+missing)
-        tree.files[missing] = 0o755
+        tree.files[resolved] = 0o755
     for name in ('N150-Run.sh', 'av1-10.nvp', 'BUILD.txt', 'run.sh', s.HELPER):
         try:
             s.verify({**staged, name: b'wrong'}, sha, tree, v, binaries, ram=ram)

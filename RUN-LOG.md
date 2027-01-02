@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №162
+
+Native №162 PASS, 101+328 проверок; Live host, staging и сборка образа PASS, Stage 6 FAIL: kernel panel не входит в user ELF closure. Исправлен отдельный kernel inventory, реальный ELF replay 2 PASS/10 refusals; добавлен pinned stock diffutils только RAM профилю, actual cmp ELF SHA/owner проверяется. Host suite RAM/legacy PASS, QCHECK PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE162-REPAIR-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · исправление RAM Live №161
 
 Native №161 и CPU window №45 SUCCESS, independently verified 101+328 и 21 SHA. Live №161 остановился Stage 1: legacy boot fixture в RAM режиме; дополнительно устранен посторонний SHA stdout при библиотечном staging. 4 crossed BView profile refusals, обе ветки и QCHECK host PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LIVE161-REPAIR-RU.md).

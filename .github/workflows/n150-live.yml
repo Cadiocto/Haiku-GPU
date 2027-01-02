@@ -508,6 +508,7 @@ jobs:
             if [[ "$N150_RAM_PROFILE" == 1 ]]; then
               cp out/SERVICE-STAGED.sha256 out/SERVICE-BASE.sha256
               python3 -B experiments/run002/boot/stage-live-ram.py os out/DESKTOP-STAGED.sha256 out/SERVICE-STAGED.sha256 out/RAM-PANEL-STAGED.sha256
+              python3 -B experiments/run002/boot/stage-ram-cmp.py os | tee out/RAM-CMP-STAGE.log
               (cd os && sha256sum --quiet -c ../out/DESKTOP-STAGED.sha256 -c ../out/SERVICE-STAGED.sha256 -c ../out/RAM-PANEL-STAGED.sha256)
             fi
             git -C os diff --check
