@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · RAM · восстановление ярлыка
+
+#160 продолжает исходный a8eb820. Новый блок RAM-ярлыка сохранён отдельно без CI: 79+6 host, 6/73/79/4 return, exact stage PASS; обязательная проверка в build-desktop. Для будущего RAM Live проверить /bin/cmp и полный комплект одной ревизии. RC2/поворот неизменны, physical NOT_RUN. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-LAUNCHER-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · LEAD159 · восстановление host-стенда
 
 База 502e32d, исправление check-ram-suite.py от тимлида принято после точного replay. Команды и SHA в [DOT-REPAIR-RU.md](experiments/run002/evidence/TL18-LEAD159/DOT-REPAIR-RU.md). Нативная проверка нужна на совместной ревизии; предыдущий №159 FAIL, Live SKIPPED. №16 — Coding Agent, диалог достиг лимита; общий HEAD и журналы сохраняют его работу. Следующий шаг — проверить ram-suite, ram-data, ram-return, desktop native и точные артефакты; функциональный Live остаётся открытым.

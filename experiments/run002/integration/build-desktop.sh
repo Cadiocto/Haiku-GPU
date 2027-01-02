@@ -60,6 +60,7 @@ bash "$repo/tests/run002-tl18-desktop/check-retained-window.sh" >"$out/retained-
 grep -Fxq 'HOST_RETAINED_MODEL=PASS cases=27 same_window=1 samples=5 rgb_pixels=30720 physical_scanout=UNMEASURED hardware=NOT_RUN' "$out/retained-window-host.log"
 python3 -B "$repo/tests/run002-tl18-desktop/check-ram-suite.py" >"$out/ram-suite-host.log"
 grep -Fxq 'HOST_RAM_SUITE=PASS archives=79 early_exit_cleanup=1 boot=sh launch=bash ZIP=production GPU=NOT_RUN' "$out/ram-suite-host.log"
+grep -Fxq 'HOST_RAM_LAUNCHER=PASS partial_retry=2 collisions_refused=3 missing_cmp_refused=1 boot_activation=0' "$out/ram-suite-host.log"
 python3 -B "$run/app_server/stage-ram-suite.py" "$out/ram-suite" >"$out/ram-suite.sha256"
 (cd "$out/ram-suite" && sha256sum --quiet -c "$out/ram-suite.sha256")
 python3 -B "$run/boot/media/stage-ram-data.py" "$out/ram-data" "$out/ram-suite" \

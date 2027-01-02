@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · RAM · восстановление ярлыка
+
+HOST_RAM_LAUNCHER PASS partial_retry=2 collisions_refused=3 missing_cmp_refused=1 boot_activation=0, 79 исходных архивов, 6/73/79/4 возврат, COPY_REPLAY PASS. Native/Live и наличие cmp в точном образе NOT_RUN. Никаких GPU квитанций. [Отчёт](evidence/TL18-LEAD159/DOT-LAUNCHER-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · LEAD159 · восстановление host-стенда
 
 HOST_RAM_SUITE PASS 79, HOST_RAM_RETURN PASS 6 consistent/73 rejected/79 mutations/4 bad_build, COPY_REPLAY PASS (injected), RAM data manifests PASS. Eligibility: 24×256, 0 >=4096, retained 27 PASS. Panel fences: 62 modeled accepted/186 refused, №36 refused after synthetic completions; actual №6–7 NOT_RUN. Loan: 3600 DEFERRED per mock owner, VCS/BCS concurrency NOT_RUN. [Точные протоколы](evidence/TL18-LEAD159/DOT-REPAIR-RU.md). GPU=NOT_RUN; physical/Live HOLD.

@@ -228,7 +228,9 @@ echo "desktop_profile_v1=$profile build=$BUILD sid=$SID"
     capture = host_capture(capture, work)
     capture = capture.replace('/boot/', str(work)+'/boot/')
     capture = re.sub(r'(?<!/boot)/system/bin/', str(b)+'/', capture)
-    (work/'capture').write_text(capture)
+    # The production hook puts the observation in a background subshell.
+    # Wait only in the relocated host test to assert the child's result.
+    (work/'capture').write_text(capture+'\nwait $!\n')
     run = (staged/'N150-Run.sh').read_text().replace('/boot/', str(work)+'/boot/')
     run = run.replace('export PATH=', 'export PATH='+str(work)+'/mock:').replace(
         '/bin/sleep 1', '/bin/sleep 0.01')
@@ -252,7 +254,7 @@ PROOF = ('active_missing', 'stale_generation', 'wrong_publisher', 'reordered',
 GOOD = ('normal', 'rotated', 'returned_rotation', 'ram_delayed', 'split', 'measured')
 
 
-def run(work, fault):
+def run(work, fault, launcher_fault=None):
     desk = work/'boot/home/Desktop'
     settings = work/'boot/home/config/settings/N150-Run.sh'
     if desk.exists():
@@ -296,8 +298,73 @@ def run(work, fault):
         p = sp.run([shell, which], cwd=work, text=True, capture_output=True, timeout=30, env=env)
         assert p.returncode == code and not p.stderr, (fault, p)
 
+    if launcher_fault:
+        icon = desk/'N150 GPU Test'
+        ready_file = desk/'RENKU-N150-LAUNCHER.txt'
+        report = desk/'RENKU-N150-RUN002.txt'
+        early = desk/'RENKU-N150-EARLY.txt'
+        route_report = desk/'RENKU-N150-ROUTE.txt'
+        src = work/'boot/system/data/n150-test/N150-Run.sh'
+        program = work/'boot/system/bin/n150_desktop_run'
+        capture = work/'capture'
+        if launcher_fault == 'second_copy':
+            mock = work/'cp-once'
+            exe(mock, '#!/bin/sh\nfor last do :; done\ncase "$last" in *"N150 GPU Test") exit 23;; esac\nexec /bin/cp "$@"\n')
+            injected = work/'copy-fail'
+            injected.write_text(capture.read_text().replace('/bin/cp ', str(mock)+' '))
+            launch(injected, '/bin/sh', code=1)
+            assert settings.read_bytes() == src.read_bytes() and not icon.exists()
+        elif launcher_fault == 'missing_cmp':
+            injected = work/'cmp-missing'
+            injected.write_text(capture.read_text().replace('/bin/cmp', str(work/'absent-cmp')))
+            launch(injected, '/bin/sh', code=1)
+            assert not settings.exists() and not icon.exists()
+        elif launcher_fault == 'missing_marker':
+            launch(capture, '/bin/sh')
+            ready_file.unlink()
+            assert settings.read_bytes() == src.read_bytes() and icon.read_bytes() == program.read_bytes()
+        elif launcher_fault == 'wrong_settings':
+            settings.write_bytes(b'owner file')
+            launch(capture, '/bin/sh', code=1)
+            assert settings.read_bytes() == b'owner file' and not icon.exists()
+        elif launcher_fault == 'wrong_icon':
+            icon.write_bytes(b'owner icon')
+            launch(capture, '/bin/sh', code=1)
+            assert not settings.exists() and icon.read_bytes() == b'owner icon'
+        elif launcher_fault == 'symlink_icon':
+            icon.symlink_to(work/'not-present')
+            launch(capture, '/bin/sh', code=1)
+            assert not settings.exists() and icon.is_symlink() and not icon.exists()
+        else:
+            raise AssertionError(launcher_fault)
+        assert 'capture=complete' in report.read_text() and not commands.read_text()
+        assert not ready_file.exists() and not ready_file.is_symlink()
+        frozen = {p: p.read_bytes() for p in (report, early, route_report)}
+        if launcher_fault in ('second_copy', 'missing_marker'):
+            stamp = settings.stat().st_mtime_ns
+            launch(capture, '/bin/sh')
+            assert settings.stat().st_mtime_ns == stamp
+            assert settings.read_bytes() == src.read_bytes() and icon.read_bytes() == program.read_bytes()
+            assert ready_file.read_text() == 'launcher=ready\n'
+            launch(capture, '/bin/sh', code=1)
+        elif launcher_fault == 'missing_cmp':
+            launch(capture, '/bin/sh')
+            assert settings.read_bytes() == src.read_bytes() and icon.read_bytes() == program.read_bytes()
+            assert ready_file.read_text() == 'launcher=ready\n'
+        else:
+            launch(capture, '/bin/sh', code=1)
+            if launcher_fault == 'wrong_settings':
+                assert settings.read_bytes() == b'owner file' and not icon.exists()
+            elif launcher_fault == 'wrong_icon':
+                assert not settings.exists() and icon.read_bytes() == b'owner icon'
+            else:
+                assert not settings.exists() and icon.is_symlink() and not icon.exists()
+        assert all(p.read_bytes() == data for p, data in frozen.items()) and not commands.read_text()
+        return
+
     launch(work/'capture', '/bin/sh')
     assert settings.exists() and (desk/'N150 GPU Test').is_file() and not commands.read_text()
+    assert (desk/'RENKU-N150-LAUNCHER.txt').read_text() == 'launcher=ready\n'
     ledger = desk/'RENKU-N150-ROUTE.txt'
     if fault not in PRE:
         assert ledger.read_text().splitlines()[3:] == [f'route={s} status=0' for s in boot]+[
@@ -389,6 +456,9 @@ if __name__ == '__main__':
                 run(work, fault)
             print('PASS RAM-SUITE', *group, flush=True)
         run(work, 'abort_after_click')
+        for fault in ('second_copy', 'missing_marker', 'missing_cmp', 'wrong_settings', 'wrong_icon', 'symlink_icon'):
+            run(work, 'normal', launcher_fault=fault)
+        print('HOST_RAM_LAUNCHER=PASS partial_retry=2 collisions_refused=3 missing_cmp_refused=1 boot_activation=0', flush=True)
         count = sum(map(len, (GOOD, PRE, START, WORK, FINISH, STOP, KEPT, PROOF)))
         print(f'HOST_RAM_SUITE=PASS archives={count} early_exit_cleanup=1 '
               'boot=sh launch=bash ZIP=production GPU=NOT_RUN')

@@ -284,19 +284,87 @@ index e4508f7b72349b3a071fe060c46eca28a09cdd86..26925eb5ec7a5838ba119db8c2c853c7
 +                layer=session backend=owner trace=protocol.txt
 +                if [[ $state == PASS ]]; then trace=finish.log; fi ;;
 diff --git a/live-capture-bcs0.sh b/live-capture-bcs0.sh
-index e9d14916cccae93e64d2ade6ea3f3176c04ff79c..fe06e6952714dd42b7979ea5dc38ba27848135bf 100644
+index e9d14916cccae93e64d2ade6ea3f3176c04ff79c..7bba759866d7e31ed20fa0531b929e8c01d03fa0 100644
 --- a/live-capture-bcs0.sh
 +++ b/live-capture-bcs0.sh
-@@ -996 +996 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+@@ -996 +996 @@
 -			set -- owner_module pci_reserve n150_open attach desktop_start desktop_bind
 +			set -- owner_module pci_reserve n150_open attach ram_clone
-@@ -1022,0 +1023,4 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+@@ -1022,0 +1023,4 @@
 +					case "$line" in
 +						"KERN: n150_sid=$session n150_route "*|$stamp"KERN: n150_sid=$session n150_route "*) ;;
 +						*) return 1 ;;
 +					esac
-@@ -1033,2 +1036,0 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+@@ -1033,2 +1036,0 @@
 -					# Further successful clones by the already bound team are idempotent.
 -					if [ "$#" = 0 ] && [ "$stage:$code" = desktop_bind:0 ]; then continue; fi
-@@ -1039,0 +1042 @@ if [ -x /system/bin/n150-report ] && [ -x /system/bin/n150-candidate-report ] \
+@@ -1039,0 +1042 @@
 +				case "$line" in *"n150_sid=$session"*) return 1 ;; esac
+@@ -1160,0 +1164,50 @@
++		# Keep the boot observation separate from installation of the manual
++		# launcher. Never copy over a user file or invoke the launcher here.
++		n150_launcher() (
++			source=/boot/system/data/n150-test/N150-Run.sh
++			target=/boot/home/config/settings/N150-Run.sh
++			program=/boot/system/bin/n150_desktop_run
++			icon="$desktop/N150 GPU Test"
++			ready="$desktop/RENKU-N150-LAUNCHER.txt"
++			[ ! -e "$ready" ] && [ ! -L "$ready" ] || exit 1
++			[ -f "$source" ] && [ ! -L "$source" ] && [ -f "$program" ] \
++				&& [ ! -L "$program" ] && [ -x "$program" ] && [ -x /bin/cmp ] || exit 1
++			# Reject collisions before writing either destination.
++			for path in "$target" "$icon"; do
++				[ ! -L "$path" ] || exit 1
++				if [ -e "$path" ]; then
++					[ -f "$path" ] || exit 1
++					if [ "$path" = "$target" ]; then expected=$source; else expected=$program; fi
++					/bin/cmp -s "$expected" "$path" || exit 1
++				fi
++			done
++			if [ ! -e "$target" ] && [ ! -L "$target" ]; then
++				/bin/cp -n "$source" "$target" || exit 1
++			fi
++			[ -f "$target" ] && [ ! -L "$target" ] && /bin/cmp -s "$source" "$target" || exit 1
++			if [ ! -e "$icon" ] && [ ! -L "$icon" ]; then
++				/bin/cp -n "$program" "$icon" || exit 1
++			fi
++			[ -f "$icon" ] && [ ! -L "$icon" ] && [ -x "$icon" ] \
++				&& /bin/cmp -s "$program" "$icon" || exit 1
++			# Separate status: the boot hook runs asynchronously, so its shell
++			# return is not the final launcher result. Do not edit the report.
++			(set -C; printf '%s\n' 'launcher=ready' >"$ready") || exit 1
++		)
++		# An interrupted launcher installation can retry only that operation.
++		# The completed passive record is not rewritten or observed again.
++		if [ -e "$result" ] || [ -L "$result" ]; then
++			[ -f "$result" ] && [ ! -L "$result" ] || exit 1
++			[ ! -e "$desktop/RENKU-N150-LAUNCHER.txt" ] && [ ! -L "$desktop/RENKU-N150-LAUNCHER.txt" ] || exit 1
++			final=0 complete=0 passive=0
++			while IFS= read -r line; do
++				case "$line" in
++					'capture_stage=final early=recorded session=v1') final=$((final+1)) ;;
++					'capture=complete') complete=$((complete+1)) ;;
++					'candidate_execution=NOT_RUN') passive=$((passive+1)) ;;
++				esac
++			done <"$result"
++			[ "$final:$complete:$passive" = 1:1:1 ] || exit 1
++			n150_launcher
++			exit $?
++		fi
+@@ -1163 +1215,0 @@
+-		[ ! -e "$result" ] && [ ! -L "$result" ] || exit 1
+@@ -1224,10 +1276,4 @@
+-			# Live desktop only. Expose a separate Tracker launch, never run it at boot.
+-			source=/boot/system/data/n150-test/N150-Run.sh
+-			target=/boot/home/config/settings/N150-Run.sh
+-			icon="$desktop/N150 GPU Test"
+-			if [ -f "$source" ] && [ -x /boot/system/bin/n150_desktop_run ] \
+-				&& [ ! -e "$target" ] && [ ! -L "$target" ] \
+-				&& [ ! -e "$icon" ] && [ ! -L "$icon" ]; then
+-				/bin/cp -n "$source" "$target" && /bin/cp -n /boot/system/bin/n150_desktop_run "$icon"
+-			fi
+-			exit 0
++			# Live desktop only. A complete passive report does not imply that
++			# copying both pieces of the separately launched test succeeded.
++			n150_launcher
++			exit $?
