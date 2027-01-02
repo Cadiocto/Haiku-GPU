@@ -116,6 +116,10 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     require_one apps/Terminal
     require_one "$desktop_run"
     files+=("$desktop_run")
+    if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then
+        require_one data/n150-test/n150_suite_report
+        files+=(data/n150-test/n150_suite_report)
+    fi
 fi
 "$package" extract -C "$out" "$hpkg" "${files[@]}"
 if [[ ${TL17_JOINED:-0} == 1 ]]; then
@@ -172,9 +176,14 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
     test "${TL17_JOINED:-0}" == 1
     test "${TL17_DESKTOP:-0}" == 1
     python3 -B "$here/check-desktop-ledger.py" "$out/$module" "$out/$platform" | tee "$evidence/DESKTOP-LEDGER-ELF.txt"
-    python3 -B "$here/../app_server/verify-desktop-session.py" "$out/$app_server" | tee "$evidence/DESKTOP-ELF.txt"
+    ram_args=()
+    if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then ram_args=(--ram-profile); fi
+    python3 -B "$here/../app_server/verify-desktop-session.py" "$out/$app_server" "${ram_args[@]}" | tee "$evidence/DESKTOP-ELF.txt"
     (cd "$out" && sha256sum --quiet -c "$native/DESKTOP-RUN.sha256")
     cmp "$native/n150_desktop_run" "$out/$desktop_run"
+    if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then
+        cmp "$native/n150_suite_report" "$out/data/n150-test/n150_suite_report"
+    fi
     python3 -B "$here/../app_server/verify-desktop-run.py" "$out/$desktop_run" "$out/$app_server" \
         --hpkg "$hpkg" | tee "$evidence/DESKTOP-RUN-ELF.txt"
     (cd "$out" && sha256sum "$desktop_run" "$app_server") >"$evidence/DESKTOP-RUN.sha256"

@@ -299,7 +299,10 @@ def lookup(bfs, name):
 
 def pristine(script):
     prefix, marker, tail = script.partition(b'# CP37D_BCS0_CAPTURE_BEGIN')
-    capture = (va.BOOT.parent/'kernel/live-capture-bcs0.sh').read_bytes().rstrip()+b'\n'
+    from suite_live import capture as profile_capture
+    ram = os.environ.get('N150_RAM_PROFILE', '0')
+    require(ram in ('0','1'), 'bad RAM profile')
+    capture = profile_capture(ram=ram == '1').rstrip()+b'\n'
     require(sha(prefix) == va.closure.INPUTS[va.closure.BOOTSCRIPT]
             and marker + tail == capture, 'unexpected or already patched UserBootscript')
 

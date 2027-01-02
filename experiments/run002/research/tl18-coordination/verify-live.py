@@ -35,13 +35,13 @@ def fields(path, expected):
         require(rows == [key+'='+str(value)], f'{path.name} inconsistent {key}')
 
 
-def verify(d, sha, number, run, iso):
+def verify(d, sha, number, run, iso, ram=False):
     require(re.fullmatch('[a-f0-9]{40}', sha) and number > 0 and run > 0, 'invalid build identity')
     tree = subprocess.check_output(['git', 'rev-parse', sha+'^{tree}'], text=True).strip()
     common = dict(RENKUOS_SOURCE_SHA=OS, RUN_ID=run)
     fields(d/'BCS0-BUILD.txt', dict(common, BUILD_SOURCE_SHA=sha, SOURCE_TREE=tree, RUN_NUMBER=number))
     result = d/'CP37D-BCS0-RESULT.txt'
-    fields(result, dict(common, SOURCE_SHA=sha, BOOT_PROFILE='TL18_DESKTOP_SESSION',
+    fields(result, dict(common, SOURCE_SHA=sha, BOOT_PROFILE='TL18_RAM_SESSION' if ram else 'TL18_DESKTOP_SESSION',
                         OFFLINE_BCS0_PIPELINE='PASS', HOST_QUALIFICATION='PASS', CP35_BASELINE_REPLAY='PASS',
                         NATIVE_BCS0_BUILD='PASS', NATIVE_OUTPUT_RC2='PASS', STATIC_HPKG='PASS', EFI_ESP='PASS',
                         APP_SERVER='TL18_FRAME_CLIENT', KERNEL_RENDER_SERVICE='V7_DESKTOP',
@@ -118,7 +118,7 @@ def verify(d, sha, number, run, iso):
         require(sorted(actual) == sorted('data/n150-test/'+n for n in assets), 'unexpected suite inventory')
         receipts = [row for row in lines if row.startswith('N150_SUITE_ISO=')]
         require(len(receipts) == 1 and re.fullmatch(
-            r'N150_SUITE_ISO=PASS FILES=19 REPORT_SHA256=[0-9a-f]{64}', receipts[0]), 'suite verification')
+            r'N150_SUITE_ISO=PASS FILES=19 REPORT_SHA256=[0-9a-f]{64}'+(' RAM=1' if ram else ''), receipts[0]), 'suite verification')
         tool = (d/'native/n150_desktop_run').read_bytes()
         for token in (b'--suite\0', b'/boot/home/Desktop/N150 GPU Test\0',
                       b'application/x-vnd.RenkuOS-N150GPUTest\0'):
@@ -131,6 +131,14 @@ def verify(d, sha, number, run, iso):
     def contains(path):
         return bool(subprocess.check_output(['git', 'ls-tree', '--name-only', sha, '--',
                                              'experiments/run002/'+path]))
+    if ram:
+        require(paths.count('data/n150-test/n150_suite_report') == 1, 'missing RAM report helper')
+        marker = 'RAM_PANEL_ELF=PASS START=LINKED PROBE=LINKED STOP=LINKED CPU_RETURN=LINKED EXECUTED=0'
+        require((hpkg/'DESKTOP-ELF.txt').read_text().splitlines().count(marker) == 1
+                and (native/'RAM-DESKTOP-ELF.txt').read_text().splitlines().count(marker) == 1,
+                'missing RAM lifecycle ELF evidence')
+        for token in (b'--start-desktop', b'--stop-desktop', b'--retained-active', b'--retained-returned'):
+            require(token in (native/'n150_desktop_run').read_bytes(), 'missing RAM control command')
     if contains('app_server/desktop-window.patch'):
         window = (hpkg/'DESKTOP-ELF.txt').read_text().splitlines()
         require(window.count('WINDOW_BUFFER_ELF=PASS CALL=FrameClient::submit EXECUTED=0') == 1,
@@ -173,8 +181,9 @@ if __name__ == '__main__':
     parser.add_argument('number', type=int)
     parser.add_argument('run', type=int)
     parser.add_argument('iso', nargs='?', type=Path)
+    parser.add_argument('--ram-profile', action='store_true')
     args = parser.parse_args()
     try:
-        verify(args.evidence, args.commit, args.number, args.run, args.iso)
+        verify(args.evidence, args.commit, args.number, args.run, args.iso, ram=args.ram_profile)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit('EVIDENCE=FAIL '+str(exc))

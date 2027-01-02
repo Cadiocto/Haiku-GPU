@@ -501,10 +501,14 @@ if __name__ == '__main__':
     parser.add_argument('iso', type=Path)
     parser.add_argument('--notices', type=Path, help='extract both originals to a new directory')
     args = parser.parse_args()
-    capture = Path(__file__).resolve().parents[1] / 'kernel/live-capture-bcs0.sh'
+    sys.path.insert(0,str(Path(__file__).resolve().parent/'media'))
+    from suite_live import capture
+    from os import environ
     try:
+        ram = environ.get('N150_RAM_PROFILE','0')
+        require(ram in ('0','1'), 'bad RAM profile')
         with args.iso.open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as raw:
-            audit(raw, capture.read_bytes(), args.notices)
+            audit(raw, capture(ram=ram == '1'), args.notices)
     except ValueError as error:
         print('RUNTIME_CLOSURE=FAIL', error)
         sys.exit(2)

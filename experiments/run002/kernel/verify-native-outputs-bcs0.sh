@@ -28,6 +28,10 @@ fi
 if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
   targets+=(n150_desktop_run)
 fi
+if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then
+  test "${N150_CHECK_DESKTOP:-0}" = 1
+  targets+=(n150_suite_report)
+fi
 
 require_symbol() {
   local name="$1" symbol="$2"
@@ -61,6 +65,7 @@ test -d "$native_tree"
 for name in "${targets[@]}"; do
   tree=$native_tree
   if [[ $name == n150_desktop_run ]]; then tree=$release/servers/app; fi
+  if [[ $name == n150_suite_report ]]; then tree=$release/bin/n150_va_check; fi
   mapfile -t matches < <(find "$tree" -type f -name "$name" -print | sort)
   if [[ ${#matches[@]} -ne 1 ]]; then
     echo "EXPECTED_EXACTLY_ONE_OUTPUT name=$name count=${#matches[@]}" >&2
@@ -116,8 +121,15 @@ if [[ ${TL17_JOINED:-0} == 1 ]]; then
     for target in n150_offscreen_review n150_platform_46d4_contract; do
       require_string "$target" 'generic/n150_platform_46d4_contract/peer/v3'
     done
-    require_string intel_extreme_n150_candidate 'desktop_start'
-    require_string intel_extreme_n150_candidate 'desktop_bind'
+    if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then
+      for marker in 'N150_RAM_FRAME ' 'N150 app_server RAM' ram_clone ram_start ram_bind ram_stop ram_resume; do
+        require_string intel_extreme_n150_candidate "$marker"
+      done
+      if grep -Fq 'N150 scanout' "$OUT/intel_extreme_n150_candidate.strings"; then exit 1; fi
+    else
+      require_string intel_extreme_n150_candidate 'desktop_start'
+      require_string intel_extreme_n150_candidate 'desktop_bind'
+    fi
   else
     require_string n150_offscreen_review 'generic/n150_offscreen_review/render_service/v3'
     require_string n150_offscreen_review 'tl17_service build='
@@ -216,6 +228,15 @@ if [[ ${N150_CHECK_DESKTOP:-0} == 1 ]]; then
   require_needed n150_desktop_run libroot.so
   python3 -B "$self/../app_server/verify-desktop-run.py" "$OUT/n150_desktop_run" \
     "$release/servers/app/app_server" --native-dir "$OUT" | tee "$OUT/DESKTOP-RUN-ELF.txt"
+  if [[ ${N150_RAM_PROFILE:-0} == 1 ]]; then
+    require_symbol n150_suite_report main
+    require_needed n150_suite_report libroot.so
+    for marker in activate.log restore.log returnview.log keepactive.log keepback.log; do
+      require_string n150_suite_report "$marker"
+    done
+    TL18_PROFILE=1 python3 -B "$self/../app_server/verify-desktop-session.py" \
+      "$release/servers/app/app_server" --ram-profile | tee "$OUT/RAM-DESKTOP-ELF.txt"
+  fi
   # Bind both sides of the temporary port protocol to their final HPKG paths.
   (cd "$release/servers/app" && sha256sum n150_desktop_run app_server) \
     | awk '{ print $1 "  " ($2 == "app_server" ? "servers/" : "bin/") $2 }' >"$OUT/DESKTOP-RUN.sha256"

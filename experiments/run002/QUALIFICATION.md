@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
+
+RAM_LIVE_SOURCE_STAGE PASS exact 36 app_server/5 panel, wrong boot/launcher refused before staging; service fixture 2 inputs only. GUEST_PROFILE_PAIR 2 refusals, legacy QCHECK_HOST PASS, workflow YAML/bash20 PASS. Native/Live/QEMU/physical new revision NOT_RUN at this checkpoint. [Доказательства](evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md).
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
 
 HOST_SUITE_STAGE legacy 36 marker/5 corrupt PASS; RAM 54 marker/5 corrupt PASS, mixed boot/launcher and cmp refusal. RAM_PANEL_ELF PASS на native160 control, linked start/probe/stop/CPU return; legacy PASS отдельно, crossed modes reject. Реальная упаковка ISO и GPU NOT_RUN. [Логи](evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md).

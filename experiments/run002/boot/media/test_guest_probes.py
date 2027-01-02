@@ -257,7 +257,19 @@ def cpu_test():
     print('QCHECK_CPU_CORPUS=PASS CLIPS=7 MUTATIONS=35 GPU=NOT_RUN')
 
 
+def profile_test():
+    from suite_live import capture
+    ram_script = PREFIX+capture(ram=True).rstrip()+b'\n'
+    with mock.patch.dict(g.va.closure.INPUTS, {g.va.closure.BOOTSCRIPT: g.sha(PREFIX)}):
+        for mode, good, bad in (('0', SCRIPT, ram_script), ('1', ram_script, SCRIPT)):
+            with mock.patch.dict(os.environ, {'N150_RAM_PROFILE': mode}):
+                g.pristine(good)
+                reject(g.pristine, bad)
+    print('GUEST_PROFILE_PAIR=PASS mismatches_refused=2 GPU=NOT_RUN')
+
+
 if __name__ == '__main__':
+    profile_test()
     cpu_test()
     if len(sys.argv) > 1:
         historical(Path(sys.argv[1]))

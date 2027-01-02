@@ -1,0 +1,8 @@
+ValueError: mixed RAM boot script
+ValueError: mixed RAM launcher
+TL18_BOUND_COMPOSITOR=STAGED files=34 early_probe=0 activation_endpoint=NONE GPU=NOT_RUN ram_panel=1
+RAM_CONTROL_STAGED files=36 window=RETAINED endpoint=AS_CREATE_APP hardware=NOT_RUN
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+119fecbaae2c6dbdf6fe0165fca94d6a29f3859bc65fc68f77087043e42192cc  live-capture-bcs0.sh
+RAM_LIVE_SOURCE_STAGE=PASS DESKTOP=36 PANEL=5 AUTOSTART=0 GPU=NOT_RUN
+EXACT_RAM_LIVE_STAGE_FIXTURE=PASS

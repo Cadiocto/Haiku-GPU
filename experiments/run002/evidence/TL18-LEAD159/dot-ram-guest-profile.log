@@ -1,0 +1,14 @@
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+119fecbaae2c6dbdf6fe0165fca94d6a29f3859bc65fc68f77087043e42192cc  live-capture-bcs0.sh
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+119fecbaae2c6dbdf6fe0165fca94d6a29f3859bc65fc68f77087043e42192cc  live-capture-bcs0.sh
+1ceb603284b15b060b584fa50928033389cfc4978a12560adee06bba96ee2b74  N150-Run.sh
+119fecbaae2c6dbdf6fe0165fca94d6a29f3859bc65fc68f77087043e42192cc  live-capture-bcs0.sh
+GUEST_PROFILE_PAIR=PASS mismatches_refused=2 GPU=NOT_RUN
+QCHECK_CPU_CORPUS=PASS CLIPS=7 MUTATIONS=35 GPU=NOT_RUN
+HOST_PRELAUNCH=PASS bash_posix=1 rejected=60
+HOST_SHELL=PASS asynchronous capture, foreign gate, exact rc, no overwrite, timeout
+HOST_PARSER=PASS records=21 mutations=74 alias_checks=2
+HOST_FILES=PASS ISO name, symlink, hard link and directory refused
+HOST_STAGING=PASS offset bounds, copy timeout, readback, duplicate, retained failed report
+QCHECK_HOST=PASS BFS_SHELL=NOT_RUN QEMU=NOT_RUN TARGET_PROGRAMS=NOT_RUN

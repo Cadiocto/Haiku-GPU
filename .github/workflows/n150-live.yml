@@ -299,6 +299,7 @@ jobs:
     env:
       TL18_PROFILE: ${{ contains(github.event.head_commit.message, '[desktop session]') && '1' || '0' }}
       N150_NATIVE_MESA: ${{ contains(github.event.head_commit.message, '[desktop session]') && '1' || '0' }}
+      N150_RAM_PROFILE: ${{ contains(github.event.head_commit.message, '[ram session]') && '1' || '0' }}
       PINNED_RENKUOS_SHA: 1bc93cc89c2a61d0f6d344dc6cd14a6e6bab1a9d
       INITIAL_CP37D_HEAD: 202bcd632eebcce1490c5a524513359ba3b8bdbc
       CP37D_SOURCE_CHECKPOINT: 55d88ab75c4ad4a69153d2ba7fb308581c022166
@@ -457,7 +458,11 @@ jobs:
           if [[ "$N150_NATIVE_MESA" == 1 ]]; then
             python3 -B "$m/test_private_mesa.py" "$c" "$GITHUB_SHA" | tee out/MESA-HOST.log
           fi
-          python3 -B "$m/test_guest_probes.py" 2>&1 | tee out/USER-QEMU-TESTS.log
+          if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+            test "$TL18_PROFILE" = 1
+            python3 -B "$m/test_suite_live.py" os --ram-profile | tee out/RAM-PACKAGE-HOST.log
+          fi
+          N150_RAM_PROFILE=0 python3 -B "$m/test_guest_probes.py" 2>&1 | tee out/USER-QEMU-TESTS.log
           bash tests/run002-va-query/check-renku-headers.sh os | tee out/VA-HEADERS.log
 
       - name: Stage 3 — single owner, render service and desktop staging
@@ -485,8 +490,13 @@ jobs:
               profile=(--desktop)
             fi
             (cd os && sha256sum --quiet -c ../out/DESKTOP-STAGED.sha256)
+            ram_args=()
+            if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+              test "$TL18_PROFILE" = 1
+              ram_args=(--ram-profile)
+            fi
             python3 -B experiments/run002/boot/media/private_va.py stage \
-              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" os out/VA-STAGED.json | tee out/VA-STAGE.log
+              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" os out/VA-STAGED.json "${ram_args[@]}" | tee out/VA-STAGE.log
             python3 -B experiments/run002/boot/stage-live-service.py os out/SERVICE-STAGED.sha256 "${profile[@]}"
             (cd os && sha256sum --quiet -c ../out/SERVICE-STAGED.sha256)
             if [[ "$TL18_PROFILE" == 1 ]]; then
@@ -494,6 +504,11 @@ jobs:
               python3 -B experiments/run002/media/stage-vcs-grant.py os
               (cd os && sha256sum headers/private/kernel/{N150GateKernel,N150RcsGateCore,NativeRcsGrant,N150VcsGateCore,NativeVcsGrant}.h \
                 src/system/kernel/debug/frame_buffer_console.cpp) >out/ENGINES-STAGED.sha256
+            fi
+            if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+              cp out/SERVICE-STAGED.sha256 out/SERVICE-BASE.sha256
+              python3 -B experiments/run002/boot/stage-live-ram.py os out/DESKTOP-STAGED.sha256 out/SERVICE-STAGED.sha256 out/RAM-PANEL-STAGED.sha256
+              (cd os && sha256sum --quiet -c ../out/DESKTOP-STAGED.sha256 -c ../out/SERVICE-STAGED.sha256 -c ../out/RAM-PANEL-STAGED.sha256)
             fi
             git -C os diff --check
             test -s os/src/servers/app/drawing/N150ScreenDamage.cpp
@@ -530,7 +545,7 @@ jobs:
             -w /src \
             -e HOME=/tmp -e TERM=dumb \
             -e CP37D_HOST_REPO_PATH="$PWD" \
-            -e TL18_PROFILE="$TL18_PROFILE" "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee out/BCS0-NATIVE-CONTAINER-SESSION.log
+            -e TL18_PROFILE="$TL18_PROFILE" -e N150_RAM_PROFILE="$N150_RAM_PROFILE" "$image" bash -euo pipefail -s <<'BUILD' 2>&1 | tee out/BCS0-NATIVE-CONTAINER-SESSION.log
           test -n "$CP37D_HOST_REPO_PATH"
           git config --global --add safe.directory /src
           git config --global --add safe.directory "$CP37D_HOST_REPO_PATH/os"
@@ -556,6 +571,10 @@ jobs:
           if [[ "$TL18_PROFILE" == 1 ]]; then
             targets+=(n150_desktop_run)
           fi
+          if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+            test "$TL18_PROFILE" = 1
+            targets+=(n150_suite_report)
+          fi
           mkdir -p ../out-cp37d
           printf '%s\n' "${targets[@]}" | sed 's/^<driver>//' | LC_ALL=C sort >../out-cp37d/jam-targets.txt
           jam -n "${targets[@]}" >../out-cp37d/bcs0-native-dryrun.log 2>&1
@@ -569,6 +588,9 @@ jobs:
             exit 1
           fi
           profile_log=../out-cp37d/bcs0-native-dryrun.log
+          if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+            grep -Fq 'N150SuiteReport.cpp' "$profile_log"
+          fi
           if [[ "$TL18_PROFILE" == 1 ]]; then
             for unit in NativeRcsGgtt PinnedRcsMemory NativeRcsWindow RcsContext RcsStage NativeVcsEngine; do
               grep -Fq "$unit.cpp" "$profile_log"
@@ -610,7 +632,12 @@ jobs:
           cp os/out-cp37d/jam-targets.txt out/JAM-TARGETS.txt
           target_count=$(wc -l <out/JAM-TARGETS.txt)
           if [[ "$TL18_PROFILE" == 1 ]]; then
-            test "$target_count" = 11
+            if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+              test "$target_count" = 12
+              grep -Fxq n150_suite_report out/JAM-TARGETS.txt
+            else
+              test "$target_count" = 11
+            fi
             grep -Fxq n150_desktop_run out/JAM-TARGETS.txt
           else
             test "$target_count" = 10
@@ -761,8 +788,10 @@ jobs:
               "$iso" "${fats[0]}" "${efi_loaders[0]}" \
               2>&1 | tee out/BCS0-ESP-VERIFY.log
             (cd "$TL17_NOTICES" && sha256sum ISC.haiku ISC.libass Speex.speex Speex.speexdsp >SHA256SUMS)
+            ram_args=()
+            if [[ "$N150_RAM_PROFILE" == 1 ]]; then ram_args=(--ram-profile); fi
             python3 -B experiments/run002/boot/media/private_va.py verify \
-              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" "$iso" out/VA-STAGED.json | tee out/VA-ISO.log
+              "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" "$iso" out/VA-STAGED.json "${ram_args[@]}" | tee out/VA-ISO.log
             python3 -B experiments/run002/boot/media/query_elf.py \
               "$RUNNER_TEMP/n150-components" "$GITHUB_SHA" --iso "$iso" | tee out/VA-QUERY-ELF.log
             # Exercise only a disposable byte-identical copy, with std VGA.
@@ -815,7 +844,12 @@ jobs:
               fi
               printf 'LIVE_ISO_GENERATION=PASS\n'
               if [[ "$TL18_PROFILE" == 1 ]]; then
-                printf 'BOOT_PROFILE=TL18_DESKTOP_SESSION\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
+                if [[ "$N150_RAM_PROFILE" == 1 ]]; then
+                  printf 'BOOT_PROFILE=TL18_RAM_SESSION\n'
+                else
+                  printf 'BOOT_PROFILE=TL18_DESKTOP_SESSION\n'
+                fi
+                printf 'ISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               else
                 printf 'BOOT_PROFILE=TL17_M2_BATCH4\nISO_BOOT=DISPOSABLE_COPY_ONLY\nQEMU_OVMF=PASS\nFOREIGN_VGA=NOT_RUN\nPHYSICAL_GPU=NOT_RUN\n'
               fi

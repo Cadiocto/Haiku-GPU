@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
+
+Добавлен явный [desktop session] [ram session] workflow: совместимая цепочка boot/launcher, RAM owner/control, 12 целей и helper, проверки package/ELF/boot/QEMU profile, opt-in. Точный локальный stage 36/5 совпал с №160; две подмены boot/launcher отказаны до staging; два несовместимых guest profile отказа, legacy QCHECK PASS, 20 bash блоков/YAML OK. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md). Требуется единый новый CI; физический результат не заявлен.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
 
 Реальный private_va/suite_live packager получил явный RAM-mode: согласованные pinned boot/launcher/data, профиль манифеста и строгая проверка текущего ISO на новый native комплект и /bin/cmp. Добавлен отдельный ELF verifier RAM без ослабления старого compose_start. На точном №160 control статически подтверждены прямые вызовы Start/Probe/Stop и CPU Return; legacy и RAM взаимно отвергаются. 36/54 marker refusals и 5 corrupt assets host PASS. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md). CI не дублируется.

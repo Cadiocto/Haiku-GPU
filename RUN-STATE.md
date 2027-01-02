@@ -1,3 +1,7 @@
+## 2027-01-02 · RUN002 / CP37-D · TL18 · подключение единого RAM Live профиля
+
+После №160 подключён RAM профиль Live pipeline на новой ревизии. Один общий запуск с [desktop session] [ram session], не повторять старую диагностическую сборку; проверить actual native/ISO/foreign QEMU и exact cmp provider, затем независимый review. [Детали](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-LIVE-INTEGRATION-RU.md). RC2 сохранён, физический тест только по отдельной приёмке.
+
 ## 2027-01-02 · RUN002 / CP37-D · TL18 · выбор RAM комплекта при упаковке
 
 Native №160 PASS. Новый opt-in --ram-profile в реальном packager и обязательные проверки build-desktop; source staging и ELF route подтверждены на host и native160. Далее подключить согласованное staging к Live workflow, проверить actual image/boot/QEMU и cmp; не смешивать прежний и RAM комплект. [Отчёт](experiments/run002/evidence/TL18-LEAD159/DOT-RAM-PACKAGE-RU.md).
